@@ -1,0 +1,9 @@
+deg  0 €/MWh tax 0%: net €/day  241.8  cycles/day 2.46  days idle 0%
+deg 10 €/MWh tax 0%: net €/day  208.4  cycles/day 1.47  days idle 0%
+deg 20 €/MWh tax 0%: net €/day  181.8  cycles/day 1.21  days idle 0%
+deg  0 €/MWh tax 7%: net €/day  211.1  cycles/day 2.20  days idle 0%
+deg 10 €/MWh tax 7%: net €/day  182.2  cycles/day 1.27  days idle 0%
+C-02 recheck with degradation:
+deg 0: r15 103967 r60 98725 gain 5.3%
+deg 10: r15 89603 r60 85386 gain 4.9%
+deg 20: r15 78168 r60 74539 gain 4.9%
