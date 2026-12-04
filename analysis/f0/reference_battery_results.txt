@@ -1,0 +1,5 @@
+D-003 check (430 days): per quarter 209.8 EUR/day, per hour 202.1 EUR/day, gain 3.8%
+D-005 check (399 days): perfect 209.5 EUR/day
+  yesterday  MAE  22.6   179.0 EUR/day  capture 85.4%
+  last_week  MAE  32.8   182.4 EUR/day  capture 87.0%
+  mean7      MAE  25.9   188.7 EUR/day  capture 90.1%

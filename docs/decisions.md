@@ -10,6 +10,11 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 | [D-004](#d-004-decision-time-1000-madrid-with-a-shadow-forecast-at-1130-c-05) | Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05) | 0.1 |
 | [D-005](#d-005-main-metric-euros-decide-c-09) | Main metric: euros decide (C-09) | 0.1 |
 | [D-006](#d-006-economic-assumptions-market-and-degradation-plus-a-7--tax-scenario) | Economic assumptions: market and degradation, plus a 7 % tax scenario | 0.1 |
+| [D-007](#d-007-stand-alone-battery-solar-plant-with-battery-as-an-optional-extension-c-06-part-1) | Stand-alone battery; solar plant with battery as an optional extension (C-06, part 1) | 0.3 |
+| [D-008](#d-008-battery-of-1-mw-and-2-hours-2-mwh-with-a-4-hour-scenario-c-06-part-2) | Battery of 1 MW and 2 hours (2 MWh), with a 4-hour scenario (C-06, part 2) | 0.3 |
+| [D-009](#d-009-degradation-cost-of-15-eurmwh-and-88--efficiency-c-06-part-3) | Degradation cost of 15 €/MWh and 88 % efficiency (C-06, part 3) | 0.3 |
+| [D-010](#d-010-the-battery-starts-and-ends-each-day-empty-c-06-part-4) | The battery starts and ends each day empty (C-06, part 4) | 0.3 |
+| [D-011](#d-011-cap-of-2-cycles-per-day-c-06-part-5) | Cap of 2 cycles per day (C-06, part 5) | 0.3 |
 
 ## D-001. Repository name (C-01)
 
@@ -51,6 +56,7 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 - Why: with real OMIE prices (399 days since Oct 2025) and the example battery, the naive forecast with the lowest error ("yesterday", MAE 22.6 €/MWh) earned 205.6 €/day, while another with more error ("7-day mean", MAE 25.9 €/MWh) earned 219.1 €/day; the difference, 13.5 €/day, has a 95 % interval of [10.4, 17.0]. Also, "yesterday" errs 10 €/MWh less than "last week" and earns the same. This is what the project wants to show: lower error is not always more money.
 - Consequences: euros are noisy (the daily difference between two forecasts varies by about 35 €), so test periods must be long (C-12). The "7-day mean" forecast is added as a euro baseline: it already captures 91 % of the maximum.
 - Evidence: [analysis/f0/](../analysis/f0/) (`c09_example.py` and `c09_results.txt`).
+- Clarification (4 Dec 2026, from Juan's question on D-011): the capture rate only compares forecasts or strategies on the **same battery**, because the maximum is computed with that battery. To choose battery parameters, or between batteries, compare euros. Otherwise the capture rate could be "improved" just by restricting the battery (a cap of 1 cycle per day raises it from 90.1 % to 93.7 % while earning 8 €/day less).
 
 ## D-006. Economic assumptions: market and degradation, plus a 7 % tax scenario
 
@@ -59,3 +65,46 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 - Alternatives: A, market and degradation only; B, include current tolls and taxes as parameters.
 - Why: regulation is changing (Royal Decree 1063/2026 of 26 November exempts energy consumed by storage from tolls and charges, pending implementing rules; the CNMC is reviewing the 2026-2031 toll methodology; the 7 % IVPEE goes to 0 % in 2028 and it is unclear whether it applies to batteries). With real prices and the example battery, the 7 % tax lowers net euros by 13 %, and a degradation cost of 10 €/MWh lowers them by 14 % and reduces cycles from 2.46 to 1.47 per day. Degradation cannot be left out: without it euros are inflated.
 - Evidence: [analysis/f0/](../analysis/f0/) (`assumptions_example.py` and `assumptions_results.txt`).
+
+## D-007. Stand-alone battery; solar plant with battery as an optional extension (C-06, part 1)
+
+- Date: 4 December 2026.
+- Decision: the project uses a grid-connected battery that buys and sells in the day-ahead market. A solar plant with a battery is an optional extension if there is time after F8.
+- Alternatives: solar plant with battery from the start; stand-alone battery with no planned extension.
+- Why: with a price-taker battery, charging with energy from the plant has the same opportunity cost as buying it from the market (the price at that moment), so the economic problem is almost the same. The solar plant mainly adds a shared grid connection limit and the handling of negative prices, in exchange for simulating production from weather data (another data source and another forecast). The stand-alone battery covers everything the project wants to show.
+- Note: step 0.3 was done before step 0.2 because the ESIOS token had not arrived yet; the playbook order does not change.
+
+## D-008. Battery of 1 MW and 2 hours (2 MWh), with a 4-hour scenario (C-06, part 2)
+
+- Date: 4 December 2026.
+- Decision: 1 MW of power as the unit (euros read as euros per MW, because with a price taker they scale with power) and 2 MWh of usable energy (2 hours). The euro backtest (F4) adds a scenario with 4 MWh (4 hours).
+- Alternatives: 1 hour; 2 hours without a scenario; 4 hours.
+- Why: with real prices (399 days, 88 % efficiency, 10 €/MWh degradation, provisional 50 % rule at midnight), the "7-day mean" forecast captures 87 % of the maximum with 1 h, 89 % with 2 h and 92 % with 4 h: the longer the battery, the less it matters to hit the exact hour, because it spreads its sales over several expensive hours. 2 h matches the current Spanish fleet (average duration 2.3 h according to REE) and leaves room for the model to show its value; the 4-hour scenario, where new projects are heading, measures how the value of the forecast changes with duration.
+- Evidence: [analysis/f0/](../analysis/f0/) (`size_example.py` and `size_results.txt`).
+
+## D-009. Degradation cost of 15 €/MWh and 88 % efficiency (C-06, part 3)
+
+- Date: 4 December 2026.
+- Decision: degradation cost of 15 € per MWh delivered to the grid, and 88 % round-trip efficiency (square root on charge and on discharge). Both live in a single place in the code.
+- Alternatives: 10 €/MWh (optimistic); 20 €/MWh (conservative).
+- Why: cost is roughly battery cost / energy discharged over its life. With about 125 $/kWh all-in for a large project in Europe (Ember, Oct 2025) and warranties of 6,000 to 12,000 cycles (DNV), the range is about 8 to 23 $/MWh. 15 €/MWh is in the middle. With the final reference battery and perfect foresight it does 1.40 equivalent full cycles per day (about 510 per year): 8,000 cycles would last about 16 years, in line with calendar life. 88 % is the middle of the typical 85 % to 90 % for a complete system. With real prices, moving from 10 to 20 €/MWh changes the level of euros but hardly the capture rate (89 % to 87 %).
+- Correction (4 Dec 2026): the figure first given to Juan (1.32 cycles per day, about 480 per year) counted energy delivered to the grid; equivalent full cycles are counted on the battery side (see battery.md), which gives 1.40. The decision does not change.
+- Evidence: [analysis/f0/](../analysis/f0/) (`deg_example.py` and `degradation_results.txt`).
+
+## D-010. The battery starts and ends each day empty (C-06, part 4)
+
+- Date: 4 December 2026.
+- Decision: state of charge of 0 % of usable energy at 00:00 at the start and end of each day. The 2 MWh are usable energy: the manufacturer's safety margins are already excluded. Each day is independent.
+- Alternatives: 50 % at the start and end (the example in context document 07); chaining days (what is left one day carries over to the next).
+- Why: with real prices (430 days, perfect foresight, 2 h, 15 €/MWh degradation), the 50 % rule gives 194.4 €/day, the empty rule 209.8 €/day and optimising the whole period as one chained plan 210.9 €/day. At midnight prices are usually still high and the battery has already sold; forcing it to hold half its charge makes it buy expensive energy. Empty reaches 99.5 % of the bound and keeps days independent, which the day-by-day comparisons of D-005 need. Claude corrected the example value of context document 07 here.
+- Note: earlier F0 analyses used the 50 % rule; their conclusions are re-checked with the final battery in [battery.md](battery.md), section 4, and still hold.
+- Evidence: [analysis/f0/](../analysis/f0/) (`soc_example.py` and `soc_results.txt`).
+
+## D-011. Cap of 2 cycles per day (C-06, part 5)
+
+- Date: 4 December 2026.
+- Decision: at most 2 equivalent full cycles per day, counted on the battery side: 4 MWh discharged from the battery, about 3.75 MWh delivered to the grid. This is on top of the degradation cost.
+- Alternatives: no cap; cap of 1.5; cap of 1.
+- Why: with real prices (399 days, final reference battery), with perfect foresight the battery reaches at most 2.23 cycles in a day; the cap of 2 costs 0.1 €/day (209.5 versus 209.6 €/day), while 1.5 costs 2.7 % and 1 costs 8 % of the maximum. It works as a guardrail: it stops a noisy forecast that invents price spreads, and it reflects that warranties limit use.
+- Correction (4 Dec 2026): the figures first given to Juan counted cycles on the grid side (cap of 2 cost nothing, maximum 2.10 cycles); with battery-side counting the cap of 2 costs 0.1 €/day. The decision does not change.
+- Evidence: [analysis/f0/](../analysis/f0/) (`cycles_battery_side.py` and `cycles_results.txt`).

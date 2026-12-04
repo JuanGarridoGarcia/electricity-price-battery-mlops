@@ -1,0 +1,6 @@
+days 430; daily 50% rule: 194.4 €/day; continuous: 210.9 €/day; gap 8.5%
+cycles/day mean 1.33, p95 2.04, max 2.41, share > 2: 8.1%, share > 1.5: 36.0%
+daily rule with start/end at 0%: 209.8 €/day
+daily rule with start/end at 25%: 204.3 €/day
+daily rule with start/end at 75%: 181.4 €/day
+daily rule with start/end at 100%: 165.5 €/day
