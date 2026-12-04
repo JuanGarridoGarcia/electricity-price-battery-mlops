@@ -1,0 +1,8 @@
+days 399
+ayer MAE 22.6 eur/day 205.6 capture 85.1% loss days 3 worst -43.5
+semana MAE 32.8 eur/day 207.0 capture 85.7% loss days 3 worst -21.2
+media7 MAE 25.9 eur/day 219.1 capture 90.7% loss days 0 worst 2.8
+perfect eur/day 241.6
+media7-ayer: eur/day 13.5 CI95 [10.4, 17.0] sd daily 34.5; MAE diff 3.3; days a wins 66%
+ayer-semana: eur/day -1.4 CI95 [-5.6, 2.5] sd daily 41.2; MAE diff -10.2; days a wins 56%
+media7-semana: eur/day 12.1 CI95 [10.1, 14.3] sd daily 22.3; MAE diff -6.9; days a wins 72%
