@@ -1,32 +1,32 @@
-# Registro de errores
+# Error log
 
-Cada error con su síntoma, causa, solución y cómo evitarlo. Los errores relacionados con dinero también van aquí.
+Each error with its symptom, cause, fix and how to avoid it. Money-related errors go here too.
 
-| Nº | Error | Estado |
+| No. | Error | Status |
 |---|---|---|
-| [E-001](#e-001-open-meteo-responde-429-desde-la-máquina-en-la-nube) | Open-Meteo responde 429 desde la máquina en la nube | Abierto |
-| [E-002](#e-002-esios-devuelve-403-de-imperva-sin-token) | ESIOS devuelve 403 de Imperva sin token | Abierto |
-| [E-003](#e-003-algunos-ficheros-diarios-de-omie-solo-existen-en-versión-2-o-3) | Algunos ficheros diarios de OMIE solo existen en versión .2 o .3 | Resuelto en la exploración; la ingesta de F2 lo aplica |
+| [E-001](#e-001-open-meteo-returns-429-from-the-cloud-machine) | Open-Meteo returns 429 from the cloud machine | Open |
+| [E-002](#e-002-esios-returns-an-imperva-403-without-a-token) | ESIOS returns an Imperva 403 without a token | Open |
+| [E-003](#e-003-some-daily-omie-files-only-exist-as-version-2-or-3) | Some daily OMIE files only exist as version .2 or .3 | Fixed in the exploration; the F2 ingestion applies it |
 
-## E-001. Open-Meteo responde 429 desde la máquina en la nube
+## E-001. Open-Meteo returns 429 from the cloud machine
 
-- Fecha: 3 de diciembre de 2026 (23:07 UTC).
-- Síntoma: `api.open-meteo.com` devuelve `429 Too Many Requests`, "Daily API request limit exceeded", con `X-RateLimit-Limit: 10000` y ventana de 86.400 s.
-- Causa: el límite gratuito de Open-Meteo es por IP, y la IP de salida de la máquina en la nube es compartida con otros usuarios, que agotan el cupo. `archive-api` e `historical-forecast-api` sí respondieron.
-- Solución: pendiente. Se estudia en la auditoría de datos (0.2) y en C-03 y C-15 (dónde corre el flujo diario).
-- Cómo evitarlo: no depender de `api.open-meteo.com` desde IPs compartidas sin reintentos y sin plan alternativo.
+- Date: 3 December 2026 (23:07 UTC).
+- Symptom: `api.open-meteo.com` returns `429 Too Many Requests`, "Daily API request limit exceeded", with `X-RateLimit-Limit: 10000` and an 86,400 s window.
+- Cause: Open-Meteo's free limit is per IP, and the cloud machine's outbound IP is shared with other users who use up the quota. `archive-api` and `historical-forecast-api` did respond.
+- Fix: pending. Studied in the data audit (0.2) and in C-03 and C-15 (where the daily flow runs).
+- How to avoid it: do not depend on `api.open-meteo.com` from shared IPs without retries and a fallback plan.
 
-## E-002. ESIOS devuelve 403 de Imperva sin token
+## E-002. ESIOS returns an Imperva 403 without a token
 
-- Fecha: 3 de diciembre de 2026 (23:07 UTC).
-- Síntoma: `https://api.esios.ree.es/` responde 200, pero `/indicators/600` responde 403 con la página de Imperva (Incapsula), la protección anti bots de REE.
-- Causa: por confirmar. Puede ser la falta de token o un bloqueo a IPs de centros de datos. No se ha intentado esquivar la protección.
-- Actualización 4 dic. 2026 (15:20 UTC): REData (`apidatos.ree.es`), que no necesita token y respondía bien la víspera, también devolvió la página de Imperva a una consulta de demanda prevista para el día siguiente, después de unas pocas consultas espaciadas. Apunta a que la protección de REE vigila las IPs de la nube, no solo la falta de token.
-- Solución: pendiente. Repetir la prueba cuando `ESIOS_API_TOKEN` esté en el entorno; en 0.2 medir si el bloqueo es permanente o por ráfagas, y si afecta a GitHub Actions.
+- Date: 3 December 2026 (23:07 UTC).
+- Symptom: `https://api.esios.ree.es/` returns 200, but `/indicators/600` returns 403 with the Imperva (Incapsula) page, REE's anti-bot protection.
+- Cause: to be confirmed. It may be the missing token or a block on data-centre IPs. No attempt was made to get around the protection.
+- Update 4 Dec 2026 (15:20 UTC): REData (`apidatos.ree.es`), which needs no token and worked the day before, also returned the Imperva page for a next-day load forecast query, after a few spaced-out requests. This suggests REE's protection watches cloud IPs, not only missing tokens.
+- Fix: pending. Repeat the test once `ESIOS_API_TOKEN` is in the environment; in 0.2, measure whether the block is permanent or burst-based, and whether it affects GitHub Actions.
 
-## E-003. Algunos ficheros diarios de OMIE solo existen en versión .2 o .3
+## E-003. Some daily OMIE files only exist as version .2 or .3
 
-- Fecha: 3 de diciembre de 2026.
-- Síntoma: `marginalpdbc_20251030.1` y `marginalpdbc_20251127.1` devuelven "Página no encontrada".
-- Causa: OMIE republica algunos días con un número de versión mayor y la versión .1 deja de estar disponible (30 oct. 2025 existe como .3; 27 nov. 2025 como .2).
-- Solución: en la descarga exploratoria se probaron las versiones siguientes. La ingesta de F2 debe buscar la versión más alta disponible y guardar cuál usó.
+- Date: 3 December 2026.
+- Symptom: `marginalpdbc_20251030.1` and `marginalpdbc_20251127.1` return "Página no encontrada" (page not found).
+- Cause: OMIE republishes some days with a higher version number and version .1 stops being available (30 Oct 2025 exists as .3; 27 Nov 2025 as .2).
+- Fix: the exploratory download tries the following versions. The F2 ingestion must look for the highest available version and record which one it used.

@@ -1,21 +1,21 @@
-# Exploración de la fase F0
+# Phase F0 exploration
 
-Scripts que respaldan las decisiones D-003, D-005 y D-006 con precios reales del mercado diario de OMIE (zona española, periodos de 15 minutos desde el 1 de octubre de 2025). Son exploración: no forman parte del sistema. El código del proyecto, con sus tests y su control de calidad, empieza en la fase F1.
+Scripts backing decisions D-003, D-005 and D-006 with real OMIE day-ahead prices (Spanish zone, 15-minute periods since 1 October 2025). This is exploration, not part of the system. The project code, with its tests and quality checks, starts in phase F1.
 
-Fuente de los datos: OMIE, ficheros públicos `marginalpdbc` (precio marginal del mercado diario). Los datos no se suben al repositorio.
+Data source: OMIE, public `marginalpdbc` files (day-ahead marginal price). Data is not committed to the repository.
 
-| Script | Para qué | Resultado guardado |
+| Script | Purpose | Saved result |
 |---|---|---|
-| `download_omie.py` | Descarga los ficheros diarios de un rango de fechas; prueba versiones .1 a .5 porque OMIE republica algunos días (E-003) | |
-| `c02_analysis.py` | Movimiento del precio dentro de la hora y euros con el futuro conocido decidiendo por cuartos o por horas (D-003) | `c02_results.txt` |
-| `c09_example.py` | Error de previsión frente a euros para tres previsiones ingenuas (D-005) | `c09_results.txt` |
-| `assumptions_example.py` | Efecto del coste de desgaste y de un impuesto del 7 % sobre los euros; comprobación de D-003 con desgaste (D-006) | `assumptions_results.txt` |
+| `download_omie.py` | Downloads the daily files for a date range; tries versions .1 to .5 because OMIE republishes some days (E-003) | |
+| `c02_analysis.py` | Intra-hour price movement and perfect-foresight euros deciding per quarter-hour or per hour (D-003) | `c02_results.txt` |
+| `c09_example.py` | Forecast error versus euros for three naive forecasts (D-005) | `c09_results.txt` |
+| `assumptions_example.py` | Effect of the degradation cost and a 7 % tax on euros; check of D-003 with degradation (D-006) | `assumptions_results.txt` |
 
-Batería de ejemplo en todos los cálculos: 1 MW, 2 MWh, 88 % de eficiencia de ida y vuelta, estado de carga del 50 % al inicio y al final de cada día. La batería de referencia se decide en el paso 0.3.
+Example battery in all calculations: 1 MW, 2 MWh, 88 % round-trip efficiency, 50 % state of charge at the start and end of each day. The reference battery is decided in step 0.3.
 
-## Cómo reproducirlo
+## How to reproduce
 
-Con Python 3.12 o posterior, `numpy`, `pandas` y `scipy`:
+With Python 3.12 or later, `numpy`, `pandas` and `scipy`:
 
 ```
 python download_omie.py /tmp/omie 2025-10-01 2026-12-04
@@ -24,4 +24,4 @@ python c09_example.py /tmp/omie
 python assumptions_example.py /tmp/omie
 ```
 
-La descarga tarda unos 10 minutos (una petición cada medio segundo). Comprobado el 4 de diciembre de 2026: una descarga desde cero reproduce los tres ficheros de resultados.
+The download takes about 10 minutes (one request every half second). Checked on 4 December 2026: a download from scratch reproduces the three result files exactly.

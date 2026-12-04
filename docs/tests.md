@@ -1,15 +1,16 @@
-# Catálogo de tests
+# Test catalogue
 
-Cada test se aprueba antes de escribirse. Aquí queda su identificador, qué comprueba, a qué familia pertenece (código, datos, previsión o decisión), el paso del playbook y su estado.
+Each test is approved before it is written. This file records its ID, what it checks, its family (code, data, forecast or decision), the playbook step and its status.
 
-| Nº | Qué comprueba | Familia | Paso | Estado |
+| No. | What it checks | Family | Step | Status |
 |---|---|---|---|---|
-| | Todavía no hay tests: la fase F0 solo produce documentos. Los primeros llegan en la fase F1 | | | |
+| | No tests yet: phase F0 only produces documents. The first ones arrive in phase F1 | | | |
 
-Comprobaciones de la fase F0 (revisión, no tests automáticos): Juan revisa `docs/problem.md` (paso 0.1) y comprueba que cada métrica se puede calcular con los datos previstos.
+Phase F0 checks (review, not automated tests): Juan reviews `docs/problem.md` (step 0.1) and checks that every metric can be computed with the planned data.
 
-## Historial de cambios
+## Change history
 
-| Fecha | Cambio | PR |
+| Date | Change | PR |
 |---|---|---|
-| 4 dic. 2026 | Se crea el catálogo, vacío | Primer PR (F0, paso 0.1) |
+| 4 Dec 2026 | Catalogue created, empty | PR 1 (F0, step 0.1) |
+| 4 Dec 2026 | Translated to English | PR 2 |

@@ -1,61 +1,61 @@
-# Registro de decisiones
+# Decision log
 
-Cada decisión con su fecha, lo decidido, las alternativas y el porqué. Las decisiones abiertas (C-xx) están en el documento 07 del paquete de contexto; al decidirse pasan aquí como D-xxx.
+Each decision with its date, what was decided, the alternatives and why. Open decisions (C-xx) live in document 07 of the project context package; once decided they move here as D-xxx.
 
-| Nº | Decisión | Paso |
+| No. | Decision | Step |
 |---|---|---|
-| [D-001](#d-001-nombre-del-repositorio-c-01) | Nombre del repositorio (C-01) | Antes de F0 |
-| [D-002](#d-002-licencia-y-gitignore-al-crear-el-repo) | Licencia y .gitignore al crear el repo | Antes de F0 |
-| [D-003](#d-003-granularidad-prever-y-decidir-los-96-cuartos-de-hora-c-02) | Granularidad: prever y decidir los 96 cuartos de hora (C-02) | 0.1 |
-| [D-004](#d-004-hora-de-decisión-1000-de-madrid-con-previsión-en-la-sombra-a-las-1130-c-05) | Hora de decisión: 10:00 de Madrid, con previsión en la sombra a las 11:30 (C-05) | 0.1 |
-| [D-005](#d-005-métrica-principal-mandan-los-euros-c-09) | Métrica principal: mandan los euros (C-09) | 0.1 |
-| [D-006](#d-006-supuestos-económicos-mercado-y-desgaste-más-un-escenario-con-el-impuesto-del-7-) | Supuestos económicos: mercado y desgaste, más un escenario con el impuesto del 7 % | 0.1 |
+| [D-001](#d-001-repository-name-c-01) | Repository name (C-01) | Before F0 |
+| [D-002](#d-002-license-and-gitignore-when-creating-the-repo) | License and .gitignore when creating the repo | Before F0 |
+| [D-003](#d-003-granularity-forecast-and-decide-the-96-quarter-hours-c-02) | Granularity: forecast and decide the 96 quarter-hours (C-02) | 0.1 |
+| [D-004](#d-004-decision-time-1000-madrid-with-a-shadow-forecast-at-1130-c-05) | Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05) | 0.1 |
+| [D-005](#d-005-main-metric-euros-decide-c-09) | Main metric: euros decide (C-09) | 0.1 |
+| [D-006](#d-006-economic-assumptions-market-and-degradation-plus-a-7--tax-scenario) | Economic assumptions: market and degradation, plus a 7 % tax scenario | 0.1 |
 
-## D-001. Nombre del repositorio (C-01)
+## D-001. Repository name (C-01)
 
-- Fecha: 3 de diciembre de 2026.
-- Decisión: `electricity-price-battery-mlops`, público.
-- Alternativas: `electricity-price-battery`, `spain-power-forecast-to-decision`, `epf-battery-mlops`.
-- Por qué: hace serie con `credit-risk-mlops` y un reclutador lo entiende sin siglas. Se acepta que es largo.
+- Date: 3 December 2026.
+- Decision: `electricity-price-battery-mlops`, public.
+- Alternatives: `electricity-price-battery`, `spain-power-forecast-to-decision`, `epf-battery-mlops`.
+- Why: it pairs with `credit-risk-mlops` and a recruiter understands it without acronyms. We accept that it is long.
 
-## D-002. Licencia y .gitignore al crear el repo
+## D-002. License and .gitignore when creating the repo
 
-- Fecha: 4 de diciembre de 2026.
-- Decisión: licencia MIT marcada al crear el repo; sin .gitignore de plantilla (se escribe a medida en F1 y se revisa en el PR).
-- Alternativas: Apache 2.0; sin licencia (nadie puede reutilizar el código legalmente).
-- Por qué: MIT es la estándar en portafolios, y el primer commit con la licencia crea la rama `main`, necesaria para abrir el primer PR sin subir nada directamente a `main`. La licencia cubre solo el código; los datos de las fuentes tienen sus propias condiciones.
+- Date: 4 December 2026.
+- Decision: MIT license selected when creating the repo; no template .gitignore (a custom one is written in F1 and reviewed in its PR).
+- Alternatives: Apache 2.0; no license (nobody could legally reuse the code).
+- Why: MIT is the standard for portfolios, and the first commit with the license creates the `main` branch, needed to open the first PR without pushing anything directly to `main`. The license covers only the code; data from each source has its own terms.
 
-## D-003. Granularidad: prever y decidir los 96 cuartos de hora (C-02)
+## D-003. Granularity: forecast and decide the 96 quarter-hours (C-02)
 
-- Fecha: 4 de diciembre de 2026.
-- Decisión: el sistema prevé los 96 precios cuartohorarios del mercado diario de D+1 (92 o 100 en los cambios de hora) y la batería decide por cuartos de hora. La liquidación en euros se hace siempre con los precios reales de 15 minutos.
-- Alternativas: B, por horas (24 precios y plan horario); C, mixto (modelo horario más un perfil dentro de la hora); D, esperar a la auditoría de datos (0.2).
-- Por qué: es el mercado actual desde el 1 oct. 2025. Con precios reales de OMIE (430 días, 1 oct. 2025 a 4 dic. 2026) y una batería de ejemplo de 1 MW, 2 MWh y 88 % de eficiencia con el futuro conocido, decidir por cuartos gana un 5,3 % más que por horas (103.967 € frente a 98.725 €); el plan mixto recupera solo el 46 % de esa diferencia. Dentro de una misma hora, la diferencia mediana entre el cuarto más caro y el más barato es de 7,5 €/MWh, y en el 6 % de las horas supera 50 €/MWh (rampas de la solar).
-- Consecuencias: solo hay unos 14 meses de historia cuartohoraria. Si la historia horaria anterior se usa para entrenar (cada hora repetida en sus cuatro cuartos, con una marca de época) se decide en C-04 (ventana de historia), midiéndolo en el backtest. El plan horario (B) se usará como estrategia de referencia en F4 para medir en euros el valor de decidir por cuartos con previsiones reales.
-- Evidencia: [analysis/f0/](../analysis/f0/) (`c02_analysis.py` y `c02_results.txt`).
+- Date: 4 December 2026.
+- Decision: the system forecasts the 96 quarter-hourly day-ahead prices of D+1 (92 or 100 on clock-change days) and the battery decides per quarter-hour. Euros are always settled with the actual 15-minute prices.
+- Alternatives: B, hourly (24 prices and an hourly plan); C, mixed (hourly model plus a learned intra-hour profile); D, wait for the data audit (0.2).
+- Why: it is the current market since 1 October 2025. With real OMIE prices (430 days, 1 Oct 2025 to 4 Dec 2026) and an example battery of 1 MW, 2 MWh and 88 % efficiency with perfect foresight, deciding per quarter-hour earns 5.3 % more than per hour (103,967 € versus 98,725 €); the mixed plan recovers only 46 % of that gap. Within the same hour, the median spread between the most and least expensive quarter is 7.5 €/MWh, and in 6 % of hours it exceeds 50 €/MWh (solar ramps).
+- Consequences: there are only about 14 months of quarter-hourly history. Whether the earlier hourly history is used for training (each hour repeated in its four quarters, with an era flag) is decided in C-04 (history window), measured in the backtest. The hourly plan (B) will be a reference strategy in F4 to measure in euros the value of deciding per quarter-hour with real forecasts.
+- Evidence: [analysis/f0/](../analysis/f0/) (`c02_analysis.py` and `c02_results.txt`).
 
-## D-004. Hora de decisión: 10:00 de Madrid, con previsión en la sombra a las 11:30 (C-05)
+## D-004. Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05)
 
-- Fecha: 4 de diciembre de 2026.
-- Decisión: el plan oficial de D+1 se calcula a las 10:00 (hora peninsular, Europe/Madrid) del día D, solo con datos publicados antes de esa hora. La hora es una constante del código que usan igual el backtest y el flujo en vivo, con un test anti fuga. Desde que el flujo funcione en vivo, se calcula además una previsión y un plan "en la sombra" a las 11:30, que se guardan sin usarse.
-- Alternativas: 11:00; 11:30; fijarla después de la auditoría de datos (0.2).
-- Por qué: la subasta cierra a las 12:00 y dos horas de margen permiten reintentar si una fuente falla o la ejecución programada se retrasa; un día sin plan cuesta más que hora y media de información fresca. La previsión de demanda de D+1 de REE debe publicarse como tarde dos horas antes del cierre (Reglamento (UE) 543/2013, art. 6).
-- Revisión prevista (idea de Juan): (1) en 0.2, comprobar qué datos cambian entre las 10:00 y las 11:30; si una previsión importante de REE sale entre las 10:00 y las 11:00, se revisa la hora una sola vez antes de F2; (2) si existe historia de versiones de los datos, comparar en el backtest las dos horas; (3) en vivo, comparar euros pareados por día del plan de las 10:00 y el de la sombra. Si las 11:30 ganan por encima del ruido, se pasa a un esquema de dos pasos: 10:00 como respaldo y 11:30 como plan oficial, con registro de qué plan se usó cada día.
-- Cuidado: los horarios de GitHub Actions van en UTC (10:00 de Madrid son las 09:00 UTC en invierno y las 08:00 UTC en verano).
+- Date: 4 December 2026.
+- Decision: the official plan for D+1 is computed at 10:00 (peninsular time, Europe/Madrid) on day D, using only data published before that time. The time is a code constant used equally by the backtest and the live flow, with an anti-leakage test. Once the flow runs live, a "shadow" forecast and plan are also computed at 11:30 and stored without being used.
+- Alternatives: 11:00; 11:30; set it after the data audit (0.2).
+- Why: the auction closes at 12:00 and a two-hour margin allows retries if a source fails or the scheduled run is delayed; a day without a plan costs more than an hour and a half of fresher information. REE's D+1 load forecast must be published no later than two hours before gate closure (Regulation (EU) 543/2013, article 6).
+- Planned review (Juan's idea): (1) in 0.2, check which data change between 10:00 and 11:30; if an important REE forecast is published between 10:00 and 11:00, the time is reviewed once before F2; (2) if a version history of the data exists, compare both times in the backtest; (3) live, compare paired daily euros of the 10:00 plan and the shadow plan. If 11:30 wins above the noise, switch to a two-step scheme: 10:00 as fallback and 11:30 as the official plan, recording which plan was used each day.
+- Watch out: GitHub Actions schedules use UTC (10:00 Madrid is 09:00 UTC in winter and 08:00 UTC in summer).
 
-## D-005. Métrica principal: mandan los euros (C-09)
+## D-005. Main metric: euros decide (C-09)
 
-- Fecha: 4 de diciembre de 2026.
-- Decisión: para elegir modelo de previsión y estrategia de la batería mandan los euros por día y la tasa de captura (euros obtenidos / euros con el futuro conocido). El error de previsión (MAE, rMAE, pérdida pinball) y la calidad de la incertidumbre (cobertura de intervalos, calibración) se miden y se publican siempre, y son requisitos: una novedad no entra si los empeora más allá de un umbral que se fija en el paso 4.5. Las comparaciones de euros son pareadas por día, sobre los mismos días, con intervalo de confianza por bootstrap. La regla queda escrita como código.
-- Alternativas: B, manda el error de previsión; C, dos reglas separadas (previsión por error, estrategia por euros).
-- Por qué: con precios reales de OMIE (399 días desde oct. 2025) y la batería de ejemplo, la previsión ingenua con menor error ("ayer", MAE 22,6 €/MWh) ganó 205,6 €/día, y otra con más error ("media de 7 días", MAE 25,9 €/MWh) ganó 219,1 €/día; la diferencia, 13,5 €/día, tiene un intervalo del 95 % de [10,4; 17,0]. Además, "ayer" se equivoca 10 €/MWh menos que "semana pasada" y gana lo mismo. Es lo que el proyecto quiere demostrar: menos error no siempre es más dinero.
-- Consecuencias: los euros son ruidosos (la diferencia diaria entre dos previsiones varía unos 35 €), así que los periodos de prueba deben ser largos (C-12). La previsión "media de 7 días" se añade como línea base de euros: ya captura el 91 % del máximo.
-- Evidencia: [analysis/f0/](../analysis/f0/) (`c09_example.py` y `c09_results.txt`).
+- Date: 4 December 2026.
+- Decision: euros per day and the capture rate (euros earned / euros with perfect foresight) decide which forecast model and battery strategy are used. Forecast error (MAE, rMAE, pinball loss) and uncertainty quality (interval coverage, calibration) are always measured and published, and they are requirements: a change is not accepted if it worsens them beyond a threshold set in step 4.5. Euro comparisons are paired by day, over the same days, with bootstrap confidence intervals. The rule is written as code.
+- Alternatives: B, forecast error decides; C, two separate rules (forecast by error, strategy by euros).
+- Why: with real OMIE prices (399 days since Oct 2025) and the example battery, the naive forecast with the lowest error ("yesterday", MAE 22.6 €/MWh) earned 205.6 €/day, while another with more error ("7-day mean", MAE 25.9 €/MWh) earned 219.1 €/day; the difference, 13.5 €/day, has a 95 % interval of [10.4, 17.0]. Also, "yesterday" errs 10 €/MWh less than "last week" and earns the same. This is what the project wants to show: lower error is not always more money.
+- Consequences: euros are noisy (the daily difference between two forecasts varies by about 35 €), so test periods must be long (C-12). The "7-day mean" forecast is added as a euro baseline: it already captures 91 % of the maximum.
+- Evidence: [analysis/f0/](../analysis/f0/) (`c09_example.py` and `c09_results.txt`).
 
-## D-006. Supuestos económicos: mercado y desgaste, más un escenario con el impuesto del 7 %
+## D-006. Economic assumptions: market and degradation, plus a 7 % tax scenario
 
-- Fecha: 4 de diciembre de 2026.
-- Decisión: los euros de un día se calculan como ingresos por ventas menos coste de compras en el mercado diario, menos un coste de desgaste por MWh descargado (siempre mayor que 0; valor en el paso 0.3, C-06). Sin peajes ni impuestos en el cálculo principal, anotado como límite del proyecto. En el backtest de euros (F4) se añade un escenario con el impuesto del 7 % sobre las ventas (IVPEE) para comprobar que la conclusión (qué modelo y estrategia gana) no cambia. Se supone precio aceptante: la batería no mueve el precio de la subasta.
-- Alternativas: A, solo mercado y desgaste; B, incluir peajes e impuestos vigentes como parámetros.
-- Por qué: la normativa está cambiando (Real Decreto 1063/2026, de 26 de noviembre, exime de peajes y cargos la energía consumida por el almacenamiento pendiente de reglamento; la CNMC revisa los peajes de 2026-2031; el IVPEE del 7 % pasa a 0 % en 2028 y no está claro si se aplica a baterías). Con precios reales y la batería de ejemplo, el 7 % baja los euros netos un 13 % y un desgaste de 10 €/MWh los baja un 14 % y reduce los ciclos de 2,46 a 1,47 al día. El desgaste no puede faltar: sin él los euros salen inflados.
-- Evidencia: [analysis/f0/](../analysis/f0/) (`assumptions_example.py` y `assumptions_results.txt`).
+- Date: 4 December 2026.
+- Decision: a day's euros are sales revenue minus purchase cost in the day-ahead market, minus a degradation cost per MWh discharged (always above 0; value set in step 0.3, C-06). No grid tolls or taxes in the main calculation, recorded as a project limitation. The euro backtest (F4) adds a scenario with the 7 % tax on sales (IVPEE) to check that the conclusion (which model and strategy win) does not change. The battery is assumed to be a price taker: it does not move the auction price.
+- Alternatives: A, market and degradation only; B, include current tolls and taxes as parameters.
+- Why: regulation is changing (Royal Decree 1063/2026 of 26 November exempts energy consumed by storage from tolls and charges, pending implementing rules; the CNMC is reviewing the 2026-2031 toll methodology; the 7 % IVPEE goes to 0 % in 2028 and it is unclear whether it applies to batteries). With real prices and the example battery, the 7 % tax lowers net euros by 13 %, and a degradation cost of 10 €/MWh lowers them by 14 % and reduces cycles from 2.46 to 1.47 per day. Degradation cannot be left out: without it euros are inflated.
+- Evidence: [analysis/f0/](../analysis/f0/) (`assumptions_example.py` and `assumptions_results.txt`).
