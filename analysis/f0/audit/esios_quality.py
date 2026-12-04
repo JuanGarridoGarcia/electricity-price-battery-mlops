@@ -17,7 +17,7 @@ import pandas as pd
 
 
 def main(dump_dir: str) -> None:
-    files = sorted(Path(dump_dir).glob("*_*.json"))
+    files = sorted(Path(dump_dir).glob("[0-9]*_[0-9]*.json"))
     by_ind: dict[str, list] = {}
     for f in files:
         ind = f.stem.split("_")[0]
