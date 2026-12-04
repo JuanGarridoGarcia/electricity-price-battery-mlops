@@ -1,35 +1,35 @@
 # electricity-price-battery-mlops
 
-Prever el precio del mercado eléctrico español y decidir con una batería, midiendo el resultado en euros.
+Forecast the Spanish day-ahead electricity price and decide with a battery, measuring the result in euros.
 
-Cada día, antes de la subasta del mercado diario, el sistema prevé los 96 precios de 15 minutos del día siguiente con su incertidumbre y, con esa previsión, decide cuándo carga y cuándo descarga una batería. El valor no se mide por el error de la previsión, sino por los euros que gana la batería frente a estrategias sencillas y frente al máximo posible conociendo el futuro.
+Every day, before the day-ahead auction, the system forecasts the 96 fifteen-minute prices of the next day with their uncertainty and, with that forecast, decides when a battery charges and discharges. Value is not measured by forecast error but by the euros the battery earns against simple strategies and against the maximum possible with perfect foresight.
 
 ```
- datos públicos  --->  previsión de los 96 precios  --->  plan de la batería  --->  euros con los
- (antes de las         de mañana, con incertidumbre       para mañana              precios reales
+ public data  --->  forecast of tomorrow's       --->  battery plan  --->  euros with the
+ (before            96 prices, with uncertainty        for tomorrow        actual prices
   10:00)
 ```
 
-## Estado
+## Status
 
-En construcción. Fase F0 (encuadre): problema, decisiones y métricas definidos.
+Work in progress. Phase F0 (framing): problem, decisions and metrics defined.
 
-| Documento | Contenido |
+| Document | Content |
 |---|---|
-| [docs/problem.md](docs/problem.md) | El problema, los supuestos, las métricas y las líneas base |
-| [docs/decisions.md](docs/decisions.md) | Cada decisión de diseño con su porqué |
-| [docs/errors.md](docs/errors.md) | Cada error encontrado y cómo se resolvió |
-| [docs/tests.md](docs/tests.md) | Catálogo de tests |
-| [analysis/f0/](analysis/f0/) | Exploración con precios reales que respalda las primeras decisiones |
+| [docs/problem.md](docs/problem.md) | The problem, assumptions, metrics and baselines |
+| [docs/decisions.md](docs/decisions.md) | Every design decision and why |
+| [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |
+| [docs/tests.md](docs/tests.md) | Test catalogue |
+| [analysis/f0/](analysis/f0/) | Exploration with real prices backing the first decisions |
 
-## Autoría
+## Authorship
 
-El diseño y las decisiones son de Juan Garrido García. La implementación se hace con agentes de IA.
+Design and decisions by Juan Garrido García. Implementation done with AI agents.
 
-## Datos
+## Data
 
-Precios del mercado diario: OMIE (Operador del Mercado Ibérico de Energía), ficheros públicos. Los datos no se incluyen en el repositorio.
+Day-ahead prices: OMIE (Operador del Mercado Ibérico de Energía), public files. Data is not included in the repository.
 
-## Licencia
+## License
 
-Código bajo licencia MIT. Los datos de cada fuente tienen sus propias condiciones de uso.
+Code under the MIT license. Data from each source has its own terms of use.

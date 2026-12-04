@@ -1,94 +1,95 @@
-# Problema, decisión y métricas en euros
+# Problem, decision and metrics in euros
 
-Paso 0.1 del playbook. Versión 1, 4 de diciembre de 2026. Las decisiones citadas (D-xxx) están en [decisions.md](decisions.md).
+Playbook step 0.1. Version 1, 4 December 2026. The decisions cited (D-xxx) are in [decisions.md](decisions.md).
 
-## 1. El problema en una frase
+## 1. The problem in one sentence
 
-Cada día, antes de la subasta del mercado diario español, el sistema prevé los precios de cada cuarto de hora del día siguiente con su incertidumbre y, con esa previsión, decide cuándo carga y cuándo descarga una batería. El valor se mide en euros, frente a estrategias sencillas y frente al máximo posible conociendo el futuro.
+Every day, before the Spanish day-ahead auction, the system forecasts the price of each quarter-hour of the next day with its uncertainty and, with that forecast, decides when a battery charges and discharges. Value is measured in euros, against simple strategies and against the maximum possible with perfect foresight.
 
 ```
- día D, 10:00 (Madrid)                                día D, ~13:00            día D+1
+ day D, 10:00 (Madrid)                                day D, ~13:00            day D+1
  +------------------------+    +-------------------+   +-----------------+    +-------------------+
- | datos publicados antes |--->| previsión de los  |-->| plan de la      |--> | se liquida con    |
- | de las 10:00           |    | 96 precios de D+1 |   | batería para D+1|    | los precios reales|
- +------------------------+    | con incertidumbre |   | (96 periodos)   |    | -> euros del día  |
-                               +-------------------+   +-----------------+    +-------------------+
+ | data published before  |--->| forecast of the   |-->| battery plan    |--> | settled with the  |
+ | 10:00                  |    | 96 prices of D+1  |   | for D+1         |    | actual prices     |
+ +------------------------+    | with uncertainty  |   | (96 periods)    |    | -> euros of the   |
+                               +-------------------+   +-----------------+    |    day            |
+                                                                              +-------------------+
 ```
 
-## 2. Quién decide qué, y cuándo
+## 2. Who decides what, and when
 
-| Elemento | Definición | Decisión |
+| Element | Definition | Decision |
 |---|---|---|
-| Quién decide | El operador de una batería conectada a la red, que compra y vende en el mercado diario (arbitraje) | Documento 01 |
-| Qué decide | El plan de carga y descarga de D+1, con una potencia por periodo | |
-| Mercado | Mercado diario de OMIE, zona española. Fuera de alcance: intradiarios, servicios de ajuste, contratos | Documento 03 |
-| Granularidad | 96 periodos de 15 minutos (92 o 100 en los cambios de hora). La previsión y el plan van por cuartos de hora | D-003 |
-| Hora de decisión | 10:00 de Madrid del día D, solo con datos publicados antes de esa hora. Previsión en la sombra a las 11:30 desde que el sistema funcione en vivo | D-004 |
-| Cierre de la subasta | 12:00 de Madrid; resultados hacia las 13:00 (se confirma con OMIE en el paso 0.2) | |
-| La batería | Parámetros (potencia, capacidad, eficiencia, desgaste, ciclos) por decidir en el paso 0.3 (C-06). Mientras tanto, la batería de ejemplo es de 1 MW, 2 MWh y 88 % de eficiencia de ida y vuelta | C-06 |
+| Who decides | The operator of a grid-connected battery that buys and sells in the day-ahead market (arbitrage) | Context document 01 |
+| What is decided | The charge and discharge plan for D+1, with a power level per period | |
+| Market | OMIE day-ahead market, Spanish zone. Out of scope: intraday markets, balancing services, contracts | Context document 03 |
+| Granularity | 96 periods of 15 minutes (92 or 100 on clock-change days). Forecast and plan are per quarter-hour | D-003 |
+| Decision time | 10:00 Madrid on day D, using only data published before that time. Shadow forecast at 11:30 once the system runs live | D-004 |
+| Auction gate closure | 12:00 Madrid; results around 13:00 (to be confirmed with OMIE in step 0.2) | |
+| The battery | Parameters (power, capacity, efficiency, degradation, cycles) to be decided in step 0.3 (C-06). Until then, the example battery is 1 MW, 2 MWh and 88 % round-trip efficiency | C-06 |
 
-## 3. Supuestos
+## 3. Assumptions
 
-| Supuesto | Qué significa | Decisión |
+| Assumption | Meaning | Decision |
 |---|---|---|
-| Precio aceptante | La batería es pequeña y no mueve el precio de la subasta: compra y vende al precio que sale | D-006 |
-| Liquidación | Cada periodo se paga al precio real de ese cuarto de hora: euros = suma de precio x (energía vendida menos energía comprada) | D-003 |
-| Desgaste | Coste por MWh descargado, siempre mayor que 0, derivado de la ficha técnica (ciclos de vida) y del coste de reponer la capacidad | D-006, valor en 0.3 |
-| Peajes e impuestos | Fuera del cálculo principal. Escenario adicional con el 7 % sobre las ventas (IVPEE) en el backtest de euros | D-006 |
-| Euros simulados | No se opera en el mercado. Precios reales, batería y euros simulados | Documento 03 |
-| Cada día empieza y acaba igual | Mismo estado de carga al inicio y al final del día, para que los días sean comparables (valor en 0.3) | C-06 |
+| Price taker | The battery is small and does not move the auction price: it buys and sells at the clearing price | D-006 |
+| Settlement | Each period is paid at the actual price of that quarter-hour: euros = sum of price x (energy sold minus energy bought) | D-003 |
+| Degradation | Cost per MWh discharged, always above 0, derived from the datasheet (cycle life) and the cost of replacing the capacity | D-006, value in 0.3 |
+| Grid tolls and taxes | Left out of the main calculation. Additional scenario with 7 % on sales (IVPEE) in the euro backtest | D-006 |
+| Simulated euros | No real market trading. Real prices, simulated battery and euros | Context document 03 |
+| Every day starts and ends the same | Same state of charge at the start and end of each day, so days are comparable (value in 0.3) | C-06 |
 
-## 4. Métricas
+## 4. Metrics
 
-La métrica que manda es la de la decisión: euros (D-005). Las demás se miden y se publican siempre y son requisitos: una novedad no entra si las empeora más allá de un umbral (paso 4.5).
+The decision metric is the one that decides: euros (D-005). The others are always measured and published, and they are requirements: a change is not accepted if it worsens them beyond a threshold (step 4.5).
 
-| Nivel | Métrica | Qué responde | Papel |
+| Level | Metric | Question it answers | Role |
 |---|---|---|---|
-| Decisión | Euros por día | ¿Cuánto gana el plan? | **Principal** |
-| Decisión | Tasa de captura = euros obtenidos / euros con el futuro conocido | ¿Qué parte del máximo posible se lleva? | **Principal** |
-| Decisión | Valor de la previsión = euros con la previsión del modelo menos euros con la previsión ingenua, con la misma estrategia | ¿Cuánto aporta el modelo? | Informe |
-| Riesgo | Peor día, número de días con pérdidas, CVaR de los euros diarios | ¿Cuánto puede salir mal? | Informe |
-| Previsión puntual | MAE y rMAE (MAE relativo a la previsión ingenua) por cuarto de hora | ¿Cuánto se equivoca? | Requisito |
-| Previsión probabilística | Pérdida pinball por cuantil, cobertura y anchura de los intervalos | ¿La incertidumbre es honesta? | Requisito |
-| Orden | Acierto de los periodos más baratos y más caros; correlación de rangos dentro del día | ¿Sabe cuándo cargar y cuándo descargar? | Informe |
+| Decision | Euros per day | How much does the plan earn? | **Main** |
+| Decision | Capture rate = euros earned / euros with perfect foresight | What share of the possible maximum does it take? | **Main** |
+| Decision | Forecast value = euros with the model's forecast minus euros with the naive forecast, same strategy | How much does the model add? | Report |
+| Risk | Worst day, number of losing days, CVaR of daily euros | How badly can it go? | Report |
+| Point forecast | MAE and rMAE (MAE relative to the naive forecast) per quarter-hour | How wrong is it? | Requirement |
+| Probabilistic forecast | Pinball loss per quantile, interval coverage and width | Is the uncertainty honest? | Requirement |
+| Ranking | Hit rate on the cheapest and most expensive periods; within-day rank correlation | Does it know when to charge and discharge? | Report |
 
-Cómo se comparan dos modelos o estrategias: sobre los mismos días, diferencia de euros día a día, con intervalo de confianza por bootstrap; para el error de previsión, contraste de Diebold-Mariano. La regla de promoción se escribe como código (paso 4.5).
+How two models or strategies are compared: over the same days, the day-by-day difference in euros, with a bootstrap confidence interval; for forecast error, the Diebold-Mariano test. The promotion rule is written as code (step 4.5).
 
-Todas las métricas son calculables con los datos previstos: los precios reales llegan cada día desde OMIE, y la previsión y el plan los guarda el propio sistema.
+All metrics can be computed with the planned data: actual prices arrive every day from OMIE, and the system stores its own forecasts and plans.
 
-## 5. Líneas base
+## 5. Baselines
 
-| Para | Línea base | Qué hace |
+| For | Baseline | What it does |
 |---|---|---|
-| Previsión | "Ayer" | Precio de cada cuarto de hora de D+1 = el del mismo cuarto de D |
-| Previsión | "Semana" | = el del mismo cuarto del mismo día de la semana anterior |
-| Previsión | "Media 7" | = media de los últimos 7 días en ese cuarto. Más dura de batir en euros que "ayer" (D-005) |
-| Previsión | Clásicas fuertes | Regresión con LASSO (tipo LEAR) y LightGBM (fase F3) |
-| Decisión | Futuro conocido | El optimizador con los precios reales: cota superior, el 100 % |
-| Decisión | Regla fija | Cargar en los periodos más baratos de un perfil típico y descargar en los más caros, sin previsión |
-| Decisión | Ingenua + optimizador | El optimizador con la previsión "media 7" |
-| Decisión | Plan por horas | Misma potencia en los cuatro cuartos de cada hora; mide el valor de decidir por cuartos (D-003) |
+| Forecast | "Yesterday" | Price of each quarter-hour of D+1 = the same quarter of D |
+| Forecast | "Last week" | = the same quarter of the same weekday one week earlier |
+| Forecast | "7-day mean" | = mean of the last 7 days for that quarter. Harder to beat in euros than "yesterday" (D-005) |
+| Forecast | Strong classical models | LASSO regression (LEAR-style) and LightGBM (phase F3) |
+| Decision | Perfect foresight | The optimiser with the actual prices: upper bound, 100 % |
+| Decision | Fixed rule | Charge in the cheapest periods of a typical profile and discharge in the most expensive ones, with no forecast |
+| Decision | Naive + optimiser | The optimiser with the "7-day mean" forecast |
+| Decision | Hourly plan | Same power in the four quarters of each hour; measures the value of deciding per quarter-hour (D-003) |
 
-Referencia de lo que dan las bases ingenuas, medida en F0 con 399 días de precios reales y la batería de ejemplo sin desgaste: "ayer" 205,6 €/día (85 % del máximo), "semana" 207,0 €/día (86 %), "media 7" 219,1 €/día (91 %). Con el futuro conocido, 241,6 €/día.
+Reference of what the naive baselines give, measured in F0 with 399 days of real prices and the example battery without degradation: "yesterday" 205.6 €/day (85 % of the maximum), "last week" 207.0 €/day (86 %), "7-day mean" 219.1 €/day (91 %). With perfect foresight, 241.6 €/day.
 
-## 6. Restricciones
+## 6. Constraints
 
-| Restricción | Consecuencia |
+| Constraint | Consequence |
 |---|---|
-| Coste cero | Fuentes de datos gratuitas respetando sus condiciones; cómputo en la máquina del hilo y en GitHub Actions; AWS mínimo (fase F7) |
-| CPU, sin GPU | Modelos que entrenan en minutos; el optimizador de un día tarda milisegundos |
-| Condiciones de uso | Citar a OMIE y REE; Open-Meteo con atribución CC BY 4.0 y uso no comercial; límites de llamadas de cada fuente |
-| Sin fuga temporal | Cada dato guarda cuándo se supo; test anti fuga sobre la hora de decisión (D-004) |
+| Zero cost | Free data sources within their terms of use; compute on the working machine and in GitHub Actions; minimal AWS (phase F7) |
+| CPU, no GPU | Models that train in minutes; the optimiser solves a day in milliseconds |
+| Terms of use | Cite OMIE and REE; Open-Meteo with CC BY 4.0 attribution and non-commercial use; each source's rate limits |
+| No temporal leakage | Every data point stores when it became known; anti-leakage test on the decision time (D-004) |
 
-## 7. Riesgos
+## 7. Risks
 
-| Riesgo | Efecto | Qué se hace |
+| Risk | Effect | What we do |
 |---|---|---|
-| Solo unos 14 meses de historia cuartohoraria | Pocos inviernos para entrenar y evaluar | Decidir en C-04 si se usa la historia horaria, midiéndolo en el backtest |
-| Acceso a datos desde IPs compartidas (E-001, E-002) | Open-Meteo agotado por otros usuarios; protección anti bots de REE | Auditoría de datos (0.2) y elección de fuentes (C-03) y de dónde corre el flujo (C-15) |
-| Ficheros de OMIE republicados (E-003) | Un día puede no estar en la versión esperada | La ingesta busca la versión más alta y la guarda |
-| Euros ruidosos | La diferencia diaria entre dos previsiones varía unos 35 €; hacen falta muchos días | Periodos de prueba largos (C-12) y comparación pareada |
-| Cambios de régimen | Crisis del gas, tope ibérico, precios negativos, paso a 15 minutos | C-04 y evaluación por segmentos |
-| Normativa cambiante | Peajes e impuestos del almacenamiento en revisión | D-006: cálculo principal sin ellos y escenario con el 7 % |
-| Ejecuciones programadas de GitHub | Retrasos y desactivación tras 60 días sin actividad en el repo | Margen de dos horas (D-004), vigilancia diaria (F6) y C-15 |
-| Batería precio aceptante | En la realidad una batería grande mueve el precio | Se documenta como límite en la ficha del modelo |
+| Only about 14 months of quarter-hourly history | Few winters to train and evaluate | Decide in C-04 whether the hourly history is used, measured in the backtest |
+| Data access from shared IPs (E-001, E-002) | Open-Meteo quota used up by others; REE anti-bot protection | Data audit (0.2) and the choice of sources (C-03) and of where the flow runs (C-15) |
+| Republished OMIE files (E-003) | A day may not be in the expected version | Ingestion looks for the highest version and records it |
+| Noisy euros | The daily difference between two forecasts varies by about 35 €; many days are needed | Long test periods (C-12) and paired comparison |
+| Regime changes | Gas crisis, Iberian gas price cap, negative prices, switch to 15 minutes | C-04 and evaluation by segment |
+| Changing regulation | Storage tolls and taxes under review | D-006: main calculation without them and a 7 % scenario |
+| GitHub scheduled runs | Delays, and deactivation after 60 days without repo activity | Two-hour margin (D-004), daily monitoring (F6) and C-15 |
+| Price-taker battery | In reality a large battery moves the price | Documented as a limitation in the model card |
