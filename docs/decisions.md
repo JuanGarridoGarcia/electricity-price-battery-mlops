@@ -16,6 +16,7 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 | [D-010](#d-010-the-battery-starts-and-ends-each-day-empty-c-06-part-4) | The battery starts and ends each day empty (C-06, part 4) | 0.3 |
 | [D-011](#d-011-cap-of-2-cycles-per-day-c-06-part-5) | Cap of 2 cycles per day (C-06, part 5) | 0.3 |
 | [D-012](#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) | Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03) | 0.2 |
+| [D-013](#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) | History window: keep all history and choose the window on a validation period (C-04) | 0.2 |
 
 ## D-001. Repository name (C-01)
 
@@ -118,3 +119,13 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 - Why: demand, wind and solar, and the gas price are what move the Spanish price most, and the three first sources cover them at zero cost. Juan adds ENTSO-E because it widens the project: the backtest can measure in euros how much looking at France adds (an ablation: the same model with and without ENTSO-E). Open-Meteo is dropped because REE's wind and solar forecasts already translate the weather into megawatts, its past forecasts only start in 2024, and the shared cloud IP gets 429 errors (E-001). No free CO2 source with a daily history and a clear licence was found (the good ones are paid).
 - Consequences: the pipeline must not wait for ENTSO-E; it is built and measured as an add-on. Spain and Portugal form one market (MIBEL) and OMIE's file already carries both prices, so the useful part of ENTSO-E is France and the interconnections. REE's terms forbid redistributing its data, so raw data never goes into the public repository; only the code that downloads it. `www.mibgas.es` was added to the cloud environment's allowed hosts.
 - Evidence: [docs/data_audit.md](data_audit.md).
+
+## D-013. History window: keep all history and choose the window on a validation period (C-04)
+
+- Date: 4 December 2026.
+- Decision: store all the history available (prices from 2014, REE's D+1 forecasts from 2019, gas from 2015) and do not pick the training window by eye. Three candidates are compared in the backtest: A, everything from 2019; B, only from 2023; C, from 2019 with regime flags and weights that favour recent data. Until the comparison is done, C is the default.
+- Safeguard against choosing with the test data (Juan's point): the window is chosen on a validation period only (for example December 2024 to November 2025), with a rule written before any result is seen: the candidate with the most euros per day wins; if the difference is within the noise, the simplest one wins. The final test period (for example December 2025 to November 2026, all in quarter-hours) is used once, at the end, with the window already chosen, and those are the euros reported. Exact dates are fixed in step 3.1 (backtest).
+- Alternatives: A, B or C fixed now without measuring.
+- Why: the market changed too much to choose by eye. Up to 2020 the mean daily spread (most expensive hour minus cheapest) was 17 to 29 €/MWh; since 2023 it has been 71 to 136 €/MWh, with negative prices from April 2024 and 50 % more solar in 2026. Older years add winters and rare days but describe an almost flat day. Measuring costs nothing and is defensible; keeping only three candidates and a fixed rule limits the temptation to keep trying until something wins.
+- Flags in every candidate: gas crisis (2021 to 2022), Iberian exception (15 Jun 2022 to 31 Dec 2023), blackout (28 Apr 2025), 15-minute market (from 1 Oct 2025). Atypical days are also evaluated apart.
+- Evidence: [docs/data_audit.md](data_audit.md), section 5.

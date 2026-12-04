@@ -2,7 +2,7 @@
 
 What each data source gives, since when, under which terms, when each value becomes known, and what is wrong or tricky in it. Written before building anything, so that phase F2 (data) and the backtest do not discover it the hard way.
 
-Status: draft. The publication calendar (section 4) is being measured on 5 December 2026 and is completed before the step closes. Decisions taken in this step: [D-012](decisions.md#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) (sources). C-04 (history window) is pending.
+Status: draft. The publication calendar (section 4) is being measured on 5 December 2026 and is completed before the step closes. Decisions taken in this step: [D-012](decisions.md#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) (sources) and [D-013](decisions.md#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) (history window).
 
 Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f0/audit/) and its `*_results.txt`. Raw data is not stored in the repository (see the terms of use below); the scripts download it again.
 
@@ -102,7 +102,7 @@ Breaks to mark in the data:
 | Feb 2026 | Solar PV about 50 % higher than in 2025 | Deeper midday price dips; spreads keep growing |
 | Every March and October | Clock changes | 23 or 25 hours (92 or 100 quarter-hours) |
 
-Up to 2020 the day was almost flat for a battery (spread under 20 €/MWh). Since 2023 the spread has been four to seven times larger. This is the core of decision C-04 (history window).
+Up to 2020 the day was almost flat for a battery (spread under 20 €/MWh). Since 2023 the spread has been four to seven times larger. This is why D-013 keeps all the history and chooses the training window on a validation period, not by eye.
 
 ## 6. Risks found
 
