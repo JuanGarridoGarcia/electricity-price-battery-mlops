@@ -1,0 +1,8 @@
+flat 50                  euros    -0.00  bought 0.000 MWh  sold 0.000 MWh
+10 then 100              euros   138.15  bought 2.132 MWh  sold 1.876 MWh
+50 then 60               euros    -0.00  bought 0.000 MWh  sold 0.000 MWh
+-10 then 30              euros    49.46  bought 2.132 MWh  sold 1.876 MWh
+10 then 26               euros    -0.00  bought 0.000 MWh  sold 0.000 MWh
+10 then 27               euros     1.19  bought 2.132 MWh  sold 1.876 MWh
+10/100 x3 (4 h blocks)   euros   276.31  bought 4.264 MWh  sold 3.752 MWh
+eta one-way 0.938083151964686 grid energy to fill 2.1320071635561044 delivered from full 1.876166303929372

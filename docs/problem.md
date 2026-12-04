@@ -1,6 +1,6 @@
 # Problem, decision and metrics in euros
 
-Playbook step 0.1. Version 1, 4 December 2026. The decisions cited (D-xxx) are in [decisions.md](decisions.md).
+Playbook step 0.1. Version 2, 4 December 2026 (battery rows updated after step 0.3). The decisions cited (D-xxx) are in [decisions.md](decisions.md).
 
 ## 1. The problem in one sentence
 
@@ -26,7 +26,7 @@ Every day, before the Spanish day-ahead auction, the system forecasts the price 
 | Granularity | 96 periods of 15 minutes (92 or 100 on clock-change days). Forecast and plan are per quarter-hour | D-003 |
 | Decision time | 10:00 Madrid on day D, using only data published before that time. Shadow forecast at 11:30 once the system runs live | D-004 |
 | Auction gate closure | 12:00 Madrid; results around 13:00 (to be confirmed with OMIE in step 0.2) | |
-| The battery | Parameters (power, capacity, efficiency, degradation, cycles) to be decided in step 0.3 (C-06). Until then, the example battery is 1 MW, 2 MWh and 88 % round-trip efficiency | C-06 |
+| The battery | 1 MW, 2 MWh usable, 88 % round-trip efficiency, 15 €/MWh degradation, empty at 00:00, at most 2 cycles per day. Details in [battery.md](battery.md) | D-007 to D-011 |
 
 ## 3. Assumptions
 
@@ -34,10 +34,10 @@ Every day, before the Spanish day-ahead auction, the system forecasts the price 
 |---|---|---|
 | Price taker | The battery is small and does not move the auction price: it buys and sells at the clearing price | D-006 |
 | Settlement | Each period is paid at the actual price of that quarter-hour: euros = sum of price x (energy sold minus energy bought) | D-003 |
-| Degradation | Cost per MWh discharged, always above 0, derived from the datasheet (cycle life) and the cost of replacing the capacity | D-006, value in 0.3 |
+| Degradation | 15 € per MWh delivered to the grid, derived from cycle life and the cost of replacing the capacity | D-006, D-009 |
 | Grid tolls and taxes | Left out of the main calculation. Additional scenario with 7 % on sales (IVPEE) in the euro backtest | D-006 |
 | Simulated euros | No real market trading. Real prices, simulated battery and euros | Context document 03 |
-| Every day starts and ends the same | Same state of charge at the start and end of each day, so days are comparable (value in 0.3) | C-06 |
+| Every day starts and ends empty | State of charge 0 at 00:00 at the start and end of each day, so days are independent and comparable | D-010 |
 
 ## 4. Metrics
 

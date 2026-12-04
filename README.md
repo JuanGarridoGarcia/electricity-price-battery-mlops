@@ -12,11 +12,12 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing): problem, decisions and metrics defined.
+Work in progress. Phase F0 (framing): problem, metrics and reference battery defined (steps 0.1 and 0.3); data audit (step 0.2) pending.
 
 | Document | Content |
 |---|---|
 | [docs/problem.md](docs/problem.md) | The problem, assumptions, metrics and baselines |
+| [docs/battery.md](docs/battery.md) | The reference battery, how euros are computed and cases calculated by hand |
 | [docs/decisions.md](docs/decisions.md) | Every design decision and why |
 | [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |
 | [docs/tests.md](docs/tests.md) | Test catalogue |

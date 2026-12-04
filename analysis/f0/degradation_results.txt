@@ -1,0 +1,5 @@
+deg 5: 2 h: perfect  223.8 €/day/MW, media7  201.0 €/day/MW, capture 90%, perfect per MWh capacity 111.9, cycles/day 1.64
+deg 10: 2 h: perfect  208.3 €/day/MW, media7  184.9 €/day/MW, capture 89%, perfect per MWh capacity 104.2, cycles/day 1.46
+deg 15: 2 h: perfect  194.4 €/day/MW, media7  170.4 €/day/MW, capture 88%, perfect per MWh capacity  97.2, cycles/day 1.32
+deg 20: 2 h: perfect  181.8 €/day/MW, media7  157.7 €/day/MW, capture 87%, perfect per MWh capacity  90.9, cycles/day 1.21
+deg 25: 2 h: perfect  170.2 €/day/MW, media7  147.1 €/day/MW, capture 86%, perfect per MWh capacity  85.1, cycles/day 1.11
