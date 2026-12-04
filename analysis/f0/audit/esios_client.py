@@ -52,8 +52,8 @@ def get_indicator(indicator: int | str, start: str, end: str,
                 status, body = r.status, r.read()
         except urllib.error.HTTPError as e:
             status, body = e.code, e.read()
-        except urllib.error.URLError:
-            status = -1
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            status = -1  # network error or timeout: retry like a block
         blocked = b"Incapsula" in body[:2000] or b"<html" in body[:50]
         _log(str(indicator), status, blocked, attempt)
         if status == 200 and not blocked:

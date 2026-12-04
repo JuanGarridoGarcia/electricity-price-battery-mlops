@@ -55,6 +55,22 @@ def omie_rows(day: datetime) -> tuple[int, str, str]:
     return 0, "", ""
 
 
+def mibgas_latest(year: int) -> tuple[str, str]:
+    """Return (file issue stamp, latest trading day with a D+1 gas price)."""
+    url = (f"https://www.mibgas.es/es/file-access/MIBGAS_Data_{year}.csv"
+           f"?path=AGNO_{year}/XLS")
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r:
+            text = r.read().decode("latin-1")
+    except (urllib.error.URLError, TimeoutError):
+        return "", "download failed"
+    lines = text.splitlines()
+    issued = lines[0].split(":", 1)[-1].strip(" ;") if lines else ""
+    d1 = [ln.split(";")[0] for ln in lines if ";GDAES_D+1;" in ln]
+    latest = max(d1, key=lambda d: d[6:10] + d[3:5] + d[0:2]) if d1 else ""
+    return issued, latest
+
+
 def main(out_dir: str) -> None:
     out = Path(out_dir)
     (out / "snapshots").mkdir(parents=True, exist_ok=True)
@@ -72,6 +88,9 @@ def main(out_dir: str) -> None:
         n, ver, h = omie_rows(start)
         w.writerow([now.isoformat(timespec="seconds"), d1, "omie_marginalpdbc",
                     n, "", h, f"version .{ver}" if ver else "not published"])
+        issued, latest = mibgas_latest(now.year)
+        w.writerow([now.isoformat(timespec="seconds"), d1, "mibgas_gdaes_d+1",
+                    "", issued, "", f"latest trading day {latest}"])
         for ind, label in ESIOS_IDS.items():
             time.sleep(10)
             d = get_indicator(ind, start.astimezone(timezone.utc).isoformat(),

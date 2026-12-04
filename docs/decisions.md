@@ -15,6 +15,7 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 | [D-009](#d-009-degradation-cost-of-15-eurmwh-and-88--efficiency-c-06-part-3) | Degradation cost of 15 €/MWh and 88 % efficiency (C-06, part 3) | 0.3 |
 | [D-010](#d-010-the-battery-starts-and-ends-each-day-empty-c-06-part-4) | The battery starts and ends each day empty (C-06, part 4) | 0.3 |
 | [D-011](#d-011-cap-of-2-cycles-per-day-c-06-part-5) | Cap of 2 cycles per day (C-06, part 5) | 0.3 |
+| [D-012](#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) | Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03) | 0.2 |
 
 ## D-001. Repository name (C-01)
 
@@ -108,3 +109,12 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 - Why: with real prices (399 days, final reference battery), with perfect foresight the battery reaches at most 2.23 cycles in a day; the cap of 2 costs 0.1 €/day (209.5 versus 209.6 €/day), while 1.5 costs 2.7 % and 1 costs 8 % of the maximum. It works as a guardrail: it stops a noisy forecast that invents price spreads, and it reflects that warranties limit use.
 - Correction (4 Dec 2026): the figures first given to Juan counted cycles on the grid side (cap of 2 cost nothing, maximum 2.10 cycles); with battery-side counting the cap of 2 costs 0.1 €/day. The decision does not change.
 - Evidence: [analysis/f0/](../analysis/f0/) (`cycles_battery_side.py` and `cycles_results.txt`).
+
+## D-012. Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03)
+
+- Date: 4 December 2026.
+- Decision: the project uses four free sources. OMIE for the official day-ahead prices; ESIOS (REE) for the day-ahead forecasts of demand, wind and solar; MIBGAS for the daily Iberian gas price; ENTSO-E for France (prices, forecasts) and interconnection data, added once Juan's token arrives. Open-Meteo is not used. CO2 prices are left out.
+- Alternatives: A, OMIE + ESIOS only; B, A + MIBGAS gas (Claude's recommendation); C, B + Open-Meteo; D, C + ENTSO-E.
+- Why: demand, wind and solar, and the gas price are what move the Spanish price most, and the three first sources cover them at zero cost. Juan adds ENTSO-E because it widens the project: the backtest can measure in euros how much looking at France adds (an ablation: the same model with and without ENTSO-E). Open-Meteo is dropped because REE's wind and solar forecasts already translate the weather into megawatts, its past forecasts only start in 2024, and the shared cloud IP gets 429 errors (E-001). No free CO2 source with a daily history and a clear licence was found (the good ones are paid).
+- Consequences: the pipeline must not wait for ENTSO-E; it is built and measured as an add-on. Spain and Portugal form one market (MIBEL) and OMIE's file already carries both prices, so the useful part of ENTSO-E is France and the interconnections. REE's terms forbid redistributing its data, so raw data never goes into the public repository; only the code that downloads it. `www.mibgas.es` was added to the cloud environment's allowed hosts.
+- Evidence: [docs/data_audit.md](data_audit.md).
