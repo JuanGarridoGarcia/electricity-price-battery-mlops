@@ -12,6 +12,8 @@ Each error with its symptom, cause, fix and how to avoid it. Money-related error
 | [E-006](#e-006-pytorch-cpu-wheels-were-blocked-by-the-cloud-network) | PyTorch CPU wheels were blocked by the cloud network | Fixed |
 | [E-007](#e-007-the-ruff-hooks-reformatted-the-f0-evidence) | The ruff hooks reformatted the F0 evidence | Fixed before any commit |
 | [E-008](#e-008-pip-audit-could-not-audit-pytorch-cpu) | pip-audit could not audit PyTorch CPU | Fixed |
+| [E-009](#e-009-the-docker-ci-job-took-7-minutes-over-the-5-minute-budget) | The docker CI job took 7 minutes, over the 5-minute budget | Fixed |
+| [E-010](#e-010-gitleaks-missed-about-1-entso-e-token-in-12) | gitleaks missed about 1 ENTSO-E token in 12 | Fixed |
 
 ## E-001. Open-Meteo returns 429 from the cloud machine
 
@@ -86,3 +88,11 @@ Each error with its symptom, cause, fix and how to avoid it. Money-related error
 - Cause: two parts. First, `make test-integration` built the application image a second time (43 seconds): the build actions use their own builder with the GitHub cache, and the plain `docker build` of the Makefile does not see that builder's layers; the comment in the workflow assumed it would. Second, with a 2 GB image most of the remaining time is moving layers, not building them: for each of the two images, about 60 seconds to load it into Docker and 40 to 65 seconds to save the cache.
 - Fix: the workflow runs the integration tests directly on the two images already built, without the Makefile target. The second cause is kept for now and its time recorded; if the median goes over 8 minutes it is reviewed with Juan, as D-020 says.
 - How to avoid it: measure the first warm run of every new CI job before relying on a guess about caching, and read the step times, not only the total.
+
+## E-010. gitleaks missed about 1 ENTSO-E token in 12
+
+- Date: 5 December 2026 (step 1.3, found on `main` after merging pull request 7).
+- Symptom: the CI run on `main` after merging pull request 7 failed in the tests job: `test_an_entsoe_shaped_token_is_blocked` (T-21) committed a random ENTSO-E-shaped token and gitleaks let it through. The same test had passed in the three runs of the pull request.
+- Cause: no gitleaks rule knows ESIOS or ENTSO-E tokens; they were caught by the default generic rule, which only fires when the value looks random enough (an entropy threshold). A random UUID sometimes falls below it: through the pre-commit hook, 5 of 60 random tokens passed (about 8 %). The test was right to use a random token; it showed a real gap in the guard, not a flaky test.
+- Fix: `.gitleaks.toml` keeps the default rules and adds two rules that match by shape, with no entropy threshold: `ESIOS_API_TOKEN` followed by 64 hexadecimal characters, and `ENTSOE_API_TOKEN` or the API's `securityToken` parameter followed by a UUID. The 7 tokens that had passed are now blocked, and so is a URL with `securityToken=`. The same file is used by the pre-commit hook and by the secrets job of the CI.
+- How to avoid it: for every new token, a gitleaks rule by shape and a test with a random value of that shape (T-21 does this for ESIOS and ENTSO-E); never rely on the generic rule alone.

@@ -1,0 +1,21 @@
+# gitleaks: the default rules plus exact rules for this project's tokens (E-010).
+# The default generic rule only fires above an entropy threshold, and about 1 random
+# ENTSO-E token (a UUID) in 12 falls below it; these rules match by shape, every time.
+title = "electricity-price-battery-mlops"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "esios-api-token"
+description = "ESIOS (REE) API token: 64 hexadecimal characters"
+regex = '''(?i)esios[_-]?api[_-]?token["']?\s*[:=]\s*["']?([0-9a-f]{64})\b'''
+secretGroup = 1
+keywords = ["esios"]
+
+[[rules]]
+id = "entsoe-api-token"
+description = "ENTSO-E Transparency Platform token (a UUID), as a setting or as the securityToken query parameter"
+regex = '''(?i)(?:entsoe[_-]?api[_-]?token|securitytoken)["']?\s*[:=]\s*["']?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b'''
+secretGroup = 1
+keywords = ["entsoe", "securitytoken"]
