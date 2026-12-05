@@ -2,7 +2,7 @@
 
 What each data source gives, since when, under which terms, when each value becomes known, and what is wrong or tricky in it. Written before building anything, so that phase F2 (data) and the backtest do not discover it the hard way.
 
-Status: draft. The publication calendar (section 4) was measured on Saturday 5 December 2026 and is confirmed on a weekday (Monday 7 December) before the step closes. Decisions taken in this step: [D-014](decisions.md#d-014-esios-cross-checks-omie-and-is-the-fallback-price-source) (cross-check and fallback), [D-012](decisions.md#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) (sources) and [D-013](decisions.md#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) (history window).
+Status: draft. The publication calendar (section 4) was measured on Saturday 5 December 2026 and is confirmed on a weekday (Monday 7 December) before the step closes. Decisions taken in this step: [D-014](decisions.md#d-014) (cross-check and fallback), [D-012](decisions.md#d-012) (sources) and [D-013](decisions.md#d-013) (history window).
 
 Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f0/audit/) and its `*_results.txt`. Raw data is not stored in the repository (see the terms of use below); the scripts download it again.
 
@@ -32,7 +32,7 @@ Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f
 
 ## 2. Variables and when they are known
 
-The decision is taken at 10:00 Madrid on day D for the 96 quarter-hours of D+1 ([D-004](decisions.md#d-004-decision-time-1000-madrid-with-a-shadow-forecast-at-1130-c-05)). A variable can only be used if it is known before 10:00 on D, and the backtest must use the value as it was known at that time, not a later revision.
+The decision is taken at 10:00 Madrid on day D for the 96 quarter-hours of D+1 ([D-004](decisions.md#d-004)). A variable can only be used if it is known before 10:00 on D, and the backtest must use the value as it was known at that time, not a later revision.
 
 | Variable | Source | Resolution | Known at 10:00 on D? | Notes |
 |---|---|---|---|---|
@@ -64,7 +64,7 @@ ESIOS indicator 600 (geo "España") equals OMIE's Spanish price in all 109,299 p
 
 **Spain and Portugal.** Both countries share one market (MIBEL) but split when the interconnection is full. Share of periods with different prices: 5.2 % (2018), 5.2 % (2019), 4.1 % (2020), 2.6 % (2021), 2.9 % (2022), 5.3 % (2023), 6.2 % (2024), 7.7 % (2025), 11.2 % (2026). The project uses the Spanish price.
 
-**Use of the cross-check** ([D-014](decisions.md#d-014-esios-cross-checks-omie-and-is-the-fallback-price-source)). OMIE stays the official price used to settle euros. ESIOS is compared with it every day (a difference is a warning, T-03) and is the fallback when OMIE's file is missing, recording which source was used.
+**Use of the cross-check** ([D-014](decisions.md#d-014)). OMIE stays the official price used to settle euros. ESIOS is compared with it every day (a difference is a warning, T-03) and is the fallback when OMIE's file is missing, recording which source was used.
 
 ### ESIOS D+1 forecasts, 2019 to 5 Dec 2026 (`esios_quality.py`)
 
@@ -77,7 +77,7 @@ With the token, every request eventually succeeds, but about one attempt in thre
 
 ## 4. Publication calendar
 
-Measured with `publication_probe.py`, which on a given morning records, for each source, whether the values for D+1 are already there, the source's own update stamp, and a hash of the values (a changed hash means a revision). The full log is copied to [publication_log.csv](../analysis/f0/audit/publication_log.csv) when the step closes.
+Measured with `publication_probe.py`, which on a given morning records, for each source, whether the values for D+1 are already there, the source's own update stamp, and a hash of the values (a changed hash means a revision). The full log holds REE values, so it stays out of the repository (terms of use, test T-14); this section summarises it.
 
 Saturday 5 December 2026 (target day: Sunday 6 December). Probes at 08:30, 09:30, 10:00, 10:30 and 10:55 Madrid, plus a check at about 11:04.
 

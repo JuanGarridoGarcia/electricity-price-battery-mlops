@@ -1,172 +1,216 @@
 # Decision log
 
-Each decision with its date, what was decided, the alternatives and why. Open decisions (C-xx) live in document 07 of the project context package; once decided they move here as D-xxx.
+Every design decision of the project: when, what, which alternatives were considered, why, and what it implies. Juan takes every decision; Claude proposes and debates. Open decisions (C-xx) live in document 07 of the project context package; once decided they move here as D-xxx. Format decided in [D-022](#d-022).
 
-| No. | Decision | Step |
-|---|---|---|
-| [D-001](#d-001-repository-name-c-01) | Repository name (C-01) | Before F0 |
-| [D-002](#d-002-license-and-gitignore-when-creating-the-repo) | License and .gitignore when creating the repo | Before F0 |
-| [D-003](#d-003-granularity-forecast-and-decide-the-96-quarter-hours-c-02) | Granularity: forecast and decide the 96 quarter-hours (C-02) | 0.1 |
-| [D-004](#d-004-decision-time-1000-madrid-with-a-shadow-forecast-at-1130-c-05) | Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05) | 0.1 |
-| [D-005](#d-005-main-metric-euros-decide-c-09) | Main metric: euros decide (C-09) | 0.1 |
-| [D-006](#d-006-economic-assumptions-market-and-degradation-plus-a-7--tax-scenario) | Economic assumptions: market and degradation, plus a 7 % tax scenario | 0.1 |
-| [D-007](#d-007-stand-alone-battery-solar-plant-with-battery-as-an-optional-extension-c-06-part-1) | Stand-alone battery; solar plant with battery as an optional extension (C-06, part 1) | 0.3 |
-| [D-008](#d-008-battery-of-1-mw-and-2-hours-2-mwh-with-a-4-hour-scenario-c-06-part-2) | Battery of 1 MW and 2 hours (2 MWh), with a 4-hour scenario (C-06, part 2) | 0.3 |
-| [D-009](#d-009-degradation-cost-of-15-eurmwh-and-88--efficiency-c-06-part-3) | Degradation cost of 15 €/MWh and 88 % efficiency (C-06, part 3) | 0.3 |
-| [D-010](#d-010-the-battery-starts-and-ends-each-day-empty-c-06-part-4) | The battery starts and ends each day empty (C-06, part 4) | 0.3 |
-| [D-011](#d-011-cap-of-2-cycles-per-day-c-06-part-5) | Cap of 2 cycles per day (C-06, part 5) | 0.3 |
-| [D-012](#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) | Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03) | 0.2 |
-| [D-013](#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) | History window: keep all history and choose the window on a validation period (C-04) | 0.2 |
-| [D-014](#d-014-esios-cross-checks-omie-and-is-the-fallback-price-source) | ESIOS cross-checks OMIE and is the fallback price source | 0.2 |
-| [D-015](#d-015-python-314-c-18-part-1) | Python 3.14 (C-18, part 1) | 1.1 |
-| [D-016](#d-016-polars-in-system-code-pandas-or-numpy-only-at-the-model-input-c-18-part-2) | polars in system code; pandas or numpy only at the model input (C-18, part 2) | 1.1 |
-| [D-017](#d-017-what-is-reused-from-credit-risk-mlops-in-step-11-c-18-part-3) | What is reused from `credit-risk-mlops` in step 1.1 (C-18, part 3) | 1.1 |
-| [D-018](#d-018-data-store-parquet-files-queried-with-duckdb-no-server-c-13) | Data store: Parquet files queried with DuckDB, no server (C-13) | 1.2 |
-| [D-019](#d-019-docker-image-python314-slim-in-stages-and-one-compose-service) | Docker image: `python:3.14-slim` in stages, and one compose service | 1.2 |
-| [D-020](#d-020-ci-four-parallel-jobs-with-a-time-budget-weekly-security-scans-and-dependabot) | CI: four parallel jobs with a time budget; weekly security scans and Dependabot | 1.3 |
-| [D-021](#d-021-base-image-vulnerabilities-wait-for-the-official-image-with-expiring-exceptions) | Base image vulnerabilities: wait for the official image, with expiring exceptions | 1.3 |
+Rules (tests T-36 to T-38):
 
+- One card per decision, in number order, with a fixed anchor (`<a id="d-004">`) so that links survive a change of title.
+- Under the title, one line: `Date: YYYY-MM-DD · Step: <playbook step> · Status: <status>`. Statuses: `Active`, `Proposed` (waiting for Juan), `Superseded by D-0XX`.
+- Fields: **Context**, **Decision**, **Alternatives**, **Why**, **Consequences**. Context and Consequences are required from D-022 on; D-001 to D-021 were written before this format and keep their text unchanged.
+- A decision is never deleted or rewritten. If it changes, a new decision says `Supersedes D-0XX` and the old one only changes its status to `Superseded by` the new one. A typo is fixed with a line `- **Correction (YYYY-MM-DD)**: what changed and why`.
+
+## Index
+
+| ID | Date | Step | Decision | Status |
+|---|---|---|---|---|
+| [D-001](#d-001) | 2026-12-03 | Before F0 | Repository name (C-01) | Active |
+| [D-002](#d-002) | 2026-12-04 | Before F0 | License and .gitignore when creating the repo | Active |
+| [D-003](#d-003) | 2026-12-04 | 0.1 | Granularity: forecast and decide the 96 quarter-hours (C-02) | Active |
+| [D-004](#d-004) | 2026-12-04 | 0.1 | Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05) | Active |
+| [D-005](#d-005) | 2026-12-04 | 0.1 | Main metric: euros decide (C-09) | Active |
+| [D-006](#d-006) | 2026-12-04 | 0.1 | Economic assumptions: market and degradation, plus a 7 % tax scenario | Active |
+| [D-007](#d-007) | 2026-12-04 | 0.3 | Stand-alone battery; solar plant with battery as an optional extension (C-06, part 1) | Active |
+| [D-008](#d-008) | 2026-12-04 | 0.3 | Battery of 1 MW and 2 hours (2 MWh), with a 4-hour scenario (C-06, part 2) | Active |
+| [D-009](#d-009) | 2026-12-04 | 0.3 | Degradation cost of 15 €/MWh and 88 % efficiency (C-06, part 3) | Active |
+| [D-010](#d-010) | 2026-12-04 | 0.3 | The battery starts and ends each day empty (C-06, part 4) | Active |
+| [D-011](#d-011) | 2026-12-04 | 0.3 | Cap of 2 cycles per day (C-06, part 5) | Active |
+| [D-012](#d-012) | 2026-12-04 | 0.2 | Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03) | Active |
+| [D-013](#d-013) | 2026-12-04 | 0.2 | History window: keep all history and choose the window on a validation period (C-04) | Active |
+| [D-014](#d-014) | 2026-12-05 | 0.2 | ESIOS cross-checks OMIE and is the fallback price source | Active |
+| [D-015](#d-015) | 2026-12-05 | 1.1 | Python 3.14 (C-18, part 1) | Active |
+| [D-016](#d-016) | 2026-12-05 | 1.1 | polars in system code; pandas or numpy only at the model input (C-18, part 2) | Active |
+| [D-017](#d-017) | 2026-12-05 | 1.1 | What is reused from `credit-risk-mlops` in step 1.1 (C-18, part 3) | Active |
+| [D-018](#d-018) | 2026-12-05 | 1.2 | Data store: Parquet files queried with DuckDB, no server (C-13) | Active |
+| [D-019](#d-019) | 2026-12-05 | 1.2 | Docker image: `python:3.14-slim` in stages, and one compose service | Active |
+| [D-020](#d-020) | 2026-12-05 | 1.3 | CI: four parallel jobs with a time budget; weekly security scans and Dependabot | Active |
+| [D-021](#d-021) | 2026-12-05 | 1.3 | Base image vulnerabilities: wait for the official image, with expiring exceptions | Active |
+| [D-022](#d-022) | 2026-12-05 | 1.4 | Format of the decision and error logs: index plus one card per entry, with a status | Active |
+
+<a id="d-001"></a>
 ## D-001. Repository name (C-01)
 
-- Date: 3 December 2026.
-- Decision: `electricity-price-battery-mlops`, public.
-- Alternatives: `electricity-price-battery`, `spain-power-forecast-to-decision`, `epf-battery-mlops`.
-- Why: it pairs with `credit-risk-mlops` and a recruiter understands it without acronyms. We accept that it is long.
+Date: 2026-12-03 · Step: Before F0 · Status: Active
 
+- **Decision**: `electricity-price-battery-mlops`, public.
+- **Alternatives**: `electricity-price-battery`, `spain-power-forecast-to-decision`, `epf-battery-mlops`.
+- **Why**: it pairs with `credit-risk-mlops` and a recruiter understands it without acronyms. We accept that it is long.
+
+<a id="d-002"></a>
 ## D-002. License and .gitignore when creating the repo
 
-- Date: 4 December 2026.
-- Decision: MIT license selected when creating the repo; no template .gitignore (a custom one is written in F1 and reviewed in its PR).
-- Alternatives: Apache 2.0; no license (nobody could legally reuse the code).
-- Why: MIT is the standard for portfolios, and the first commit with the license creates the `main` branch, needed to open the first PR without pushing anything directly to `main`. The license covers only the code; data from each source has its own terms.
+Date: 2026-12-04 · Step: Before F0 · Status: Active
 
+- **Decision**: MIT license selected when creating the repo; no template .gitignore (a custom one is written in F1 and reviewed in its PR).
+- **Alternatives**: Apache 2.0; no license (nobody could legally reuse the code).
+- **Why**: MIT is the standard for portfolios, and the first commit with the license creates the `main` branch, needed to open the first PR without pushing anything directly to `main`. The license covers only the code; data from each source has its own terms.
+
+<a id="d-003"></a>
 ## D-003. Granularity: forecast and decide the 96 quarter-hours (C-02)
 
-- Date: 4 December 2026.
-- Decision: the system forecasts the 96 quarter-hourly day-ahead prices of D+1 (92 or 100 on clock-change days) and the battery decides per quarter-hour. Euros are always settled with the actual 15-minute prices.
-- Alternatives: B, hourly (24 prices and an hourly plan); C, mixed (hourly model plus a learned intra-hour profile); D, wait for the data audit (0.2).
-- Why: it is the current market since 1 October 2025. With real OMIE prices (430 days, 1 Oct 2025 to 4 Dec 2026) and an example battery of 1 MW, 2 MWh and 88 % efficiency with perfect foresight, deciding per quarter-hour earns 5.3 % more than per hour (103,967 € versus 98,725 €); the mixed plan recovers only 46 % of that gap. Within the same hour, the median spread between the most and least expensive quarter is 7.5 €/MWh, and in 6 % of hours it exceeds 50 €/MWh (solar ramps).
-- Consequences: there are only about 14 months of quarter-hourly history. Whether the earlier hourly history is used for training (each hour repeated in its four quarters, with an era flag) is decided in C-04 (history window), measured in the backtest. The hourly plan (B) will be a reference strategy in F4 to measure in euros the value of deciding per quarter-hour with real forecasts.
-- Evidence: [analysis/f0/](../analysis/f0/) (`c02_analysis.py` and `c02_results.txt`).
+Date: 2026-12-04 · Step: 0.1 · Status: Active
 
+- **Decision**: the system forecasts the 96 quarter-hourly day-ahead prices of D+1 (92 or 100 on clock-change days) and the battery decides per quarter-hour. Euros are always settled with the actual 15-minute prices.
+- **Alternatives**: B, hourly (24 prices and an hourly plan); C, mixed (hourly model plus a learned intra-hour profile); D, wait for the data audit (0.2).
+- **Why**: it is the current market since 1 October 2025. With real OMIE prices (430 days, 1 Oct 2025 to 4 Dec 2026) and an example battery of 1 MW, 2 MWh and 88 % efficiency with perfect foresight, deciding per quarter-hour earns 5.3 % more than per hour (103,967 € versus 98,725 €); the mixed plan recovers only 46 % of that gap. Within the same hour, the median spread between the most and least expensive quarter is 7.5 €/MWh, and in 6 % of hours it exceeds 50 €/MWh (solar ramps).
+- **Consequences**: there are only about 14 months of quarter-hourly history. Whether the earlier hourly history is used for training (each hour repeated in its four quarters, with an era flag) is decided in C-04 (history window), measured in the backtest. The hourly plan (B) will be a reference strategy in F4 to measure in euros the value of deciding per quarter-hour with real forecasts.
+- **Evidence**: [analysis/f0/](../analysis/f0/) (`c02_analysis.py` and `c02_results.txt`).
+
+<a id="d-004"></a>
 ## D-004. Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05)
 
-- Date: 4 December 2026.
-- Decision: the official plan for D+1 is computed at 10:00 (peninsular time, Europe/Madrid) on day D, using only data published before that time. The time is a code constant used equally by the backtest and the live flow, with an anti-leakage test. Once the flow runs live, a "shadow" forecast and plan are also computed at 11:30 and stored without being used.
-- Alternatives: 11:00; 11:30; set it after the data audit (0.2).
-- Why: the auction closes at 12:00 and a two-hour margin allows retries if a source fails or the scheduled run is delayed; a day without a plan costs more than an hour and a half of fresher information. REE's D+1 load forecast must be published no later than two hours before gate closure (Regulation (EU) 543/2013, article 6).
-- Planned review (Juan's idea): (1) in 0.2, check which data change between 10:00 and 11:30; if an important REE forecast is published between 10:00 and 11:00, the time is reviewed once before F2; (2) if a version history of the data exists, compare both times in the backtest; (3) live, compare paired daily euros of the 10:00 plan and the shadow plan. If 11:30 wins above the noise, switch to a two-step scheme: 10:00 as fallback and 11:30 as the official plan, recording which plan was used each day.
-- Watch out: GitHub Actions schedules use UTC (10:00 Madrid is 09:00 UTC in winter and 08:00 UTC in summer).
+Date: 2026-12-04 · Step: 0.1 · Status: Active
 
+- **Decision**: the official plan for D+1 is computed at 10:00 (peninsular time, Europe/Madrid) on day D, using only data published before that time. The time is a code constant used equally by the backtest and the live flow, with an anti-leakage test. Once the flow runs live, a "shadow" forecast and plan are also computed at 11:30 and stored without being used.
+- **Alternatives**: 11:00; 11:30; set it after the data audit (0.2).
+- **Why**: the auction closes at 12:00 and a two-hour margin allows retries if a source fails or the scheduled run is delayed; a day without a plan costs more than an hour and a half of fresher information. REE's D+1 load forecast must be published no later than two hours before gate closure (Regulation (EU) 543/2013, article 6).
+- Planned review (Juan's idea): (1) in 0.2, check which data change between 10:00 and 11:30; if an important REE forecast is published between 10:00 and 11:00, the time is reviewed once before F2; (2) if a version history of the data exists, compare both times in the backtest; (3) live, compare paired daily euros of the 10:00 plan and the shadow plan. If 11:30 wins above the noise, switch to a two-step scheme: 10:00 as fallback and 11:30 as the official plan, recording which plan was used each day.
+- **Watch out**: GitHub Actions schedules use UTC (10:00 Madrid is 09:00 UTC in winter and 08:00 UTC in summer).
+
+<a id="d-005"></a>
 ## D-005. Main metric: euros decide (C-09)
 
-- Date: 4 December 2026.
-- Decision: euros per day and the capture rate (euros earned / euros with perfect foresight) decide which forecast model and battery strategy are used. Forecast error (MAE, rMAE, pinball loss) and uncertainty quality (interval coverage, calibration) are always measured and published, and they are requirements: a change is not accepted if it worsens them beyond a threshold set in step 4.5. Euro comparisons are paired by day, over the same days, with bootstrap confidence intervals. The rule is written as code.
-- Alternatives: B, forecast error decides; C, two separate rules (forecast by error, strategy by euros).
-- Why: with real OMIE prices (399 days since Oct 2025) and the example battery, the naive forecast with the lowest error ("yesterday", MAE 22.6 €/MWh) earned 205.6 €/day, while another with more error ("7-day mean", MAE 25.9 €/MWh) earned 219.1 €/day; the difference, 13.5 €/day, has a 95 % interval of [10.4, 17.0]. Also, "yesterday" errs 10 €/MWh less than "last week" and earns the same. This is what the project wants to show: lower error is not always more money.
-- Consequences: euros are noisy (the daily difference between two forecasts varies by about 35 €), so test periods must be long (C-12). The "7-day mean" forecast is added as a euro baseline: it already captures 91 % of the maximum.
-- Evidence: [analysis/f0/](../analysis/f0/) (`c09_example.py` and `c09_results.txt`).
+Date: 2026-12-04 · Step: 0.1 · Status: Active
+
+- **Decision**: euros per day and the capture rate (euros earned / euros with perfect foresight) decide which forecast model and battery strategy are used. Forecast error (MAE, rMAE, pinball loss) and uncertainty quality (interval coverage, calibration) are always measured and published, and they are requirements: a change is not accepted if it worsens them beyond a threshold set in step 4.5. Euro comparisons are paired by day, over the same days, with bootstrap confidence intervals. The rule is written as code.
+- **Alternatives**: B, forecast error decides; C, two separate rules (forecast by error, strategy by euros).
+- **Why**: with real OMIE prices (399 days since Oct 2025) and the example battery, the naive forecast with the lowest error ("yesterday", MAE 22.6 €/MWh) earned 205.6 €/day, while another with more error ("7-day mean", MAE 25.9 €/MWh) earned 219.1 €/day; the difference, 13.5 €/day, has a 95 % interval of [10.4, 17.0]. Also, "yesterday" errs 10 €/MWh less than "last week" and earns the same. This is what the project wants to show: lower error is not always more money.
+- **Consequences**: euros are noisy (the daily difference between two forecasts varies by about 35 €), so test periods must be long (C-12). The "7-day mean" forecast is added as a euro baseline: it already captures 91 % of the maximum.
+- **Evidence**: [analysis/f0/](../analysis/f0/) (`c09_example.py` and `c09_results.txt`).
 - Clarification (4 Dec 2026, from Juan's question on D-011): the capture rate only compares forecasts or strategies on the **same battery**, because the maximum is computed with that battery. To choose battery parameters, or between batteries, compare euros. Otherwise the capture rate could be "improved" just by restricting the battery (a cap of 1 cycle per day raises it from 90.1 % to 93.7 % while earning 8 €/day less).
 
+<a id="d-006"></a>
 ## D-006. Economic assumptions: market and degradation, plus a 7 % tax scenario
 
-- Date: 4 December 2026.
-- Decision: a day's euros are sales revenue minus purchase cost in the day-ahead market, minus a degradation cost per MWh discharged (always above 0; value set in step 0.3, C-06). No grid tolls or taxes in the main calculation, recorded as a project limitation. The euro backtest (F4) adds a scenario with the 7 % tax on sales (IVPEE) to check that the conclusion (which model and strategy win) does not change. The battery is assumed to be a price taker: it does not move the auction price.
-- Alternatives: A, market and degradation only; B, include current tolls and taxes as parameters.
-- Why: regulation is changing (Royal Decree 1063/2026 of 26 November exempts energy consumed by storage from tolls and charges, pending implementing rules; the CNMC is reviewing the 2026-2031 toll methodology; the 7 % IVPEE goes to 0 % in 2028 and it is unclear whether it applies to batteries). With real prices and the example battery, the 7 % tax lowers net euros by 13 %, and a degradation cost of 10 €/MWh lowers them by 14 % and reduces cycles from 2.46 to 1.47 per day. Degradation cannot be left out: without it euros are inflated.
-- Evidence: [analysis/f0/](../analysis/f0/) (`assumptions_example.py` and `assumptions_results.txt`).
+Date: 2026-12-04 · Step: 0.1 · Status: Active
 
+- **Decision**: a day's euros are sales revenue minus purchase cost in the day-ahead market, minus a degradation cost per MWh discharged (always above 0; value set in step 0.3, C-06). No grid tolls or taxes in the main calculation, recorded as a project limitation. The euro backtest (F4) adds a scenario with the 7 % tax on sales (IVPEE) to check that the conclusion (which model and strategy win) does not change. The battery is assumed to be a price taker: it does not move the auction price.
+- **Alternatives**: A, market and degradation only; B, include current tolls and taxes as parameters.
+- **Why**: regulation is changing (Royal Decree 1063/2026 of 26 November exempts energy consumed by storage from tolls and charges, pending implementing rules; the CNMC is reviewing the 2026-2031 toll methodology; the 7 % IVPEE goes to 0 % in 2028 and it is unclear whether it applies to batteries). With real prices and the example battery, the 7 % tax lowers net euros by 13 %, and a degradation cost of 10 €/MWh lowers them by 14 % and reduces cycles from 2.46 to 1.47 per day. Degradation cannot be left out: without it euros are inflated.
+- **Evidence**: [analysis/f0/](../analysis/f0/) (`assumptions_example.py` and `assumptions_results.txt`).
+
+<a id="d-007"></a>
 ## D-007. Stand-alone battery; solar plant with battery as an optional extension (C-06, part 1)
 
-- Date: 4 December 2026.
-- Decision: the project uses a grid-connected battery that buys and sells in the day-ahead market. A solar plant with a battery is an optional extension if there is time after F8.
-- Alternatives: solar plant with battery from the start; stand-alone battery with no planned extension.
-- Why: with a price-taker battery, charging with energy from the plant has the same opportunity cost as buying it from the market (the price at that moment), so the economic problem is almost the same. The solar plant mainly adds a shared grid connection limit and the handling of negative prices, in exchange for simulating production from weather data (another data source and another forecast). The stand-alone battery covers everything the project wants to show.
-- Note: step 0.3 was done before step 0.2 because the ESIOS token had not arrived yet; the playbook order does not change.
+Date: 2026-12-04 · Step: 0.3 · Status: Active
 
+- **Decision**: the project uses a grid-connected battery that buys and sells in the day-ahead market. A solar plant with a battery is an optional extension if there is time after F8.
+- **Alternatives**: solar plant with battery from the start; stand-alone battery with no planned extension.
+- **Why**: with a price-taker battery, charging with energy from the plant has the same opportunity cost as buying it from the market (the price at that moment), so the economic problem is almost the same. The solar plant mainly adds a shared grid connection limit and the handling of negative prices, in exchange for simulating production from weather data (another data source and another forecast). The stand-alone battery covers everything the project wants to show.
+- **Note**: step 0.3 was done before step 0.2 because the ESIOS token had not arrived yet; the playbook order does not change.
+
+<a id="d-008"></a>
 ## D-008. Battery of 1 MW and 2 hours (2 MWh), with a 4-hour scenario (C-06, part 2)
 
-- Date: 4 December 2026.
-- Decision: 1 MW of power as the unit (euros read as euros per MW, because with a price taker they scale with power) and 2 MWh of usable energy (2 hours). The euro backtest (F4) adds a scenario with 4 MWh (4 hours).
-- Alternatives: 1 hour; 2 hours without a scenario; 4 hours.
-- Why: with real prices (399 days, 88 % efficiency, 10 €/MWh degradation, provisional 50 % rule at midnight), the "7-day mean" forecast captures 87 % of the maximum with 1 h, 89 % with 2 h and 92 % with 4 h: the longer the battery, the less it matters to hit the exact hour, because it spreads its sales over several expensive hours. 2 h matches the current Spanish fleet (average duration 2.3 h according to REE) and leaves room for the model to show its value; the 4-hour scenario, where new projects are heading, measures how the value of the forecast changes with duration.
-- Evidence: [analysis/f0/](../analysis/f0/) (`size_example.py` and `size_results.txt`).
+Date: 2026-12-04 · Step: 0.3 · Status: Active
 
+- **Decision**: 1 MW of power as the unit (euros read as euros per MW, because with a price taker they scale with power) and 2 MWh of usable energy (2 hours). The euro backtest (F4) adds a scenario with 4 MWh (4 hours).
+- **Alternatives**: 1 hour; 2 hours without a scenario; 4 hours.
+- **Why**: with real prices (399 days, 88 % efficiency, 10 €/MWh degradation, provisional 50 % rule at midnight), the "7-day mean" forecast captures 87 % of the maximum with 1 h, 89 % with 2 h and 92 % with 4 h: the longer the battery, the less it matters to hit the exact hour, because it spreads its sales over several expensive hours. 2 h matches the current Spanish fleet (average duration 2.3 h according to REE) and leaves room for the model to show its value; the 4-hour scenario, where new projects are heading, measures how the value of the forecast changes with duration.
+- **Evidence**: [analysis/f0/](../analysis/f0/) (`size_example.py` and `size_results.txt`).
+
+<a id="d-009"></a>
 ## D-009. Degradation cost of 15 €/MWh and 88 % efficiency (C-06, part 3)
 
-- Date: 4 December 2026.
-- Decision: degradation cost of 15 € per MWh delivered to the grid, and 88 % round-trip efficiency (square root on charge and on discharge). Both live in a single place in the code.
-- Alternatives: 10 €/MWh (optimistic); 20 €/MWh (conservative).
-- Why: cost is roughly battery cost / energy discharged over its life. With about 125 $/kWh all-in for a large project in Europe (Ember, Oct 2025) and warranties of 6,000 to 12,000 cycles (DNV), the range is about 8 to 23 $/MWh. 15 €/MWh is in the middle. With the final reference battery and perfect foresight it does 1.40 equivalent full cycles per day (about 510 per year): 8,000 cycles would last about 16 years, in line with calendar life. 88 % is the middle of the typical 85 % to 90 % for a complete system. With real prices, moving from 10 to 20 €/MWh changes the level of euros but hardly the capture rate (89 % to 87 %).
-- Correction (4 Dec 2026): the figure first given to Juan (1.32 cycles per day, about 480 per year) counted energy delivered to the grid; equivalent full cycles are counted on the battery side (see battery.md), which gives 1.40. The decision does not change.
-- Evidence: [analysis/f0/](../analysis/f0/) (`deg_example.py` and `degradation_results.txt`).
+Date: 2026-12-04 · Step: 0.3 · Status: Active
 
+- **Decision**: degradation cost of 15 € per MWh delivered to the grid, and 88 % round-trip efficiency (square root on charge and on discharge). Both live in a single place in the code.
+- **Alternatives**: 10 €/MWh (optimistic); 20 €/MWh (conservative).
+- **Why**: cost is roughly battery cost / energy discharged over its life. With about 125 $/kWh all-in for a large project in Europe (Ember, Oct 2025) and warranties of 6,000 to 12,000 cycles (DNV), the range is about 8 to 23 $/MWh. 15 €/MWh is in the middle. With the final reference battery and perfect foresight it does 1.40 equivalent full cycles per day (about 510 per year): 8,000 cycles would last about 16 years, in line with calendar life. 88 % is the middle of the typical 85 % to 90 % for a complete system. With real prices, moving from 10 to 20 €/MWh changes the level of euros but hardly the capture rate (89 % to 87 %).
+- Correction (4 Dec 2026): the figure first given to Juan (1.32 cycles per day, about 480 per year) counted energy delivered to the grid; equivalent full cycles are counted on the battery side (see battery.md), which gives 1.40. The decision does not change.
+- **Evidence**: [analysis/f0/](../analysis/f0/) (`deg_example.py` and `degradation_results.txt`).
+
+<a id="d-010"></a>
 ## D-010. The battery starts and ends each day empty (C-06, part 4)
 
-- Date: 4 December 2026.
-- Decision: state of charge of 0 % of usable energy at 00:00 at the start and end of each day. The 2 MWh are usable energy: the manufacturer's safety margins are already excluded. Each day is independent.
-- Alternatives: 50 % at the start and end (the example in context document 07); chaining days (what is left one day carries over to the next).
-- Why: with real prices (430 days, perfect foresight, 2 h, 15 €/MWh degradation), the 50 % rule gives 194.4 €/day, the empty rule 209.8 €/day and optimising the whole period as one chained plan 210.9 €/day. At midnight prices are usually still high and the battery has already sold; forcing it to hold half its charge makes it buy expensive energy. Empty reaches 99.5 % of the bound and keeps days independent, which the day-by-day comparisons of D-005 need. Claude corrected the example value of context document 07 here.
-- Note: earlier F0 analyses used the 50 % rule; their conclusions are re-checked with the final battery in [battery.md](battery.md), section 4, and still hold.
-- Evidence: [analysis/f0/](../analysis/f0/) (`soc_example.py` and `soc_results.txt`).
+Date: 2026-12-04 · Step: 0.3 · Status: Active
 
+- **Decision**: state of charge of 0 % of usable energy at 00:00 at the start and end of each day. The 2 MWh are usable energy: the manufacturer's safety margins are already excluded. Each day is independent.
+- **Alternatives**: 50 % at the start and end (the example in context document 07); chaining days (what is left one day carries over to the next).
+- **Why**: with real prices (430 days, perfect foresight, 2 h, 15 €/MWh degradation), the 50 % rule gives 194.4 €/day, the empty rule 209.8 €/day and optimising the whole period as one chained plan 210.9 €/day. At midnight prices are usually still high and the battery has already sold; forcing it to hold half its charge makes it buy expensive energy. Empty reaches 99.5 % of the bound and keeps days independent, which the day-by-day comparisons of D-005 need. Claude corrected the example value of context document 07 here.
+- **Note**: earlier F0 analyses used the 50 % rule; their conclusions are re-checked with the final battery in [battery.md](battery.md), section 4, and still hold.
+- **Evidence**: [analysis/f0/](../analysis/f0/) (`soc_example.py` and `soc_results.txt`).
+
+<a id="d-011"></a>
 ## D-011. Cap of 2 cycles per day (C-06, part 5)
 
-- Date: 4 December 2026.
-- Decision: at most 2 equivalent full cycles per day, counted on the battery side: 4 MWh discharged from the battery, about 3.75 MWh delivered to the grid. This is on top of the degradation cost.
-- Alternatives: no cap; cap of 1.5; cap of 1.
-- Why: with real prices (399 days, final reference battery), with perfect foresight the battery reaches at most 2.23 cycles in a day; the cap of 2 costs 0.1 €/day (209.5 versus 209.6 €/day), while 1.5 costs 2.7 % and 1 costs 8 % of the maximum. It works as a guardrail: it stops a noisy forecast that invents price spreads, and it reflects that warranties limit use.
-- Correction (4 Dec 2026): the figures first given to Juan counted cycles on the grid side (cap of 2 cost nothing, maximum 2.10 cycles); with battery-side counting the cap of 2 costs 0.1 €/day. The decision does not change.
-- Evidence: [analysis/f0/](../analysis/f0/) (`cycles_battery_side.py` and `cycles_results.txt`).
+Date: 2026-12-04 · Step: 0.3 · Status: Active
 
+- **Decision**: at most 2 equivalent full cycles per day, counted on the battery side: 4 MWh discharged from the battery, about 3.75 MWh delivered to the grid. This is on top of the degradation cost.
+- **Alternatives**: no cap; cap of 1.5; cap of 1.
+- **Why**: with real prices (399 days, final reference battery), with perfect foresight the battery reaches at most 2.23 cycles in a day; the cap of 2 costs 0.1 €/day (209.5 versus 209.6 €/day), while 1.5 costs 2.7 % and 1 costs 8 % of the maximum. It works as a guardrail: it stops a noisy forecast that invents price spreads, and it reflects that warranties limit use.
+- Correction (4 Dec 2026): the figures first given to Juan counted cycles on the grid side (cap of 2 cost nothing, maximum 2.10 cycles); with battery-side counting the cap of 2 costs 0.1 €/day. The decision does not change.
+- **Evidence**: [analysis/f0/](../analysis/f0/) (`cycles_battery_side.py` and `cycles_results.txt`).
+
+<a id="d-012"></a>
 ## D-012. Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03)
 
-- Date: 4 December 2026.
-- Decision: the project uses four free sources. OMIE for the official day-ahead prices; ESIOS (REE) for the day-ahead forecasts of demand, wind and solar; MIBGAS for the daily Iberian gas price; ENTSO-E for France (prices, forecasts) and interconnection data, added once Juan's token arrives. Open-Meteo is not used. CO2 prices are left out.
-- Alternatives: A, OMIE + ESIOS only; B, A + MIBGAS gas (Claude's recommendation); C, B + Open-Meteo; D, C + ENTSO-E.
-- Why: demand, wind and solar, and the gas price are what move the Spanish price most, and the three first sources cover them at zero cost. Juan adds ENTSO-E because it widens the project: the backtest can measure in euros how much looking at France adds (an ablation: the same model with and without ENTSO-E). Open-Meteo is dropped because REE's wind and solar forecasts already translate the weather into megawatts, its past forecasts only start in 2024, and the shared cloud IP gets 429 errors (E-001). No free CO2 source with a daily history and a clear licence was found (the good ones are paid).
-- Consequences: the pipeline must not wait for ENTSO-E; it is built and measured as an add-on. Spain and Portugal form one market (MIBEL) and OMIE's file already carries both prices, so the useful part of ENTSO-E is France and the interconnections. REE's terms forbid redistributing its data, so raw data never goes into the public repository; only the code that downloads it. `www.mibgas.es` was added to the cloud environment's allowed hosts.
-- Evidence: [docs/data_audit.md](data_audit.md).
+Date: 2026-12-04 · Step: 0.2 · Status: Active
 
+- **Decision**: the project uses four free sources. OMIE for the official day-ahead prices; ESIOS (REE) for the day-ahead forecasts of demand, wind and solar; MIBGAS for the daily Iberian gas price; ENTSO-E for France (prices, forecasts) and interconnection data, added once Juan's token arrives. Open-Meteo is not used. CO2 prices are left out.
+- **Alternatives**: A, OMIE + ESIOS only; B, A + MIBGAS gas (Claude's recommendation); C, B + Open-Meteo; D, C + ENTSO-E.
+- **Why**: demand, wind and solar, and the gas price are what move the Spanish price most, and the three first sources cover them at zero cost. Juan adds ENTSO-E because it widens the project: the backtest can measure in euros how much looking at France adds (an ablation: the same model with and without ENTSO-E). Open-Meteo is dropped because REE's wind and solar forecasts already translate the weather into megawatts, its past forecasts only start in 2024, and the shared cloud IP gets 429 errors (E-001). No free CO2 source with a daily history and a clear licence was found (the good ones are paid).
+- **Consequences**: the pipeline must not wait for ENTSO-E; it is built and measured as an add-on. Spain and Portugal form one market (MIBEL) and OMIE's file already carries both prices, so the useful part of ENTSO-E is France and the interconnections. REE's terms forbid redistributing its data, so raw data never goes into the public repository; only the code that downloads it. `www.mibgas.es` was added to the cloud environment's allowed hosts.
+- **Evidence**: [docs/data_audit.md](data_audit.md).
+
+<a id="d-013"></a>
 ## D-013. History window: keep all history and choose the window on a validation period (C-04)
 
-- Date: 4 December 2026.
-- Decision: store all the history available (prices from 2014, REE's D+1 forecasts from 2019, gas from 2015) and do not pick the training window by eye. Three candidates are compared in the backtest: A, everything from 2019; B, only from 2023; C, from 2019 with regime flags and weights that favour recent data. Until the comparison is done, C is the default.
-- Safeguard against choosing with the test data (Juan's point): the window is chosen on a validation period only (for example December 2024 to November 2025), with a rule written before any result is seen: the candidate with the most euros per day wins; if the difference is within the noise, the simplest one wins. The final test period (for example December 2025 to November 2026, all in quarter-hours) is used once, at the end, with the window already chosen, and those are the euros reported. Exact dates are fixed in step 3.1 (backtest).
-- Alternatives: A, B or C fixed now without measuring.
-- Why: the market changed too much to choose by eye. Up to 2020 the mean daily spread (most expensive hour minus cheapest) was 17 to 29 €/MWh; since 2023 it has been 71 to 136 €/MWh, with negative prices from April 2024 and 50 % more solar in 2026. Older years add winters and rare days but describe an almost flat day. Measuring costs nothing and is defensible; keeping only three candidates and a fixed rule limits the temptation to keep trying until something wins.
-- Flags in every candidate: gas crisis (2021 to 2022), Iberian exception (15 Jun 2022 to 31 Dec 2023), blackout (28 Apr 2025), 15-minute market (from 1 Oct 2025). Atypical days are also evaluated apart.
-- Evidence: [docs/data_audit.md](data_audit.md), section 5.
+Date: 2026-12-04 · Step: 0.2 · Status: Active
 
+- **Decision**: store all the history available (prices from 2014, REE's D+1 forecasts from 2019, gas from 2015) and do not pick the training window by eye. Three candidates are compared in the backtest: A, everything from 2019; B, only from 2023; C, from 2019 with regime flags and weights that favour recent data. Until the comparison is done, C is the default.
+- Safeguard against choosing with the test data (Juan's point): the window is chosen on a validation period only (for example December 2024 to November 2025), with a rule written before any result is seen: the candidate with the most euros per day wins; if the difference is within the noise, the simplest one wins. The final test period (for example December 2025 to November 2026, all in quarter-hours) is used once, at the end, with the window already chosen, and those are the euros reported. Exact dates are fixed in step 3.1 (backtest).
+- **Alternatives**: A, B or C fixed now without measuring.
+- **Why**: the market changed too much to choose by eye. Up to 2020 the mean daily spread (most expensive hour minus cheapest) was 17 to 29 €/MWh; since 2023 it has been 71 to 136 €/MWh, with negative prices from April 2024 and 50 % more solar in 2026. Older years add winters and rare days but describe an almost flat day. Measuring costs nothing and is defensible; keeping only three candidates and a fixed rule limits the temptation to keep trying until something wins.
+- **Flags in every candidate**: gas crisis (2021 to 2022), Iberian exception (15 Jun 2022 to 31 Dec 2023), blackout (28 Apr 2025), 15-minute market (from 1 Oct 2025). Atypical days are also evaluated apart.
+- **Evidence**: [docs/data_audit.md](data_audit.md), section 5.
+
+<a id="d-014"></a>
 ## D-014. ESIOS cross-checks OMIE and is the fallback price source
 
-- Date: 5 December 2026.
-- Decision: OMIE is the official price and the one used to settle the euros of each day. Every day the flow compares it with ESIOS (indicator 600, Spain) in the periods present in both; a difference above 0.01 €/MWh is a warning (test T-03), not a stop. If OMIE's file is missing when the flow needs it, the price is taken from ESIOS and the source used is recorded for that day.
-- Alternatives: A, warning only (no fallback: if OMIE fails there is no plan that day); C, critical stop on any difference; D, no cross-check, OMIE only.
-- Why: the audit showed both sources identical to the cent in 109,299 periods (2018 to 2026), the 18 clock-change days included, so ESIOS is a reliable fallback, and a day without a plan costs more than keeping a second path. A hard stop (C) would fail for reasons that are only publication timing (ESIOS publishes about two hours after OMIE). Both are published the afternoon before they are needed, so there is time to compare.
-- Watch out: ESIOS must be filtered to Spain (`geo_ids[]=3`) and kept at each period's native resolution (hourly before 1 Oct 2025), as found in the audit.
-- Evidence: [docs/data_audit.md](data_audit.md), section 3.
+Date: 2026-12-05 · Step: 0.2 · Status: Active
 
+- **Decision**: OMIE is the official price and the one used to settle the euros of each day. Every day the flow compares it with ESIOS (indicator 600, Spain) in the periods present in both; a difference above 0.01 €/MWh is a warning (test T-03), not a stop. If OMIE's file is missing when the flow needs it, the price is taken from ESIOS and the source used is recorded for that day.
+- **Alternatives**: A, warning only (no fallback: if OMIE fails there is no plan that day); C, critical stop on any difference; D, no cross-check, OMIE only.
+- **Why**: the audit showed both sources identical to the cent in 109,299 periods (2018 to 2026), the 18 clock-change days included, so ESIOS is a reliable fallback, and a day without a plan costs more than keeping a second path. A hard stop (C) would fail for reasons that are only publication timing (ESIOS publishes about two hours after OMIE). Both are published the afternoon before they are needed, so there is time to compare.
+- **Watch out**: ESIOS must be filtered to Spain (`geo_ids[]=3`) and kept at each period's native resolution (hourly before 1 Oct 2025), as found in the audit.
+- **Evidence**: [docs/data_audit.md](data_audit.md), section 3.
+
+<a id="d-015"></a>
 ## D-015. Python 3.14 (C-18, part 1)
 
-- Date: 5 December 2026.
-- Decision: Python 3.14, fixed in places that must agree: `.python-version`, `requires-python = ">=3.14,<3.15"` in `pyproject.toml` and, from step 1.2, the Docker base image `python:3.14-slim` (test T-18).
-- Alternatives: 3.12 (used in `credit-risk-mlops`, supported until October 2028); 3.13 (the version the F0 scripts ran on, until October 2029); 3.15 (released 9 October 2026, until October 2031).
-- Why: the rule of the open decision was "the most recent version that PyTorch CPU, LightGBM and the solver support". On 5 December 2026 uv resolved 35 candidate libraries of the project (PyTorch 2.15 CPU, LightGBM, HiGHS, cvxpy, pandas, polars, MLflow, Prefect, SHAP, numba, statsforecast, Streamlit and others; 311 packages), wheels only, on Linux: the same versions on 3.12, 3.13 and 3.14. On 3.15 cvxpy has no wheel and Prefect falls back to version 2.2.0 from 2022. 3.14 is supported until October 2030 and still receives bug fixes; 3.12 only receives security fixes since April 2025.
-- Consequences: upgrading later is one PR that changes the places above; test T-18 fails if they disagree. A library chosen later that lags behind 3.14 would be seen when it is added to the lock.
+Date: 2026-12-05 · Step: 1.1 · Status: Active
 
+- **Decision**: Python 3.14, fixed in places that must agree: `.python-version`, `requires-python = ">=3.14,<3.15"` in `pyproject.toml` and, from step 1.2, the Docker base image `python:3.14-slim` (test T-18).
+- **Alternatives**: 3.12 (used in `credit-risk-mlops`, supported until October 2028); 3.13 (the version the F0 scripts ran on, until October 2029); 3.15 (released 9 October 2026, until October 2031).
+- **Why**: the rule of the open decision was "the most recent version that PyTorch CPU, LightGBM and the solver support". On 5 December 2026 uv resolved 35 candidate libraries of the project (PyTorch 2.15 CPU, LightGBM, HiGHS, cvxpy, pandas, polars, MLflow, Prefect, SHAP, numba, statsforecast, Streamlit and others; 311 packages), wheels only, on Linux: the same versions on 3.12, 3.13 and 3.14. On 3.15 cvxpy has no wheel and Prefect falls back to version 2.2.0 from 2022. 3.14 is supported until October 2030 and still receives bug fixes; 3.12 only receives security fixes since April 2025.
+- **Consequences**: upgrading later is one PR that changes the places above; test T-18 fails if they disagree. A library chosen later that lags behind 3.14 would be seen when it is added to the lock.
+
+<a id="d-016"></a>
 ## D-016. polars in system code; pandas or numpy only at the model input (C-18, part 2)
 
-- Date: 5 December 2026.
-- Decision: polars in all system code (`src/`). Where a modelling library needs pandas or numpy, the conversion happens in one function at the model input and nowhere else. The F0 analysis scripts (`analysis/f0`) stay in pandas: they are closed evidence, not system code.
-- Alternatives: A, pandas everywhere; C, each module chooses freely.
-- Why: measured on 5 December 2026 (Python 3.14, pandas 3.1.2, polars 2.2.0) on 452,833 quarter-hourly prices (2014 to 2026, the size of our history): converting to Madrid time, a daily summary and two example features took 91 ms in pandas and 32 ms in polars, so speed does not decide. Strictness does: reading a price file with a broken value (`n/a`), pandas turns it into a missing value without warning, while polars with a declared schema stops with an error. In the daily load we want the second. It is also the choice of `credit-risk-mlops` (D-046 there), so its validation approach can be reused. This corrects the first impression of the open decision ("pandas unless performance problems").
-- Consequences: one conversion function with its test at the model input; the Docker image grows (polars' runtime took about 170 MB in `credit-risk-mlops`; measured in step 1.2).
+Date: 2026-12-05 · Step: 1.1 · Status: Active
 
+- **Decision**: polars in all system code (`src/`). Where a modelling library needs pandas or numpy, the conversion happens in one function at the model input and nowhere else. The F0 analysis scripts (`analysis/f0`) stay in pandas: they are closed evidence, not system code.
+- **Alternatives**: A, pandas everywhere; C, each module chooses freely.
+- **Why**: measured on 5 December 2026 (Python 3.14, pandas 3.1.2, polars 2.2.0) on 452,833 quarter-hourly prices (2014 to 2026, the size of our history): converting to Madrid time, a daily summary and two example features took 91 ms in pandas and 32 ms in polars, so speed does not decide. Strictness does: reading a price file with a broken value (`n/a`), pandas turns it into a missing value without warning, while polars with a declared schema stops with an error. In the daily load we want the second. It is also the choice of `credit-risk-mlops` (D-046 there), so its validation approach can be reused. This corrects the first impression of the open decision ("pandas unless performance problems").
+- **Consequences**: one conversion function with its test at the model input; the Docker image grows (polars' runtime took about 170 MB in `credit-risk-mlops`; measured in step 1.2).
+
+<a id="d-017"></a>
 ## D-017. What is reused from `credit-risk-mlops` in step 1.1 (C-18, part 3)
 
-- Date: 5 December 2026.
-- Decision: only the pieces of step 1.1 are copied from `credit-risk-mlops` (commit `78df326`), reviewed line by line and adapted; each copied file says so in its first lines. Docker, compose, CI, Dependabot and Trivy are reviewed in steps 1.2 and 1.3.
+Date: 2026-12-05 · Step: 1.1 · Status: Active
+
+- **Decision**: only the pieces of step 1.1 are copied from `credit-risk-mlops` (commit `78df326`), reviewed line by line and adapted; each copied file says so in its first lines. Docker, compose, CI, Dependabot and Trivy are reviewed in steps 1.2 and 1.3.
 
 | Piece | What was kept | What changed |
 |---|---|---|
@@ -178,40 +222,59 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 | `.env.example` | | Rewritten: `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN`, empty (test T-22) |
 | Version and catalogue tests | Logic | IDs in this project's format (T-16, T-17); the catalogue allows approved rows not yet written |
 
-- Alternatives: B, write everything from scratch with `credit-risk-mlops` as reference only; C, copy everything at once and prune later.
-- Why: a small pull request that can be reviewed line by line, with no dead code (Postgres, AWS, Kaggle), reusing fixes already paid for there.
-- Consequences: `analysis/f0` is excluded from ruff and mypy: it is kept exactly as it was run. Notebooks under `notebooks/` are linted. Steps 1.2 and 1.3 repeat this review for their pieces.
+- **Alternatives**: B, write everything from scratch with `credit-risk-mlops` as reference only; C, copy everything at once and prune later.
+- **Why**: a small pull request that can be reviewed line by line, with no dead code (Postgres, AWS, Kaggle), reusing fixes already paid for there.
+- **Consequences**: `analysis/f0` is excluded from ruff and mypy: it is kept exactly as it was run. Notebooks under `notebooks/` are linted. Steps 1.2 and 1.3 repeat this review for their pieces.
 
+<a id="d-018"></a>
 ## D-018. Data store: Parquet files queried with DuckDB, no server (C-13)
 
-- Date: 5 December 2026.
-- Decision: the system keeps its data (prices, REE forecasts, gas, our forecasts and battery plans, each value with the time it became known) in Parquet files in a data folder, queried with DuckDB. There is no database server, so docker compose holds none. How the files are partitioned and written safely (a new file that replaces the old one only at the end) is decided in step 2.1 with the real data.
-- Alternatives: B, PostgreSQL, as in `credit-risk-mlops`; C, both (Parquet as the truth, PostgreSQL for the panel).
-- Why: one process writes once a day and everything else reads for analysis; PostgreSQL shines with many concurrent writers, which this project does not have. A server always on would cost about 12 $/month in AWS (smallest RDS instance in eu-north-1, according to Bytebase and Sparecores, July 2026), or would have to be started and stopped every day; with files, the daily flow can run in GitHub Actions or a Lambda with nothing waiting for it. The volume is small: every quarter-hourly price from 2014 to 2026 is about 450,000 rows. In a toy test with 139,000 rows shaped like REE's D+1 demand forecast (1.6 MB), the query "what was known about 5 December at 10:00 on 4 December" took 6 ms and returned 0 hours (the forecast appears at 10:50), and at 11:00 returned 24 hours. SQL stays: DuckDB is queried in SQL.
-- Consequences: no database constraints or transactions, so uniqueness and idempotent loads are guaranteed by code and by the approved tests T-02 and T-13. DuckDB exchanges tables with polars through Arrow, which needs pyarrow (166 MB in the image). To revisit if the public panel of F8 needs a live database (C-17) or more than one process writes at once. Juan asked why not PostgreSQL: the reason is how the store is used, not only the volume.
+Date: 2026-12-05 · Step: 1.2 · Status: Active
 
+- **Decision**: the system keeps its data (prices, REE forecasts, gas, our forecasts and battery plans, each value with the time it became known) in Parquet files in a data folder, queried with DuckDB. There is no database server, so docker compose holds none. How the files are partitioned and written safely (a new file that replaces the old one only at the end) is decided in step 2.1 with the real data.
+- **Alternatives**: B, PostgreSQL, as in `credit-risk-mlops`; C, both (Parquet as the truth, PostgreSQL for the panel).
+- **Why**: one process writes once a day and everything else reads for analysis; PostgreSQL shines with many concurrent writers, which this project does not have. A server always on would cost about 12 $/month in AWS (smallest RDS instance in eu-north-1, according to Bytebase and Sparecores, July 2026), or would have to be started and stopped every day; with files, the daily flow can run in GitHub Actions or a Lambda with nothing waiting for it. The volume is small: every quarter-hourly price from 2014 to 2026 is about 450,000 rows. In a toy test with 139,000 rows shaped like REE's D+1 demand forecast (1.6 MB), the query "what was known about 5 December at 10:00 on 4 December" took 6 ms and returned 0 hours (the forecast appears at 10:50), and at 11:00 returned 24 hours. SQL stays: DuckDB is queried in SQL.
+- **Consequences**: no database constraints or transactions, so uniqueness and idempotent loads are guaranteed by code and by the approved tests T-02 and T-13. DuckDB exchanges tables with polars through Arrow, which needs pyarrow (166 MB in the image). To revisit if the public panel of F8 needs a live database (C-17) or more than one process writes at once. Juan asked why not PostgreSQL: the reason is how the store is used, not only the volume.
+
+<a id="d-019"></a>
 ## D-019. Docker image: `python:3.14-slim` in stages, and one compose service
 
-- Date: 5 December 2026.
-- Decision: base image `python:3.14.10-slim-trixie`, pinned by version and digest in its `FROM` line (test T-29), as is uv's image. A builder stage installs the locked dependencies with uv; the runtime stage copies only the environment, runs as the unprivileged user `app` (id 10001) and its command is `electricity-battery` (`version` by default, `check-store`). A test stage runs the unit tests against the installed package with no `src/` (T-30). docker compose has one service, `app`, which runs one job and exits (as the daily flow will), with a named volume on `/app/data` and only `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN` passed from `.env` (T-28). `make up` builds the image and runs the store check through compose; `make down` removes what compose started and keeps the data volume.
-- Alternatives: distroless (no shell, minimal surface, but it ships Debian's Python, 3.13.5, checked on 5 December 2026: it would undo D-015); Alpine (smallest, but PyTorch publishes no wheels for its C library, musl: 0 of its 28 files); uv's image with Python (convenient, but leaves uv in the shipped image and is not the official Python image).
-- Why: the only option with Python 3.14 and PyTorch without compiling or extra tools. The base weighs 180 MB against 817 MB of PyTorch, so it barely changes the size: the image is 2.08 GB (budget 2.5 GB, T-26).
-- Reused from `credit-risk-mlops` (commit `78df326`), reviewed line by line: the builder and runtime stages, the optional `extra_ca` build secret for a TLS-inspecting proxy (lesson E-008 there; `DOCKER_BUILD_FLAGS` in the Makefile), the user with a fixed id, the test stage, the whitelist `.dockerignore`, `make build`, `make test-image`, `make up` and `make down`. Not copied: Postgres, dbmate, MLflow, Prefect, Grafana and the second image.
-- Consequences: building on the cloud machine needs `DOCKER_BUILD_FLAGS="--network host --secret id=extra_ca,src=/root/.ccr/ca-bundle.crt"`. Services that come later (a panel, a tracking server) join compose in their steps.
+Date: 2026-12-05 · Step: 1.2 · Status: Active
 
+- **Decision**: base image `python:3.14.10-slim-trixie`, pinned by version and digest in its `FROM` line (test T-29), as is uv's image. A builder stage installs the locked dependencies with uv; the runtime stage copies only the environment, runs as the unprivileged user `app` (id 10001) and its command is `electricity-battery` (`version` by default, `check-store`). A test stage runs the unit tests against the installed package with no `src/` (T-30). docker compose has one service, `app`, which runs one job and exits (as the daily flow will), with a named volume on `/app/data` and only `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN` passed from `.env` (T-28). `make up` builds the image and runs the store check through compose; `make down` removes what compose started and keeps the data volume.
+- **Alternatives**: distroless (no shell, minimal surface, but it ships Debian's Python, 3.13.5, checked on 5 December 2026: it would undo D-015); Alpine (smallest, but PyTorch publishes no wheels for its C library, musl: 0 of its 28 files); uv's image with Python (convenient, but leaves uv in the shipped image and is not the official Python image).
+- **Why**: the only option with Python 3.14 and PyTorch without compiling or extra tools. The base weighs 180 MB against 817 MB of PyTorch, so it barely changes the size: the image is 2.08 GB (budget 2.5 GB, T-26).
+- Reused from `credit-risk-mlops` (commit `78df326`), reviewed line by line: the builder and runtime stages, the optional `extra_ca` build secret for a TLS-inspecting proxy (lesson E-008 there; `DOCKER_BUILD_FLAGS` in the Makefile), the user with a fixed id, the test stage, the whitelist `.dockerignore`, `make build`, `make test-image`, `make up` and `make down`. Not copied: Postgres, dbmate, MLflow, Prefect, Grafana and the second image.
+- **Consequences**: building on the cloud machine needs `DOCKER_BUILD_FLAGS="--network host --secret id=extra_ca,src=/root/.ccr/ca-bundle.crt"`. Services that come later (a panel, a tracking server) join compose in their steps.
+
+<a id="d-020"></a>
 ## D-020. CI: four parallel jobs with a time budget; weekly security scans and Dependabot
 
-- Date: 5 December 2026.
-- Decision: GitHub Actions workflow `ci.yml` on every pull request and every push to `main`, four jobs in parallel, all required by the ruleset of `main`: **quality** (ruff, formatting, mypy, `uv lock --check`), **tests** (unit, repository and pre-commit hooks, with branch coverage), **secrets** (gitleaks over the full git history) and **docker** (the application and test images, the tests that need Docker). Time budget: about 5 minutes per pull request; if the median goes over 8 minutes it is reviewed with Juan before going on; every job stops at 15 minutes (test T-34). Workflow `security.yml` every Monday and on pull requests that change what it scans: pip-audit over every locked dependency and Trivy over the image, failing on HIGH or CRITICAL. Dependabot every Monday for uv, Docker and GitHub Actions; minor and patch updates grouped, majors one by one; Python stays on 3.14 (T-35). Actions are pinned by commit hash and images by digest (T-31); every workflow only reads the repository and none uses `pull_request_target` (T-32).
-- Alternatives: B, one job in sequence (one check, about 6 to 8 minutes, failures one at a time); C, Docker only on `main` or at night (pull requests in about 2 minutes, but a broken image is found after merging).
-- Why: parallel jobs take as long as the slowest one and show every failure at once, and nothing reaches `main` without the image tested. In `credit-risk-mlops` the integration job grew to 35 and then 45 minutes (E-052, E-083 there), so the budget is set from the first day. Pinning by commit matters: in March 2025 the tags of the action `tj-actions/changed-files` were moved to code that dumped CI secrets into the logs. Cost: zero, GitHub Actions is free with standard runners in public repositories, also after the 2026 price changes.
-- Reused from `credit-risk-mlops` (commit `78df326`), reviewed line by line: `ci.yml` (without Postgres, coverage merging, e2e and publishing), `security.yml` (Trivy builds the image instead of pulling it from a registry, since nothing is published yet), `dependabot.yml` and `.trivyignore.yaml`.
-- Consequences: the ruleset of `main` is set by Juan once the CI has run (GitHub only lists checks that have run): pull request required, the four jobs required, branch up to date, no force push or deletion, no bypass, no required approval (a one-person project: GitHub does not let an author approve their own pull request; Juan's merge is the review), as in D-032 of `credit-risk-mlops`.
+Date: 2026-12-05 · Step: 1.3 · Status: Active
 
+- **Decision**: GitHub Actions workflow `ci.yml` on every pull request and every push to `main`, four jobs in parallel, all required by the ruleset of `main`: **quality** (ruff, formatting, mypy, `uv lock --check`), **tests** (unit, repository and pre-commit hooks, with branch coverage), **secrets** (gitleaks over the full git history) and **docker** (the application and test images, the tests that need Docker). Time budget: about 5 minutes per pull request; if the median goes over 8 minutes it is reviewed with Juan before going on; every job stops at 15 minutes (test T-34). Workflow `security.yml` every Monday and on pull requests that change what it scans: pip-audit over every locked dependency and Trivy over the image, failing on HIGH or CRITICAL. Dependabot every Monday for uv, Docker and GitHub Actions; minor and patch updates grouped, majors one by one; Python stays on 3.14 (T-35). Actions are pinned by commit hash and images by digest (T-31); every workflow only reads the repository and none uses `pull_request_target` (T-32).
+- **Alternatives**: B, one job in sequence (one check, about 6 to 8 minutes, failures one at a time); C, Docker only on `main` or at night (pull requests in about 2 minutes, but a broken image is found after merging).
+- **Why**: parallel jobs take as long as the slowest one and show every failure at once, and nothing reaches `main` without the image tested. In `credit-risk-mlops` the integration job grew to 35 and then 45 minutes (E-052, E-083 there), so the budget is set from the first day. Pinning by commit matters: in March 2025 the tags of the action `tj-actions/changed-files` were moved to code that dumped CI secrets into the logs. Cost: zero, GitHub Actions is free with standard runners in public repositories, also after the 2026 price changes.
+- Reused from `credit-risk-mlops` (commit `78df326`), reviewed line by line: `ci.yml` (without Postgres, coverage merging, e2e and publishing), `security.yml` (Trivy builds the image instead of pulling it from a registry, since nothing is published yet), `dependabot.yml` and `.trivyignore.yaml`.
+- **Consequences**: the ruleset of `main` is set by Juan once the CI has run (GitHub only lists checks that have run): pull request required, the four jobs required, branch up to date, no force push or deletion, no bypass, no required approval (a one-person project: GitHub does not let an author approve their own pull request; Juan's merge is the review), as in D-032 of `credit-risk-mlops`.
+
+<a id="d-021"></a>
 ## D-021. Base image vulnerabilities: wait for the official image, with expiring exceptions
 
-- Date: 5 December 2026.
-- Decision: a vulnerability already fixed in Debian but not yet in the official `python:3.14-slim` image gets an exception in `.trivyignore.yaml` that expires in 2 weeks, and the new image arrives through Dependabot. A vulnerability with no fix in Debian gets an exception that expires in 3 weeks. Every exception states its reason (T-33). pip is removed from the shipped image.
-- Alternatives: B, `apt-get upgrade` in the Dockerfile (patched the same day, but the image would depend on the day of the build and need Debian's servers; on the cloud machine, the certificate trick for apt as well); C, install only the fixed packages with their version pinned (patched and reproducible, but a manual list that can break future builds when Debian drops old versions).
-- Why: the image stays reproducible (the same commit always gives the same image) and the short expiry forces a review instead of forgetting the exception. First scan, 5 December 2026, Trivy 0.77.0, HIGH and CRITICAL: 19 distinct findings. 5 were in libraries that the base image's pip carries inside it (msgpack, setuptools, urllib3): pip is not needed to run the system, so it is removed. 11 have no fix in Debian yet (util-linux, sqlite, ncurses, systemd, acl, perl). 3 are fixed in Debian but not yet in the official image: two in OpenSSL (QUIC, which our HTTPS downloads do not use) and one in zstd (pyarrow and polars carry their own). Same approach as D-038 of `credit-risk-mlops`.
-- Consequences: if an exception expires before the official image is fixed, the weekly scan fails and the exception is reviewed again, with Juan.
+Date: 2026-12-05 · Step: 1.3 · Status: Active
+
+- **Decision**: a vulnerability already fixed in Debian but not yet in the official `python:3.14-slim` image gets an exception in `.trivyignore.yaml` that expires in 2 weeks, and the new image arrives through Dependabot. A vulnerability with no fix in Debian gets an exception that expires in 3 weeks. Every exception states its reason (T-33). pip is removed from the shipped image.
+- **Alternatives**: B, `apt-get upgrade` in the Dockerfile (patched the same day, but the image would depend on the day of the build and need Debian's servers; on the cloud machine, the certificate trick for apt as well); C, install only the fixed packages with their version pinned (patched and reproducible, but a manual list that can break future builds when Debian drops old versions).
+- **Why**: the image stays reproducible (the same commit always gives the same image) and the short expiry forces a review instead of forgetting the exception. First scan, 5 December 2026, Trivy 0.77.0, HIGH and CRITICAL: 19 distinct findings. 5 were in libraries that the base image's pip carries inside it (msgpack, setuptools, urllib3): pip is not needed to run the system, so it is removed. 11 have no fix in Debian yet (util-linux, sqlite, ncurses, systemd, acl, perl). 3 are fixed in Debian but not yet in the official image: two in OpenSSL (QUIC, which our HTTPS downloads do not use) and one in zstd (pyarrow and polars carry their own). Same approach as D-038 of `credit-risk-mlops`.
+- **Consequences**: if an exception expires before the official image is fixed, the weekly scan fails and the exception is reviewed again, with Juan.
+
+<a id="d-022"></a>
+## D-022. Format of the decision and error logs: index plus one card per entry, with a status
+
+Date: 2026-12-05 · Step: 1.4 · Status: Active
+
+- **Context**: after F0 and steps 1.1 to 1.3 there are 21 decisions and 9 errors, and `credit-risk-mlops` ended with over 200 decisions. The index had no date or status, so nothing said whether a decision still held: D-004 (decision time) is likely to change after the weekday check of publication times, and its card would keep saying 10:00 with nothing to warn the reader.
+- **Decision**: one file per log, `docs/decisions.md` and `docs/errors.md`: an index (ID, date, step, title, status) and one card per entry with a fixed anchor and a line `Date · Step · Status`. Decision cards have Context, Decision, Alternatives, Why and Consequences; error cards have Symptom, Cause, Fix and Prevention, where Prevention is an automatic test or check whenever possible. A decision is never deleted or rewritten: a new decision supersedes it and the old one only changes its status; typos are fixed with a dated correction line. Error cards grow with dated updates. The rules are checked by tests T-36 to T-39.
+- **Alternatives**: B, one file per decision in the industry format ADR (Architecture Decision Record, for example `docs/adr/0004-decision-time.md` with the MADR template): the name a technical team knows and each change isolated in its pull request, but some 150 files plus an index to keep, and a search means opening many files. C, one table per log, as F0 started: compact, but cells of 100 words cannot be read, and `credit-risk-mlops` had to drop it in its step 1.4.
+- **Why**: one file is easy to search and to read on a phone, the fixed anchors keep links working when a title changes, and the history of changes of mind stays visible, which is what the project wants to show. The same format worked in `credit-risk-mlops` (D-033 and D-034 there). Cost: zero.
+- **Consequences**: D-001 to D-021 and E-001 to E-010 were converted with their text unchanged (checked by a script in the pull request of step 1.4); they keep their fields as written, without Context or Consequences where they had none, and the label "How to avoid it" became "Prevention". E-002 and E-003 gained the Prevention they lacked (tests T-10 and T-02), and E-009 its missing row in the index. Links to the old title anchors were updated. With this step, the README stays the short showcase and `docs/technical.md` becomes the manual: the tracking sheet of the playbook and one section per step, updated in every pull request.

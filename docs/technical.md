@@ -1,0 +1,124 @@
+# Technical document
+
+The full detail of the project, one section per step of the playbook: what was built, which decisions and errors came up, which tests cover it and how the step was checked. The [README](../README.md) is the short version; this is the manual. Format decided in [D-022](decisions.md#d-022).
+
+Related documents: [problem and metrics](problem.md), [reference battery](battery.md), [data audit](data_audit.md), [decision log](decisions.md), [error log](errors.md), [test catalogue](tests.md).
+
+## Contents
+
+1. [Tracking sheet](#1-tracking-sheet)
+2. [F0 Framing](#2-f0-framing) (steps 0.1 to 0.3)
+3. [F1 Foundations](#3-f1-foundations) (steps 1.1 to 1.4)
+
+Sections for F2 to F8 are added as each phase starts.
+
+---
+
+## 1. Tracking sheet
+
+Status of every step of the playbook, updated in every pull request (test T-40). Statuses: Pending, In progress, Done, Not applicable (with its reason).
+
+| Step | Status | PR | Notes |
+|---|---|---|---|
+| 0.1 Problem, decision and metrics in euros | Done | #1, #2 | D-003 to D-006; #2 translated the repository into English |
+| 0.2 Data audit and "what is known when" | Done | #4 | D-012 to D-014; E-004, E-005; T-01 to T-15 approved. The weekday check of publication times may revise D-004 (decision time) |
+| 0.3 Reference battery and the rules of the game | Done | #3 | D-007 to D-011. Done before 0.2, while the ESIOS token was on its way |
+| 1.1 Repository, environment and code quality | Done | #5 | D-015 to D-017; E-006 to E-008; T-14, T-16 to T-22 |
+| 1.2 Docker and docker compose | Done | #6 | D-018, D-019; T-23 to T-30 |
+| 1.3 CI and supply chain security | Done | #7, #10 | D-020, D-021; E-009, E-010; T-31 to T-35. Ruleset of `main` set by Juan on 5 Dec 2026 |
+| 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
+| 2.1 Idempotent daily ingestion | Pending | | |
+| 2.2 Data validation | Pending | | |
+| 2.3 Store with knowledge time | Pending | | |
+| 2.4 Features without leakage | Pending | | |
+| 2.5 Exploration guided by the decision | Pending | | |
+| 3.1 Rolling-origin backtest | Pending | | |
+| 3.2 Baselines and tracking | Pending | | |
+| 3.3 Strong classical models | Pending | | |
+| 3.4 PyTorch model | Pending | | |
+| 3.5 Probabilistic calibration and scenarios | Pending | | |
+| 3.6 Model tests and explainability | Pending | | |
+| 3.7 Forecast model registry | Pending | | |
+| 4.1 Battery model and optimiser | Pending | | |
+| 4.2 Baseline decision strategies | Pending | | |
+| 4.3 Decision backtest in euros | Pending | | |
+| 4.4 Deciding with uncertainty | Pending | | |
+| 4.5 Promotion rules for forecast and strategy | Pending | | |
+| 5.1 Orchestrated daily flow | Pending | | |
+| 5.2 API and public dashboard | Pending | | |
+| 5.3 Published image and CD | Pending | | |
+| 6.1 Daily metrics and drift | Pending | | |
+| 6.2 Dashboards and alerts | Pending | | |
+| 6.3 Recalibration and retraining | Pending | | |
+| 7.1 AWS design and review of money leaks | Pending | | |
+| 7.2 Infrastructure as code | Pending | | |
+| 7.3 Live public demo | Pending | | |
+| 8.1 End to end and reproducibility | Pending | | |
+| 8.2 Final documentation | Pending | | |
+| 8.3 Video, CV and profile | Pending | | |
+
+---
+
+## 2. F0 Framing
+
+The question of the phase: which problem, measured how, with which data and which battery.
+
+### Step 0.1 Problem, decision and metrics in euros
+
+- [problem.md](problem.md): the problem in one sentence, who decides what and when, assumptions, metrics, baselines, constraints and risks.
+- Decisions: 96 quarter-hours (D-003), decision at 10:00 Madrid with a shadow forecast at 11:30 (D-004), euros decide (D-005), market prices without network charges or taxes, plus a 7 % tax scenario (D-006).
+- Evidence: `analysis/f0/`, exploration with real OMIE prices (for example, deciding per quarter-hour earns 5.3 % more than per hour with perfect foresight).
+- Errors found while exploring: E-001 (Open-Meteo limit per shared IP), E-002 (ESIOS anti-bot layer), E-003 (OMIE files republished as a higher version).
+- Check: Juan's review of pull request #1; #2 translated every document into English.
+
+### Step 0.2 Data audit and "what is known when"
+
+- [data_audit.md](data_audit.md): sources, terms of use, when each value is known, quality checks, publication calendar and market regimes. Scripts and notebook in `analysis/f0/audit/`.
+- Decisions: OMIE, ESIOS, MIBGAS gas and ENTSO-E as sources, without Open-Meteo (D-012); keep all history and choose the window on a validation period (D-013); ESIOS cross-checks OMIE and is the fallback price (D-014).
+- Errors: E-004 (period count ignored clock changes), E-005 (read timeout on long ESIOS downloads).
+- Tests: T-01 to T-15 approved for F2; T-14 (no raw data in the repository) written in step 1.1.
+- Open: REE's next-day forecasts appeared at about 10:50 Madrid on Saturday 5 December 2026, after the 10:00 decision time of D-004. The check on a weekday may lead to a new decision that supersedes D-004.
+
+### Step 0.3 Reference battery and the rules of the game
+
+- [battery.md](battery.md): the asset, how the euros of a day are computed, seven cases calculated by hand (candidates for the tests of step 4.1) and the simplifications.
+- Decisions: a stand-alone battery (D-007) of 1 MW and 2 MWh with a 4-hour scenario (D-008), 15 €/MWh degradation and 88 % efficiency (D-009), empty at midnight (D-010), at most 2 cycles a day (D-011).
+
+---
+
+## 3. F1 Foundations
+
+The question of the phase: on which technical base. Every later step relies on it: one command installs everything, one command checks everything, and the CI repeats it on every pull request.
+
+### Step 1.1 Repository, environment and code quality
+
+- uv with a lock file and Python 3.14 (D-015); package `electricity_battery` in `src/`; PyTorch CPU from its own index. polars in system code (D-016). What was reused from `credit-risk-mlops` and how (D-017).
+- Quality: ruff, strict mypy, strict pytest (a warning is an error), branch coverage; pre-commit with gitleaks, nbstripout and no commits to `main`. `analysis/f0` stays as it was run, outside lint and type checks.
+- Errors: E-006 (PyTorch files on a second host), E-007 (the ruff hooks rewrote the F0 evidence), E-008 (pip-audit and the `+cpu` label).
+- Tests: T-14, T-16 to T-22.
+- Check on a clean clone: `make install` 11 s, `make check` 39 s.
+
+### Step 1.2 Docker and docker compose
+
+- Data store: Parquet files queried with DuckDB, no server (D-018).
+- Image: `python:3.14-slim` pinned by digest, built in stages, non-root user; one compose service that runs a job and ends; only the two tokens are passed in (D-019). Command line `electricity-battery version | check-store`.
+- Tests: T-23 to T-30 (non-root, no `.env` in the build, size under 2.5 GB, the store works in a container, compose, the unit tests inside the test image).
+- Check on a clean clone: image 2.08 GB; `make up` 83 s; `make test-integration` 83 s.
+
+### Step 1.3 CI and supply chain security
+
+- `ci.yml`: four parallel jobs on every pull request and every push to `main` (quality, tests, secrets, docker), budget about 5 minutes, each job stopped at 15 (D-020). `security.yml`: pip-audit and Trivy every Monday and when what they scan changes. Dependabot weekly. Actions pinned by commit, images by digest.
+- Base image vulnerabilities: wait for the official image, with exceptions that expire (D-021); pip removed from the runtime image.
+- Errors: E-009 (the docker job built the image twice and went over budget); E-010 (gitleaks let about 1 random ENTSO-E token in 12 through; found on `main` after merging #7 and fixed in #10 with rules by shape in `.gitleaks.toml`).
+- Tests: T-31 to T-35.
+- Check (pull request #7): with a deliberate lint error the quality job failed; without it every job passed. The first warm run of the docker job took 7 min 17 s (E-009); after the fix the whole CI took about 2.5 minutes.
+- Ruleset of `main`, set by Juan on 5 Dec 2026: changes only through a pull request (no approval required: GitHub does not let an author approve their own), the four CI jobs required with the branch up to date with `main`, no deletion, no force push, nobody can bypass it.
+
+### Step 1.4 Documentation skeleton
+
+- `README.md`: the showcase (what it is, how to run it, status, authorship, data sources with their terms, the earlier project).
+- `docs/technical.md`: this document.
+- `docs/decisions.md` and `docs/errors.md`: index plus one card per entry, with a status (D-022). D-001 to D-021 and E-001 to E-010 were converted with their text unchanged, checked by a one-off script in the pull request.
+- `docs/tests.md`: the catalogue, kept in step with the code by T-17.
+- Tests: T-36 to T-42 (the logs are well formed, supersessions agree both ways, a merged decision is never rewritten, the tracking sheet is complete, internal links work, the README has its minimum).
+- Check: Juan's review of the pull request.
