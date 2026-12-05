@@ -1,0 +1,25 @@
+# The services of the system (step 1.2, D-019). With the data store in Parquet files
+# (D-018) there is no database server: the only service is `app`, the system's image,
+# which runs one job and exits, as the daily flow will. Later services (a panel, a
+# tracking server) join here in their steps.
+#   make up     build the image and run the store check through compose
+#   make down   stop and remove everything compose started (the data volume stays)
+
+name: electricity-battery
+
+services:
+  app:
+    # Built by `make build` (with the machine's build flags); compose never builds.
+    image: ${APP_IMAGE:-electricity-battery:latest}
+    pull_policy: never
+    # Only these secrets, from .env or the environment, never baked into the image
+    # (test T-28). Empty when not set.
+    environment:
+      ESIOS_API_TOKEN: ${ESIOS_API_TOKEN:-}
+      ENTSOE_API_TOKEN: ${ENTSOE_API_TOKEN:-}
+    volumes:
+      - data:/app/data
+
+volumes:
+  # A named volume takes the owner of /app/data in the image (the unprivileged user).
+  data:
