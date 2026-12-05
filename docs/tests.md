@@ -20,6 +20,7 @@ How tests are designed (Juan's rule for the whole project, 5 Dec 2026): always i
 | T-12 | Everything is stored in UTC; known clock-change cases match (for example 26 Oct 2025 has 100 quarter-hours and starts at 22:00 UTC on 25 Oct). Critical | Data | 2.3 | Approved 5 Dec 2026, to write |
 | T-13 | Loading the same day twice gives the same result (same rows, same hash). Critical | Data | 2.1 | Approved 5 Dec 2026, to write |
 | T-14 | No raw REE or OMIE data file is committed to the repository (terms of use). Critical | Code | 1.1, 2.1 | Approved 5 Dec 2026, to write |
+| T-15 | Price fallback (D-014): with OMIE available, OMIE is used; without OMIE, the price comes from ESIOS (Spain only, native resolution), the source is recorded and a warning is raised; when OMIE arrives later, that day's euros are recomputed with OMIE. Both sources missing is T-11. Critical if the fallback path fails | Data | 2.1 | Approved 5 Dec 2026, to write |
 
 Phase F0 checks (review, not automated tests): Juan reviews `docs/problem.md` (step 0.1) and checks that every metric can be computed with the planned data.
 
@@ -30,3 +31,4 @@ Phase F0 checks (review, not automated tests): Juan reviews `docs/problem.md` (s
 | 4 Dec 2026 | Catalogue created, empty | PR 1 (F0, step 0.1) |
 | 4 Dec 2026 | Translated to English | PR 2 |
 | 5 Dec 2026 | Test design rule added; data tests T-01 to T-14 approved after a review pass (step 0.2, origin in docs/data_audit.md) | PR 4 (F0, step 0.2) |
+| 5 Dec 2026 | T-15 (price fallback, D-014) approved after a review pass | PR 4 (F0, step 0.2) |
