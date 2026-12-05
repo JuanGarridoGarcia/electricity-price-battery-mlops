@@ -78,3 +78,11 @@ Each error with its symptom, cause, fix and how to avoid it. Money-related error
 - Cause: the CPU build carries the local label `+cpu` of PyTorch's own index; pip-audit asks PyPI for that exact version, which PyPI does not have, and `--strict` turns the skip into a failure.
 - Fix: `make audit` removes the `+cpu` label from the exported list before auditing, so torch is checked as 2.15.0. Security advisories are published per version, so they are the same for both builds. Result on 5 December 2026: no known vulnerabilities.
 - How to avoid it: any package taken from a non-PyPI index needs the same check when it is added.
+
+## E-009. The docker CI job took 7 minutes, over the 5-minute budget
+
+- Date: 5 December 2026 (step 1.3).
+- Symptom: on the first run with a warm cache (pull request 7, commit 588248f) the jobs quality, tests and secrets took 23, 40 and 13 seconds, but docker took 7 minutes 17 seconds, over the budget of about 5 minutes set in D-020 (still under the 8-minute line that triggers a review).
+- Cause: two parts. First, `make test-integration` built the application image a second time (43 seconds): the build actions use their own builder with the GitHub cache, and the plain `docker build` of the Makefile does not see that builder's layers; the comment in the workflow assumed it would. Second, with a 2 GB image most of the remaining time is moving layers, not building them: for each of the two images, about 60 seconds to load it into Docker and 40 to 65 seconds to save the cache.
+- Fix: the workflow runs the integration tests directly on the two images already built, without the Makefile target. The second cause is kept for now and its time recorded; if the median goes over 8 minutes it is reviewed with Juan, as D-020 says.
+- How to avoid it: measure the first warm run of every new CI job before relying on a guess about caching, and read the step times, not only the total.

@@ -84,8 +84,9 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Both stages built once with the GitHub cache, then loaded for the tests, which find
-      # them already built (`make test-integration` rebuilds from the local layers).
+      # Both stages built once with the GitHub cache and loaded into Docker; the tests then
+      # use them as they are. `make test-integration` would build the application image a
+      # second time with the plain Docker builder, which does not see this cache (E-009).
       - name: Build the application image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -106,7 +107,11 @@ jobs:
           cache-to: type=gha,scope=test,mode=max
       - run: uv sync --frozen
       # The tests that need Docker (T-23 to T-28, T-30), and the image size in the summary.
-      - run: make test-integration
+      - name: Tests that need Docker
+        env:
+          APP_IMAGE: electricity-battery:latest
+          TEST_IMAGE: electricity-battery:test
+        run: uv run --frozen pytest -m integration -p no:cacheprovider
       - name: Image size
         if: always()
         run: docker image ls electricity-battery --format '{{.Tag}} {{.Size}}' >> "$GITHUB_STEP_SUMMARY"
