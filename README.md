@@ -14,10 +14,11 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository and code quality (step 1.1) and Docker (step 1.2) done; CI (step 1.3) in review.
+Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository and code quality, Docker and CI done; documentation skeleton (step 1.4) in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
+| [docs/technical.md](docs/technical.md) | The manual: tracking sheet and what was built in each step |
 | [docs/problem.md](docs/problem.md) | The problem, assumptions, metrics and baselines |
 | [docs/battery.md](docs/battery.md) | The reference battery, how euros are computed and cases calculated by hand |
 | [docs/data_audit.md](docs/data_audit.md) | Data sources, terms of use, when each value is known, quality checks and market regimes |
@@ -52,16 +53,22 @@ Tokens (ESIOS, ENTSO-E) go in `.env`, which git ignores, or in the secrets of th
 
 ## Authorship
 
-Design and decisions by Juan Garrido García. Implementation done with AI agents.
+Design and decisions by Juan Garrido García; every decision is his, recorded with its alternatives in [docs/decisions.md](docs/decisions.md). Implementation done with AI agents, which propose and write the code and documents for his review.
+
+This is the second project of a pair. The first, [credit-risk-mlops](https://github.com/JuanGarridoGarcia/credit-risk-mlops), predicts credit risk and decides which loans to buy; its foundations (tooling, Docker, CI) were reused here after a line-by-line review ([D-017](docs/decisions.md#d-017)).
 
 ## Data
 
-- Day-ahead prices: OMIE (Operador del Mercado Ibérico de Energía), public files.
-- Day-ahead forecasts of demand, wind and solar, and a copy of the prices: REE (Red Eléctrica), ESIOS API.
-- Iberian gas price: MIBGAS, public files.
-- France and interconnections: ENTSO-E Transparency Platform (planned).
+Sources chosen in [D-012](docs/decisions.md#d-012); terms checked on 4 December 2026 ([data audit](docs/data_audit.md#1-inventory-of-sources)).
 
-Source: OMIE, REE (ESIOS) and MIBGAS; every derived figure states the date of the data it uses. Data is not included in the repository: REE does not allow redistributing it, and the code downloads it again.
+| Source | What | Terms of use |
+|---|---|---|
+| OMIE (Operador del Mercado Ibérico de Energía) | Day-ahead prices, public daily files | [Legal notice](https://www.omie.es/es/aviso-legal): free use citing OMIE, content unaltered |
+| REE (Red Eléctrica), ESIOS API | Day-ahead forecasts of demand, wind and solar, and a copy of the prices | [Legal notice](https://www.ree.es/es/aviso-legal): non-commercial and academic use citing REE and the date of the last update; no redistribution |
+| MIBGAS | Iberian gas price, public yearly files | [Website](https://www.mibgas.es/): no general reuse licence found; cited as the source |
+| ENTSO-E Transparency Platform (planned) | France and interconnections | [Website](https://transparency.entsoe.eu/): terms checked when the token arrives |
+
+Source: OMIE, REE (ESIOS) and MIBGAS; every derived figure states the date of the data it uses. Data is not included in the repository: REE does not allow redistributing it, and the code downloads it again (test T-14).
 
 ## License
 
