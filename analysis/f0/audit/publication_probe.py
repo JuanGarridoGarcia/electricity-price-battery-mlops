@@ -66,7 +66,9 @@ def mibgas_latest(year: int) -> tuple[str, str]:
         return "", "download failed"
     lines = text.splitlines()
     issued = lines[0].split(":", 1)[-1].strip(" ;") if lines else ""
-    d1 = [ln.split(";")[0] for ln in lines if ";GDAES_D+1;" in ln]
+    # A row for the current trading day appears early with an empty price.
+    d1 = [ln.split(";")[0] for ln in lines
+          if ";GDAES_D+1;" in ln and ln.split(";")[6].strip()]
     latest = max(d1, key=lambda d: d[6:10] + d[3:5] + d[0:2]) if d1 else ""
     return issued, latest
 
