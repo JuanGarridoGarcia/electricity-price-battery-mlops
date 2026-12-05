@@ -1,0 +1,50 @@
+# Trivy exceptions (step 1.3, D-021). Adapted from credit-risk-mlops (commit 78df326),
+# .trivyignore.yaml. Every entry has a reason and an expiry date: after expired_at the
+# finding counts again and the weekly scan fails, forcing a review (test T-33).
+# Scope: operating system packages of the python:3.14-slim base image (Debian 13). None is
+# called by our code. First scan: 5 December 2026, Trivy 0.77.0, HIGH and CRITICAL only.
+vulnerabilities:
+  # No fix in Debian 13 yet (status "affected" or "fix_deferred"): reviewed again on expiry.
+  - id: CVE-2026-76642
+    statement: "util-linux mount helpers (bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux). No fix in Debian 13 yet; the container never mounts anything"
+    expired_at: 2026-12-26
+  - id: CVE-2026-78408
+    statement: "util-linux nsenter (same packages). No fix in Debian 13 yet; nsenter is never run"
+    expired_at: 2026-12-26
+  - id: CVE-2026-78409
+    statement: "util-linux mount X-mount.subdir (same packages). No fix in Debian 13 yet; the container never mounts anything"
+    expired_at: 2026-12-26
+  - id: CVE-2026-78410
+    statement: "util-linux restricted bind mounts (same packages). No fix in Debian 13 yet; the container never mounts anything"
+    expired_at: 2026-12-26
+  - id: CVE-2026-54369
+    statement: "libacl1 symlink traversal. No fix in Debian 13 yet; ACLs are never set"
+    expired_at: 2026-12-26
+  - id: CVE-2025-69720
+    statement: "ncurses (libncursesw6, libtinfo6, ncurses-base, ncurses-bin). No fix in Debian 13 yet; no terminal interface runs in the container"
+    expired_at: 2026-12-26
+  - id: CVE-2026-119373
+    statement: "libsqlite3-0 FTS5. No fix in Debian 13 yet; the system stores data in Parquet with DuckDB, not SQLite"
+    expired_at: 2026-12-26
+  - id: CVE-2026-119374
+    statement: "libsqlite3-0 FTS5 index. No fix in Debian 13 yet; SQLite is not used"
+    expired_at: 2026-12-26
+  - id: CVE-2026-119379
+    statement: "libsqlite3-0 session changesets. No fix in Debian 13 yet; SQLite is not used"
+    expired_at: 2026-12-26
+  - id: CVE-2026-16742
+    statement: "systemd-homed (libsystemd0, libudev1). No fix in Debian 13 yet; systemd does not run in the container"
+    expired_at: 2026-12-26
+  - id: CVE-2026-9538
+    statement: "perl-base Archive::Tar. Fix deferred by Debian; Perl is never run"
+    expired_at: 2026-12-26
+  # Fixed in Debian, not yet in the official python image: waiting for it (D-021), short expiry.
+  - id: CVE-2026-107494
+    statement: "OpenSSL QUIC frame queueing (libssl3t64, openssl, openssl-provider-legacy). Fixed in Debian 3.5.10-1~deb13u1, not yet in python:3.14-slim. Our HTTPS downloads do not use QUIC. Dependabot proposes the new image digest"
+    expired_at: 2026-12-19
+  - id: CVE-2026-124709
+    statement: "OpenSSL QUIC stream memory leak (same packages). Fixed in Debian 3.5.10-1~deb13u1, not yet in python:3.14-slim. QUIC is not used"
+    expired_at: 2026-12-19
+  - id: CVE-2026-124851
+    statement: "libzstd1 uninitialised buffer. Fixed in Debian 1.5.7+dfsg-1+deb13u1, not yet in python:3.14-slim. pyarrow and polars carry their own zstd"
+    expired_at: 2026-12-19
