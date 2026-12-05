@@ -11,6 +11,7 @@ Each error with its symptom, cause, fix and how to avoid it. Money-related error
 | [E-005](#e-005-the-esios-download-stopped-on-a-read-timeout) | The ESIOS download stopped on a read timeout | Fixed |
 | [E-006](#e-006-pytorch-cpu-wheels-were-blocked-by-the-cloud-network) | PyTorch CPU wheels were blocked by the cloud network | Fixed |
 | [E-007](#e-007-the-ruff-hooks-reformatted-the-f0-evidence) | The ruff hooks reformatted the F0 evidence | Fixed before any commit |
+| [E-008](#e-008-pip-audit-could-not-audit-pytorch-cpu) | pip-audit could not audit PyTorch CPU | Fixed |
 
 ## E-001. Open-Meteo returns 429 from the cloud machine
 
@@ -69,3 +70,11 @@ Each error with its symptom, cause, fix and how to avoid it. Money-related error
 - Cause: pre-commit passes each file to ruff by name, and ruff applies `exclude` to files it finds by itself, not to files named on the command line, unless `force-exclude = true`.
 - Fix: the changes were undone before any commit (`git checkout -- analysis/`, restoring the committed versions) and `force-exclude = true` was added; the hooks then leave `analysis/f0` untouched.
 - How to avoid it: run every new hook configuration once with `--all-files` before the first commit and check `git status` for files it should not touch.
+
+## E-008. pip-audit could not audit PyTorch CPU
+
+- Date: 5 December 2026 (step 1.1).
+- Symptom: `make audit` stopped with `torch: Dependency not found on PyPI and could not be audited: torch (2.15.0+cpu)`.
+- Cause: the CPU build carries the local label `+cpu` of PyTorch's own index; pip-audit asks PyPI for that exact version, which PyPI does not have, and `--strict` turns the skip into a failure.
+- Fix: `make audit` removes the `+cpu` label from the exported list before auditing, so torch is checked as 2.15.0. Security advisories are published per version, so they are the same for both builds. Result on 5 December 2026: no known vulnerabilities.
+- How to avoid it: any package taken from a non-PyPI index needs the same check when it is added.
