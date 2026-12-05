@@ -8,12 +8,21 @@ requires-python = ">=3.14,<3.15"
 authors = [{ name = "Juan Garrido García" }]
 license = "MIT"
 dependencies = [
+    # The data store: Parquet files queried with DuckDB, no server (D-018).
+    "duckdb>=2.0",
+    # DuckDB exchanges tables with polars through Arrow, which needs pyarrow (T-27).
+    "pyarrow>=26.0",
     # CPU build only (playbook step 1.1, test T-19): the CUDA build adds several GB.
     # numpy: torch warns without it, and model inputs cross from polars to numpy (decision on
     # tables, step 1.1).
     "numpy>=2.5",
+    # Tables in system code (D-016).
+    "polars>=2.2",
     "torch>=2.15",
 ]
+
+[project.scripts]
+electricity-battery = "electricity_battery.cli:main"
 
 [dependency-groups]
 dev = [
@@ -109,6 +118,7 @@ minversion = "9.0"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 markers = [
+    "integration: needs Docker (the image, a container or compose); run with make test-integration",
     "hooks: runs pre-commit in a throwaway copy of the repository (about 30 s the first time)",
 ]
 xfail_strict = true

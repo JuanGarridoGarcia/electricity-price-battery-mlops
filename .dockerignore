@@ -1,0 +1,13 @@
+# Only what the Dockerfile needs enters the build context. Secrets and data never do
+# (test T-24): everything is excluded, then the needed files are listed.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!.python-version
+!src/
+# Read by unit tests in the test stage only (T-16 to T-19, T-22, T-29); never shipped.
+!tests/
+!docs/tests.md
+!Dockerfile
+!.env.example

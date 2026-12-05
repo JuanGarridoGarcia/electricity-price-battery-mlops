@@ -21,6 +21,8 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 | [D-015](#d-015-python-314-c-18-part-1) | Python 3.14 (C-18, part 1) | 1.1 |
 | [D-016](#d-016-polars-in-system-code-pandas-or-numpy-only-at-the-model-input-c-18-part-2) | polars in system code; pandas or numpy only at the model input (C-18, part 2) | 1.1 |
 | [D-017](#d-017-what-is-reused-from-credit-risk-mlops-in-step-11-c-18-part-3) | What is reused from `credit-risk-mlops` in step 1.1 (C-18, part 3) | 1.1 |
+| [D-018](#d-018-data-store-parquet-files-queried-with-duckdb-no-server-c-13) | Data store: Parquet files queried with DuckDB, no server (C-13) | 1.2 |
+| [D-019](#d-019-docker-image-python314-slim-in-stages-and-one-compose-service) | Docker image: `python:3.14-slim` in stages, and one compose service | 1.2 |
 
 ## D-001. Repository name (C-01)
 
@@ -177,3 +179,20 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 - Alternatives: B, write everything from scratch with `credit-risk-mlops` as reference only; C, copy everything at once and prune later.
 - Why: a small pull request that can be reviewed line by line, with no dead code (Postgres, AWS, Kaggle), reusing fixes already paid for there.
 - Consequences: `analysis/f0` is excluded from ruff and mypy: it is kept exactly as it was run. Notebooks under `notebooks/` are linted. Steps 1.2 and 1.3 repeat this review for their pieces.
+
+## D-018. Data store: Parquet files queried with DuckDB, no server (C-13)
+
+- Date: 5 December 2026.
+- Decision: the system keeps its data (prices, REE forecasts, gas, our forecasts and battery plans, each value with the time it became known) in Parquet files in a data folder, queried with DuckDB. There is no database server, so docker compose holds none. How the files are partitioned and written safely (a new file that replaces the old one only at the end) is decided in step 2.1 with the real data.
+- Alternatives: B, PostgreSQL, as in `credit-risk-mlops`; C, both (Parquet as the truth, PostgreSQL for the panel).
+- Why: one process writes once a day and everything else reads for analysis; PostgreSQL shines with many concurrent writers, which this project does not have. A server always on would cost about 12 $/month in AWS (smallest RDS instance in eu-north-1, according to Bytebase and Sparecores, July 2026), or would have to be started and stopped every day; with files, the daily flow can run in GitHub Actions or a Lambda with nothing waiting for it. The volume is small: every quarter-hourly price from 2014 to 2026 is about 450,000 rows. In a toy test with 139,000 rows shaped like REE's D+1 demand forecast (1.6 MB), the query "what was known about 5 December at 10:00 on 4 December" took 6 ms and returned 0 hours (the forecast appears at 10:50), and at 11:00 returned 24 hours. SQL stays: DuckDB is queried in SQL.
+- Consequences: no database constraints or transactions, so uniqueness and idempotent loads are guaranteed by code and by the approved tests T-02 and T-13. DuckDB exchanges tables with polars through Arrow, which needs pyarrow (166 MB in the image). To revisit if the public panel of F8 needs a live database (C-17) or more than one process writes at once. Juan asked why not PostgreSQL: the reason is how the store is used, not only the volume.
+
+## D-019. Docker image: `python:3.14-slim` in stages, and one compose service
+
+- Date: 5 December 2026.
+- Decision: base image `python:3.14.10-slim-trixie`, pinned by version and digest in its `FROM` line (test T-29), as is uv's image. A builder stage installs the locked dependencies with uv; the runtime stage copies only the environment, runs as the unprivileged user `app` (id 10001) and its command is `electricity-battery` (`version` by default, `check-store`). A test stage runs the unit tests against the installed package with no `src/` (T-30). docker compose has one service, `app`, which runs one job and exits (as the daily flow will), with a named volume on `/app/data` and only `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN` passed from `.env` (T-28). `make up` builds the image and runs the store check through compose; `make down` removes what compose started and keeps the data volume.
+- Alternatives: distroless (no shell, minimal surface, but it ships Debian's Python, 3.13.5, checked on 5 December 2026: it would undo D-015); Alpine (smallest, but PyTorch publishes no wheels for its C library, musl: 0 of its 28 files); uv's image with Python (convenient, but leaves uv in the shipped image and is not the official Python image).
+- Why: the only option with Python 3.14 and PyTorch without compiling or extra tools. The base weighs 180 MB against 817 MB of PyTorch, so it barely changes the size: the image is 2.08 GB (budget 2.5 GB, T-26).
+- Reused from `credit-risk-mlops` (commit `78df326`), reviewed line by line: the builder and runtime stages, the optional `extra_ca` build secret for a TLS-inspecting proxy (lesson E-008 there; `DOCKER_BUILD_FLAGS` in the Makefile), the user with a fixed id, the test stage, the whitelist `.dockerignore`, `make build`, `make test-image`, `make up` and `make down`. Not copied: Postgres, dbmate, MLflow, Prefect, Grafana and the second image.
+- Consequences: building on the cloud machine needs `DOCKER_BUILD_FLAGS="--network host --secret id=extra_ca,src=/root/.ccr/ca-bundle.crt"`. Services that come later (a panel, a tracking server) join compose in their steps.

@@ -12,7 +12,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository, environment and code quality (step 1.1) in review.
+Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository, environment and code quality (step 1.1) done; Docker (step 1.2) in review.
 
 | Document | Content |
 |---|---|
@@ -34,11 +34,14 @@ make check     # lint (ruff, formatting, mypy, lock in sync) and tests
 make help      # every command
 ```
 
+With Docker: `make up` builds the image and checks the data store in a container, `make test-integration` runs the tests that need Docker, `make down` stops everything. Behind a TLS-inspecting proxy, pass its certificate to the build through `DOCKER_BUILD_FLAGS` (see the `Makefile`).
+
 | Folder | Content |
 |---|---|
 | `src/electricity_battery/` | The package (system code) |
 | `tests/` | Tests, catalogued in [docs/tests.md](docs/tests.md) |
 | `config/` | Configuration, never secrets |
+| `data/` | The data store (Parquet files), never committed |
 | `notebooks/` | Exploration; useful code moves to `src/` with tests |
 | `docs/` | Decisions, errors, tests and the design documents |
 | `analysis/f0/` | Phase F0 evidence, kept as it was run (outside lint and type checks) |
