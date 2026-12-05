@@ -25,7 +25,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 0.3 Reference battery and the rules of the game | Done | #3 | D-007 to D-011. Done before 0.2, while the ESIOS token was on its way |
 | 1.1 Repository, environment and code quality | Done | #5 | D-015 to D-017; E-006 to E-008; T-14, T-16 to T-22 |
 | 1.2 Docker and docker compose | Done | #6 | D-018, D-019; T-23 to T-30 |
-| 1.3 CI and supply chain security | Done | #7, #10 | D-020, D-021; E-009, E-010; T-31 to T-35. Ruleset of `main` set by Juan on 5 Dec 2026 |
+| 1.3 CI and supply chain security | Done | #7, #10, #12 | D-020, D-021, D-023; E-009, E-010; T-31 to T-35, T-43. Ruleset of `main` set by Juan on 5 Dec 2026; #12 moved uv to 0.13.12 everywhere |
 | 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
 | 2.1 Idempotent daily ingestion | Pending | | |
 | 2.2 Data validation | Pending | | |
@@ -112,6 +112,7 @@ The question of the phase: on which technical base. Every later step relies on i
 - Errors: E-009 (the docker job built the image twice and went over budget); E-010 (gitleaks let about 1 random ENTSO-E token in 12 through; found on `main` after merging #7 and fixed in #10 with rules by shape in `.gitleaks.toml`).
 - Tests: T-31 to T-35.
 - Check (pull request #7): with a deliberate lint error the quality job failed; without it every job passed. The first warm run of the docker job took 7 min 17 s (E-009); after the fix the whole CI took about 2.5 minutes.
+- First Dependabot updates (#8, #9): uv 0.13.12 moved into every place at once instead (D-023, #12), with test T-43 keeping the image, the workflows, `uv_build` and `required-version` in step.
 - Ruleset of `main`, set by Juan on 5 Dec 2026: changes only through a pull request (no approval required: GitHub does not let an author approve their own), the four CI jobs required with the branch up to date with `main`, no deletion, no force push, nobody can bypass it.
 
 ### Step 1.4 Documentation skeleton
