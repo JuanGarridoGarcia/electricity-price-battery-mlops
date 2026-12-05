@@ -15,6 +15,9 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 | [D-009](#d-009-degradation-cost-of-15-eurmwh-and-88--efficiency-c-06-part-3) | Degradation cost of 15 €/MWh and 88 % efficiency (C-06, part 3) | 0.3 |
 | [D-010](#d-010-the-battery-starts-and-ends-each-day-empty-c-06-part-4) | The battery starts and ends each day empty (C-06, part 4) | 0.3 |
 | [D-011](#d-011-cap-of-2-cycles-per-day-c-06-part-5) | Cap of 2 cycles per day (C-06, part 5) | 0.3 |
+| [D-012](#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) | Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03) | 0.2 |
+| [D-013](#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) | History window: keep all history and choose the window on a validation period (C-04) | 0.2 |
+| [D-014](#d-014-esios-cross-checks-omie-and-is-the-fallback-price-source) | ESIOS cross-checks OMIE and is the fallback price source | 0.2 |
 
 ## D-001. Repository name (C-01)
 
@@ -108,3 +111,31 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 - Why: with real prices (399 days, final reference battery), with perfect foresight the battery reaches at most 2.23 cycles in a day; the cap of 2 costs 0.1 €/day (209.5 versus 209.6 €/day), while 1.5 costs 2.7 % and 1 costs 8 % of the maximum. It works as a guardrail: it stops a noisy forecast that invents price spreads, and it reflects that warranties limit use.
 - Correction (4 Dec 2026): the figures first given to Juan counted cycles on the grid side (cap of 2 cost nothing, maximum 2.10 cycles); with battery-side counting the cap of 2 costs 0.1 €/day. The decision does not change.
 - Evidence: [analysis/f0/](../analysis/f0/) (`cycles_battery_side.py` and `cycles_results.txt`).
+
+## D-012. Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03)
+
+- Date: 4 December 2026.
+- Decision: the project uses four free sources. OMIE for the official day-ahead prices; ESIOS (REE) for the day-ahead forecasts of demand, wind and solar; MIBGAS for the daily Iberian gas price; ENTSO-E for France (prices, forecasts) and interconnection data, added once Juan's token arrives. Open-Meteo is not used. CO2 prices are left out.
+- Alternatives: A, OMIE + ESIOS only; B, A + MIBGAS gas (Claude's recommendation); C, B + Open-Meteo; D, C + ENTSO-E.
+- Why: demand, wind and solar, and the gas price are what move the Spanish price most, and the three first sources cover them at zero cost. Juan adds ENTSO-E because it widens the project: the backtest can measure in euros how much looking at France adds (an ablation: the same model with and without ENTSO-E). Open-Meteo is dropped because REE's wind and solar forecasts already translate the weather into megawatts, its past forecasts only start in 2024, and the shared cloud IP gets 429 errors (E-001). No free CO2 source with a daily history and a clear licence was found (the good ones are paid).
+- Consequences: the pipeline must not wait for ENTSO-E; it is built and measured as an add-on. Spain and Portugal form one market (MIBEL) and OMIE's file already carries both prices, so the useful part of ENTSO-E is France and the interconnections. REE's terms forbid redistributing its data, so raw data never goes into the public repository; only the code that downloads it. `www.mibgas.es` was added to the cloud environment's allowed hosts.
+- Evidence: [docs/data_audit.md](data_audit.md).
+
+## D-013. History window: keep all history and choose the window on a validation period (C-04)
+
+- Date: 4 December 2026.
+- Decision: store all the history available (prices from 2014, REE's D+1 forecasts from 2019, gas from 2015) and do not pick the training window by eye. Three candidates are compared in the backtest: A, everything from 2019; B, only from 2023; C, from 2019 with regime flags and weights that favour recent data. Until the comparison is done, C is the default.
+- Safeguard against choosing with the test data (Juan's point): the window is chosen on a validation period only (for example December 2024 to November 2025), with a rule written before any result is seen: the candidate with the most euros per day wins; if the difference is within the noise, the simplest one wins. The final test period (for example December 2025 to November 2026, all in quarter-hours) is used once, at the end, with the window already chosen, and those are the euros reported. Exact dates are fixed in step 3.1 (backtest).
+- Alternatives: A, B or C fixed now without measuring.
+- Why: the market changed too much to choose by eye. Up to 2020 the mean daily spread (most expensive hour minus cheapest) was 17 to 29 €/MWh; since 2023 it has been 71 to 136 €/MWh, with negative prices from April 2024 and 50 % more solar in 2026. Older years add winters and rare days but describe an almost flat day. Measuring costs nothing and is defensible; keeping only three candidates and a fixed rule limits the temptation to keep trying until something wins.
+- Flags in every candidate: gas crisis (2021 to 2022), Iberian exception (15 Jun 2022 to 31 Dec 2023), blackout (28 Apr 2025), 15-minute market (from 1 Oct 2025). Atypical days are also evaluated apart.
+- Evidence: [docs/data_audit.md](data_audit.md), section 5.
+
+## D-014. ESIOS cross-checks OMIE and is the fallback price source
+
+- Date: 5 December 2026.
+- Decision: OMIE is the official price and the one used to settle the euros of each day. Every day the flow compares it with ESIOS (indicator 600, Spain) in the periods present in both; a difference above 0.01 €/MWh is a warning (test T-03), not a stop. If OMIE's file is missing when the flow needs it, the price is taken from ESIOS and the source used is recorded for that day.
+- Alternatives: A, warning only (no fallback: if OMIE fails there is no plan that day); C, critical stop on any difference; D, no cross-check, OMIE only.
+- Why: the audit showed both sources identical to the cent in 109,299 periods (2018 to 2026), the 18 clock-change days included, so ESIOS is a reliable fallback, and a day without a plan costs more than keeping a second path. A hard stop (C) would fail for reasons that are only publication timing (ESIOS publishes about two hours after OMIE). Both are published the afternoon before they are needed, so there is time to compare.
+- Watch out: ESIOS must be filtered to Spain (`geo_ids[]=3`) and kept at each period's native resolution (hourly before 1 Oct 2025), as found in the audit.
+- Evidence: [docs/data_audit.md](data_audit.md), section 3.

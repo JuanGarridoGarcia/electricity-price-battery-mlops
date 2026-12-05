@@ -1,0 +1,21 @@
+rows 109323 | duplicate (day, period) rows 48
+day
+2018-07-04    [marginalpdbc_20180704.1, marginalpdbc_2018070...
+days 2018-01-01 -> 2026-12-05: 3261 present, 0 missing
+missing: []
+days with an unexpected number of periods: 0
+Empty DataFrame
+Columns: [n, pmax, version, expected]
+Index: []
+versions used: {1: 3256, 2: 4, 3: 1}
+      mean_es  min_es  max_es  share_negative  share_zero_or_less  share_es_ne_pt
+year                                                                             
+2018   57.294    2.06   84.13           0.000               0.000           0.052
+2019   47.681    0.03   74.74           0.000               0.000           0.052
+2020   33.958    1.02   68.90           0.000               0.000           0.041
+2021  111.934    0.01  409.00           0.000               0.000           0.026
+2022  167.522    0.00  700.00           0.000               0.000           0.029
+2023   87.098    0.00  220.00           0.000               0.012           0.053
+2024   63.041   -2.00  193.00           0.028               0.089           0.062
+2025   67.705  -15.00  240.00           0.039               0.061           0.077
+2026   93.154  -10.00  326.49           0.087               0.132           0.112
