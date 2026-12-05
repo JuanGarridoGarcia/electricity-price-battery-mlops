@@ -17,6 +17,7 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 | [D-011](#d-011-cap-of-2-cycles-per-day-c-06-part-5) | Cap of 2 cycles per day (C-06, part 5) | 0.3 |
 | [D-012](#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) | Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03) | 0.2 |
 | [D-013](#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) | History window: keep all history and choose the window on a validation period (C-04) | 0.2 |
+| [D-014](#d-014-esios-cross-checks-omie-and-is-the-fallback-price-source) | ESIOS cross-checks OMIE and is the fallback price source | 0.2 |
 
 ## D-001. Repository name (C-01)
 
@@ -129,3 +130,12 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 - Why: the market changed too much to choose by eye. Up to 2020 the mean daily spread (most expensive hour minus cheapest) was 17 to 29 €/MWh; since 2023 it has been 71 to 136 €/MWh, with negative prices from April 2024 and 50 % more solar in 2026. Older years add winters and rare days but describe an almost flat day. Measuring costs nothing and is defensible; keeping only three candidates and a fixed rule limits the temptation to keep trying until something wins.
 - Flags in every candidate: gas crisis (2021 to 2022), Iberian exception (15 Jun 2022 to 31 Dec 2023), blackout (28 Apr 2025), 15-minute market (from 1 Oct 2025). Atypical days are also evaluated apart.
 - Evidence: [docs/data_audit.md](data_audit.md), section 5.
+
+## D-014. ESIOS cross-checks OMIE and is the fallback price source
+
+- Date: 5 December 2026.
+- Decision: OMIE is the official price and the one used to settle the euros of each day. Every day the flow compares it with ESIOS (indicator 600, Spain) in the periods present in both; a difference above 0.01 €/MWh is a warning (test T-03), not a stop. If OMIE's file is missing when the flow needs it, the price is taken from ESIOS and the source used is recorded for that day.
+- Alternatives: A, warning only (no fallback: if OMIE fails there is no plan that day); C, critical stop on any difference; D, no cross-check, OMIE only.
+- Why: the audit showed both sources identical to the cent in 109,299 periods (2018 to 2026), the 18 clock-change days included, so ESIOS is a reliable fallback, and a day without a plan costs more than keeping a second path. A hard stop (C) would fail for reasons that are only publication timing (ESIOS publishes about two hours after OMIE). Both are published the afternoon before they are needed, so there is time to compare.
+- Watch out: ESIOS must be filtered to Spain (`geo_ids[]=3`) and kept at each period's native resolution (hourly before 1 Oct 2025), as found in the audit.
+- Evidence: [docs/data_audit.md](data_audit.md), section 3.

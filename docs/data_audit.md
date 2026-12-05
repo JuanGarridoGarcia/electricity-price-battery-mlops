@@ -2,7 +2,7 @@
 
 What each data source gives, since when, under which terms, when each value becomes known, and what is wrong or tricky in it. Written before building anything, so that phase F2 (data) and the backtest do not discover it the hard way.
 
-Status: draft. The publication calendar (section 4) was measured on Saturday 5 December 2026 and is confirmed on a weekday (Monday 7 December) before the step closes. Decisions taken in this step: [D-012](decisions.md#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) (sources) and [D-013](decisions.md#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) (history window).
+Status: draft. The publication calendar (section 4) was measured on Saturday 5 December 2026 and is confirmed on a weekday (Monday 7 December) before the step closes. Decisions taken in this step: [D-014](decisions.md#d-014-esios-cross-checks-omie-and-is-the-fallback-price-source) (cross-check and fallback), [D-012](decisions.md#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) (sources) and [D-013](decisions.md#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) (history window).
 
 Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f0/audit/) and its `*_results.txt`. Raw data is not stored in the repository (see the terms of use below); the scripts download it again.
 
@@ -64,7 +64,7 @@ ESIOS indicator 600 (geo "España") equals OMIE's Spanish price in all 109,299 p
 
 **Spain and Portugal.** Both countries share one market (MIBEL) but split when the interconnection is full. Share of periods with different prices: 5.2 % (2018), 5.2 % (2019), 4.1 % (2020), 2.6 % (2021), 2.9 % (2022), 5.3 % (2023), 6.2 % (2024), 7.7 % (2025), 11.2 % (2026). The project uses the Spanish price.
 
-**Use of the cross-check.** How the daily flow uses ESIOS next to OMIE (warning only, or also as a fallback when OMIE is missing) is being decided with Juan (step 0.2).
+**Use of the cross-check** ([D-014](decisions.md#d-014-esios-cross-checks-omie-and-is-the-fallback-price-source)). OMIE stays the official price used to settle euros. ESIOS is compared with it every day (a difference is a warning, T-03) and is the fallback when OMIE's file is missing, recording which source was used.
 
 ### ESIOS D+1 forecasts, 2019 to 5 Dec 2026 (`esios_quality.py`)
 
