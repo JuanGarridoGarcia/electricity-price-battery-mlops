@@ -56,9 +56,12 @@ FROM python-base AS runtime
 LABEL org.opencontainers.image.title="electricity-battery" \
       org.opencontainers.image.source="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops"
 
+# pip is not needed to run the system, and the copy in the base image vendors libraries
+# with known vulnerabilities (msgpack, setuptools, urllib3; Trivy, step 1.3): removed.
 # Unprivileged user with a fixed id (test T-23). The data folder belongs to it, so a named
 # volume mounted there takes that owner.
-RUN groupadd --system --gid 10001 app \
+RUN python -m pip uninstall --yes --quiet pip \
+ && groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
  && mkdir -p /app/data && chown app:app /app/data
 
@@ -86,6 +89,8 @@ ENV PATH="/opt/venv/bin:${PATH}" \
 WORKDIR /app
 COPY pyproject.toml uv.lock .python-version Dockerfile .env.example ./
 COPY docs/tests.md ./docs/tests.md
+COPY .github ./.github
+COPY .trivyignore.yaml ./
 COPY tests ./tests
 USER nobody
 ENTRYPOINT []

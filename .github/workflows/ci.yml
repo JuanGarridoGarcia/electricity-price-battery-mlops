@@ -1,0 +1,117 @@
+# Continuous integration (step 1.3, D-020). Adapted from credit-risk-mlops (commit 78df326),
+# .github/workflows/ci.yml. Runs on every pull request and every push to main: four jobs
+# in parallel, all required by the ruleset of main. Time budget: about 5 minutes per pull
+# request; a median over 8 minutes is reviewed with Juan; every job stops at 15 minutes.
+# Actions are pinned by commit hash with the version in a comment, images by digest;
+# Dependabot updates both.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: read the repository and nothing else.
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the run still going; runs on main finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.11.32"
+  FORCE_COLOR: "1"
+
+jobs:
+  quality:
+    # The ruleset of main requires each job by its name: rename both or neither.
+    name: quality (lint, format, types, lock)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: make lint
+
+  tests:
+    name: tests (unit, repository, hooks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      # The hooks tests (T-20, T-21) run pre-commit, which builds gitleaks once: cached.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: uv sync --frozen
+      - run: make test
+
+  secrets:
+    name: secrets (gitleaks, full history)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: >
+          docker run --rm -v "$PWD:/repo" -w /repo
+          zricethezav/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
+          git --redact --verbose /repo
+
+  docker:
+    name: docker (image, store, compose)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Both stages built once with the GitHub cache and loaded into Docker; the tests then
+      # use them as they are. `make test-integration` would build the application image a
+      # second time with the plain Docker builder, which does not see this cache (E-009).
+      - name: Build the application image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          tags: electricity-battery:latest
+          load: true
+          cache-from: type=gha,scope=runtime
+          cache-to: type=gha,scope=runtime,mode=max
+      - name: Build the test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: test
+          tags: electricity-battery:test
+          load: true
+          cache-from: type=gha,scope=test
+          cache-to: type=gha,scope=test,mode=max
+      - run: uv sync --frozen
+      # The tests that need Docker (T-23 to T-28, T-30), and the image size in the summary.
+      - name: Tests that need Docker
+        env:
+          APP_IMAGE: electricity-battery:latest
+          TEST_IMAGE: electricity-battery:test
+        run: uv run --frozen pytest -m integration -p no:cacheprovider
+      - name: Image size
+        if: always()
+        run: docker image ls electricity-battery --format '{{.Tag}} {{.Size}}' >> "$GITHUB_STEP_SUMMARY"

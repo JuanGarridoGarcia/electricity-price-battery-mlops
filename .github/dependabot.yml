@@ -1,0 +1,40 @@
+# Dependabot (step 1.3, D-020). Adapted from credit-risk-mlops (commit 78df326),
+# .github/dependabot.yml. Opens a weekly pull request when new versions exist; minor and
+# patch updates are grouped into one PR per ecosystem, major updates come one by one,
+# because they can change behaviour. Every PR runs the full CI before Juan reviews it.
+
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  # Base images of the Dockerfile (FROM lines only, test T-29).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      docker-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Python stays on 3.14 (D-015): a new minor is changed on purpose, in the places of
+      # test T-18; its patches and new digests come as usual.
+      - dependency-name: python
+        update-types: [version-update:semver-minor, version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]

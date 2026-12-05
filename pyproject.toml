@@ -31,6 +31,8 @@ dev = [
     "pre-commit>=4.7",
     "pytest>=9.2",
     "pytest-cov>=7.1",
+    # Tests T-31 to T-35 read the workflows and the Dependabot and Trivy files.
+    "pyyaml>=6.0",
     "ruff>=0.17",
 ]
 # Exploration and the F0 analysis scripts (analysis/f0); never imported by the package.
@@ -105,6 +107,11 @@ python_version = "3.14"
 files = ["src", "tests"]
 strict = true
 warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# Libraries without type information.
+module = ["yaml.*"]
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # Tests are checked, but annotations are not required everywhere.

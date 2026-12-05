@@ -6,8 +6,10 @@
 !README.md
 !.python-version
 !src/
-# Read by unit tests in the test stage only (T-16 to T-19, T-22, T-29); never shipped.
+# Read by unit tests in the test stage only (T-16 to T-19, T-29, T-31 to T-35); never shipped.
 !tests/
 !docs/tests.md
 !Dockerfile
 !.env.example
+!.github/
+!.trivyignore.yaml

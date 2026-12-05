@@ -1,5 +1,7 @@
 # electricity-price-battery-mlops
 
+[![CI](https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/ci.yml)
+
 Forecast the Spanish day-ahead electricity price and decide with a battery, measuring the result in euros.
 
 Every day, before the day-ahead auction, the system forecasts the 96 fifteen-minute prices of the next day with their uncertainty and, with that forecast, decides when a battery charges and discharges. Value is not measured by forecast error but by the euros the battery earns against simple strategies and against the maximum possible with perfect foresight.
@@ -12,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository, environment and code quality (step 1.1) done; Docker (step 1.2) in review.
+Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository and code quality (step 1.1) and Docker (step 1.2) done; CI (step 1.3) in review.
 
 | Document | Content |
 |---|---|
