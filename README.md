@@ -14,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository and code quality, Docker and CI done; documentation skeleton (step 1.4) in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository and code quality, Docker and CI done; documentation skeleton (step 1.4) in review; F1 closes with it. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
