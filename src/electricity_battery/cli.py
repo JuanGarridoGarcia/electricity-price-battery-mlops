@@ -1,7 +1,6 @@
 """Command line of the system: `electricity-battery <command>`."""
 
 import argparse
-import os  # deliberate lint error (F401) to show the CI blocking it (step 1.3)
 import sys
 from collections.abc import Sequence
 
