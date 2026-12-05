@@ -27,6 +27,8 @@ electricity-battery = "electricity_battery.cli:main"
 [dependency-groups]
 dev = [
     "mypy>=2.4",
+    # Test T-43 compares version ranges the way pip and uv read them.
+    "packaging>=26.0",
     "pip-audit>=2.9",
     "pre-commit>=4.7",
     "pytest>=9.2",
@@ -47,6 +49,8 @@ notebooks = [
 
 [tool.uv]
 default-groups = ["dev"]
+# Same uv series as the image and the CI (D-023, test T-43): another series stops here.
+required-version = ">=0.13.12,<0.14"
 
 # PyTorch CPU wheels come from PyTorch's own index; only torch is taken from it
 # (explicit = true), everything else from PyPI.
@@ -59,7 +63,7 @@ explicit = true
 torch = { index = "pytorch-cpu" }
 
 [build-system]
-requires = ["uv_build>=0.11,<0.12"]
+requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

@@ -35,6 +35,7 @@ Rules (tests T-36 to T-38):
 | [D-020](#d-020) | 2026-12-05 | 1.3 | CI: four parallel jobs with a time budget; weekly security scans and Dependabot | Active |
 | [D-021](#d-021) | 2026-12-05 | 1.3 | Base image vulnerabilities: wait for the official image, with expiring exceptions | Active |
 | [D-022](#d-022) | 2026-12-05 | 1.4 | Format of the decision and error logs: index plus one card per entry, with a status | Active |
+| [D-023](#d-023) | 2026-12-05 | 1.3 | uv 0.13.12 everywhere, kept in step by a test | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -278,3 +279,14 @@ Date: 2026-12-05 · Step: 1.4 · Status: Active
 - **Alternatives**: B, one file per decision in the industry format ADR (Architecture Decision Record, for example `docs/adr/0004-decision-time.md` with the MADR template): the name a technical team knows and each change isolated in its pull request, but some 150 files plus an index to keep, and a search means opening many files. C, one table per log, as F0 started: compact, but cells of 100 words cannot be read, and `credit-risk-mlops` had to drop it in its step 1.4.
 - **Why**: one file is easy to search and to read on a phone, the fixed anchors keep links working when a title changes, and the history of changes of mind stays visible, which is what the project wants to show. The same format worked in `credit-risk-mlops` (D-033 and D-034 there). Cost: zero.
 - **Consequences**: D-001 to D-021 and E-001 to E-010 were converted with their text unchanged (checked by a script in the pull request of step 1.4); they keep their fields as written, without Context or Consequences where they had none, and the label "How to avoid it" became "Prevention". E-002 and E-003 gained the Prevention they lacked (tests T-10 and T-02), and E-009 its missing row in the index. Links to the old title anchors were updated. With this step, the README stays the short showcase and `docs/technical.md` becomes the manual: the tracking sheet of the playbook and one section per step, updated in every pull request.
+
+<a id="d-023"></a>
+## D-023. uv 0.13.12 everywhere, kept in step by a test
+
+Date: 2026-12-05 · Step: 1.3 · Status: Active
+
+- **Context**: Dependabot (D-020) opened its first two pull requests on 5 December 2026: #8 moved the uv image of the Dockerfile from 0.11.32 to 0.13.12, and #9 widened the range of the build backend `uv_build`. uv also lives in `UV_VERSION` of `ci.yml` and `security.yml` and on the local machine, which Dependabot does not touch. Merging #8 as it was would have built the image with uv 0.13 and checked it in the CI with uv 0.11.
+- **Decision**: move every place to uv 0.13.12 in one pull request and close #8 and #9: the image (pinned by digest), `UV_VERSION` in both workflows, `uv_build>=0.13,<0.14`, and a new `required-version = ">=0.13.12,<0.14"` in `pyproject.toml`, so a machine with another uv series stops at `make install` with a clear message. Test T-43 checks that the five places agree; a future Dependabot update of the image alone fails it, which is the signal to move every place at once.
+- **Alternatives**: B, merge #8 and #9 as they were (two clicks, but the image and the CI on different uv versions); C, stay on 0.11 and tell Dependabot to ignore uv until F2 (no risk today, a bigger jump later).
+- **Why**: one tool version in the image, the CI and the machine, so that what is checked is what is built. The jump was checked before deciding: the breaking changes of uv 0.12 and 0.13 do not touch this project (0.13 defaults to Python 3.15, but `.python-version` pins 3.14), and uv 0.13.12 accepted `uv.lock` unchanged; #8 and #9 were green. Cost: zero.
+- **Consequences**: `uv.lock` moves to the lock format of uv 0.13 (revision 5), which uv 0.11 does not need to read because `required-version` stops it first. `packaging` joins the dev group (T-43 compares version ranges as pip and uv do; it was already installed through pytest). Each uv update from Dependabot becomes a small pull request of our own.
