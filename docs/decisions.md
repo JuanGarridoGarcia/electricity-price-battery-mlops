@@ -18,6 +18,9 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 | [D-012](#d-012-data-sources-omie-esios-mibgas-gas-and-entso-e-without-open-meteo-c-03) | Data sources: OMIE, ESIOS, MIBGAS gas and ENTSO-E, without Open-Meteo (C-03) | 0.2 |
 | [D-013](#d-013-history-window-keep-all-history-and-choose-the-window-on-a-validation-period-c-04) | History window: keep all history and choose the window on a validation period (C-04) | 0.2 |
 | [D-014](#d-014-esios-cross-checks-omie-and-is-the-fallback-price-source) | ESIOS cross-checks OMIE and is the fallback price source | 0.2 |
+| [D-015](#d-015-python-314-c-18-part-1) | Python 3.14 (C-18, part 1) | 1.1 |
+| [D-016](#d-016-polars-in-system-code-pandas-or-numpy-only-at-the-model-input-c-18-part-2) | polars in system code; pandas or numpy only at the model input (C-18, part 2) | 1.1 |
+| [D-017](#d-017-what-is-reused-from-credit-risk-mlops-in-step-11-c-18-part-3) | What is reused from `credit-risk-mlops` in step 1.1 (C-18, part 3) | 1.1 |
 
 ## D-001. Repository name (C-01)
 
@@ -139,3 +142,38 @@ Each decision with its date, what was decided, the alternatives and why. Open de
 - Why: the audit showed both sources identical to the cent in 109,299 periods (2018 to 2026), the 18 clock-change days included, so ESIOS is a reliable fallback, and a day without a plan costs more than keeping a second path. A hard stop (C) would fail for reasons that are only publication timing (ESIOS publishes about two hours after OMIE). Both are published the afternoon before they are needed, so there is time to compare.
 - Watch out: ESIOS must be filtered to Spain (`geo_ids[]=3`) and kept at each period's native resolution (hourly before 1 Oct 2025), as found in the audit.
 - Evidence: [docs/data_audit.md](data_audit.md), section 3.
+
+## D-015. Python 3.14 (C-18, part 1)
+
+- Date: 5 December 2026.
+- Decision: Python 3.14, fixed in places that must agree: `.python-version`, `requires-python = ">=3.14,<3.15"` in `pyproject.toml` and, from step 1.2, the Docker base image `python:3.14-slim` (test T-18).
+- Alternatives: 3.12 (used in `credit-risk-mlops`, supported until October 2028); 3.13 (the version the F0 scripts ran on, until October 2029); 3.15 (released 9 October 2026, until October 2031).
+- Why: the rule of the open decision was "the most recent version that PyTorch CPU, LightGBM and the solver support". On 5 December 2026 uv resolved 35 candidate libraries of the project (PyTorch 2.15 CPU, LightGBM, HiGHS, cvxpy, pandas, polars, MLflow, Prefect, SHAP, numba, statsforecast, Streamlit and others; 311 packages), wheels only, on Linux: the same versions on 3.12, 3.13 and 3.14. On 3.15 cvxpy has no wheel and Prefect falls back to version 2.2.0 from 2022. 3.14 is supported until October 2030 and still receives bug fixes; 3.12 only receives security fixes since April 2025.
+- Consequences: upgrading later is one PR that changes the places above; test T-18 fails if they disagree. A library chosen later that lags behind 3.14 would be seen when it is added to the lock.
+
+## D-016. polars in system code; pandas or numpy only at the model input (C-18, part 2)
+
+- Date: 5 December 2026.
+- Decision: polars in all system code (`src/`). Where a modelling library needs pandas or numpy, the conversion happens in one function at the model input and nowhere else. The F0 analysis scripts (`analysis/f0`) stay in pandas: they are closed evidence, not system code.
+- Alternatives: A, pandas everywhere; C, each module chooses freely.
+- Why: measured on 5 December 2026 (Python 3.14, pandas 3.1.2, polars 2.2.0) on 452,833 quarter-hourly prices (2014 to 2026, the size of our history): converting to Madrid time, a daily summary and two example features took 91 ms in pandas and 32 ms in polars, so speed does not decide. Strictness does: reading a price file with a broken value (`n/a`), pandas turns it into a missing value without warning, while polars with a declared schema stops with an error. In the daily load we want the second. It is also the choice of `credit-risk-mlops` (D-046 there), so its validation approach can be reused. This corrects the first impression of the open decision ("pandas unless performance problems").
+- Consequences: one conversion function with its test at the model input; the Docker image grows (polars' runtime took about 170 MB in `credit-risk-mlops`; measured in step 1.2).
+
+## D-017. What is reused from `credit-risk-mlops` in step 1.1 (C-18, part 3)
+
+- Date: 5 December 2026.
+- Decision: only the pieces of step 1.1 are copied from `credit-risk-mlops` (commit `78df326`), reviewed line by line and adapted; each copied file says so in its first lines. Docker, compose, CI, Dependabot and Trivy are reviewed in steps 1.2 and 1.3.
+
+| Piece | What was kept | What changed |
+|---|---|---|
+| `pyproject.toml`: ruff rules, strict mypy, strict pytest (a warning is an error), branch coverage | All | Python 3.14; no pydantic mypy plugin until pydantic is used (expected in step 2.1, settings holding the tokens); per-file ignores only for folders that exist |
+| uv: groups `dev` and `notebooks`, every command with `--frozen`, `uv lock --check` in lint | All | New: PyTorch CPU from PyTorch's own index, only for torch (test T-19) |
+| `Makefile` | `help`, `install`, `lint`, `format`, `test`, `clean`, `audit` | New `check` = lint + test; the Docker, data and AWS targets come with their steps |
+| `.pre-commit-config.yaml` | ruff, mypy, gitleaks, large files, YAML and TOML, end of file and trailing whitespace, no commit to `main`, nbstripout; hooks pinned by commit | nbstripout keeps the outputs of the F0 audit notebook; whitespace fixers skip `analysis/f0` |
+| `.gitignore` | Data, secrets, Python and tool caches | No Terraform |
+| `.env.example` | | Rewritten: `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN`, empty (test T-22) |
+| Version and catalogue tests | Logic | IDs in this project's format (T-16, T-17); the catalogue allows approved rows not yet written |
+
+- Alternatives: B, write everything from scratch with `credit-risk-mlops` as reference only; C, copy everything at once and prune later.
+- Why: a small pull request that can be reviewed line by line, with no dead code (Postgres, AWS, Kaggle), reusing fixes already paid for there.
+- Consequences: `analysis/f0` is excluded from ruff and mypy: it is kept exactly as it was run. Notebooks under `notebooks/` are linted. Steps 1.2 and 1.3 repeat this review for their pieces.
