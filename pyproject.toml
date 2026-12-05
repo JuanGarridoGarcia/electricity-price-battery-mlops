@@ -1,0 +1,124 @@
+# Tool configuration adapted from credit-risk-mlops (commit 78df326), pyproject.toml.
+[project]
+name = "electricity-battery"
+version = "0.1.0"
+description = "Forecast the Spanish day-ahead electricity price and decide with a battery, measured in euros."
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+authors = [{ name = "Juan Garrido García" }]
+license = "MIT"
+dependencies = [
+    # CPU build only (playbook step 1.1, test T-19): the CUDA build adds several GB.
+    # numpy: torch warns without it, and model inputs cross from polars to numpy (decision on
+    # tables, step 1.1).
+    "numpy>=2.5",
+    "torch>=2.15",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4",
+    "pip-audit>=2.9",
+    "pre-commit>=4.7",
+    "pytest>=9.2",
+    "pytest-cov>=7.1",
+    "ruff>=0.17",
+]
+# Exploration and the F0 analysis scripts (analysis/f0); never imported by the package.
+notebooks = [
+    "ipykernel>=7.4",
+    "matplotlib>=3.11",
+    "nbconvert>=7.17",
+    "numpy>=2.5",
+    "pandas>=3.1",
+    "scipy>=1.18",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+# PyTorch CPU wheels come from PyTorch's own index; only torch is taken from it
+# (explicit = true), everything else from PyPI.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "electricity_battery"
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests"]
+extend-include = ["*.ipynb"]
+# F0 evidence: scripts and notebook kept exactly as they were run (decision on reuse, step 1.1).
+extend-exclude = ["analysis/f0"]
+# Also when pre-commit passes those files by name.
+force-exclude = true
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "C4",       # comprehensions
+    "PT",       # pytest style
+    "RUF",      # ruff-specific
+    "S",        # bandit (security)
+    "N",        # naming
+    "BLE",      # blind except
+    "PTH",      # use pathlib
+    "TID",      # tidy imports
+]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is the point of a test; fake credentials are expected in tests;
+# tests run git, uv and pre-commit as subprocesses.
+"tests/**" = ["S101", "S105", "S603", "S607"]
+# Notebooks are exploratory: allow prints, asserts and long lines.
+"notebooks/**" = ["S101", "E501", "T201", "B018", "N806"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.14"
+files = ["src", "tests"]
+strict = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# Tests are checked, but annotations are not required everywhere.
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+    "hooks: runs pre-commit in a throwaway copy of the repository (about 30 s the first time)",
+]
+xfail_strict = true
+filterwarnings = ["error"]
+
+# ---------------------------------------------------------------- coverage
+[tool.coverage.run]
+source = ["electricity_battery"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = ['if __name__ == "__main__":']

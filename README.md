@@ -12,7 +12,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing): problem, metrics and reference battery defined (steps 0.1 and 0.3); data audit (step 0.2) in review.
+Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository, environment and code quality (step 1.1) in review.
 
 | Document | Content |
 |---|---|
@@ -23,6 +23,27 @@ Work in progress. Phase F0 (framing): problem, metrics and reference battery def
 | [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |
 | [docs/tests.md](docs/tests.md) | Test catalogue |
 | [analysis/f0/](analysis/f0/) | Exploration with real prices backing the first decisions; the data audit scripts and notebook are in `analysis/f0/audit/` |
+
+## Getting started
+
+You need [uv](https://docs.astral.sh/uv/) and `make`; uv installs Python 3.14 by itself.
+
+```
+make install   # environment from uv.lock (PyTorch CPU), git hooks, and .env from .env.example
+make check     # lint (ruff, formatting, mypy, lock in sync) and tests
+make help      # every command
+```
+
+| Folder | Content |
+|---|---|
+| `src/electricity_battery/` | The package (system code) |
+| `tests/` | Tests, catalogued in [docs/tests.md](docs/tests.md) |
+| `config/` | Configuration, never secrets |
+| `notebooks/` | Exploration; useful code moves to `src/` with tests |
+| `docs/` | Decisions, errors, tests and the design documents |
+| `analysis/f0/` | Phase F0 evidence, kept as it was run (outside lint and type checks) |
+
+Tokens (ESIOS, ENTSO-E) go in `.env`, which git ignores, or in the secrets of the environment; never in the repository.
 
 ## Authorship
 

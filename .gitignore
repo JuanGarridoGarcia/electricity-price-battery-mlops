@@ -1,4 +1,28 @@
+# Adapted from credit-risk-mlops (commit 78df326), .gitignore.
 
-# Python bytecode
+# Raw and intermediate data are downloaded per machine, never committed (REE and OMIE terms,
+# test T-14)
+/data/
+
+# Secrets: only .env.example (no values) is versioned (test T-22)
+.env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
 *.py[cod]
+.venv*/
+*.egg-info/
+build/
+dist/
+
+# Tools
+.ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/

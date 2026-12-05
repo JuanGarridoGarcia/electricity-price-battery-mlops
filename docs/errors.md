@@ -9,6 +9,9 @@ Each error with its symptom, cause, fix and how to avoid it. Money-related error
 | [E-003](#e-003-some-daily-omie-files-only-exist-as-version-2-or-3) | Some daily OMIE files only exist as version .2 or .3 | Fixed in the exploration; the F2 ingestion applies it |
 | [E-004](#e-004-the-period-count-check-ignored-clock-changes) | The period-count check ignored clock changes | Fixed |
 | [E-005](#e-005-the-esios-download-stopped-on-a-read-timeout) | The ESIOS download stopped on a read timeout | Fixed |
+| [E-006](#e-006-pytorch-cpu-wheels-were-blocked-by-the-cloud-network) | PyTorch CPU wheels were blocked by the cloud network | Fixed |
+| [E-007](#e-007-the-ruff-hooks-reformatted-the-f0-evidence) | The ruff hooks reformatted the F0 evidence | Fixed before any commit |
+| [E-008](#e-008-pip-audit-could-not-audit-pytorch-cpu) | pip-audit could not audit PyTorch CPU | Fixed |
 
 ## E-001. Open-Meteo returns 429 from the cloud machine
 
@@ -51,3 +54,27 @@ Each error with its symptom, cause, fix and how to avoid it. Money-related error
 - Cause: a full year of indicator 600 includes several countries in 15-minute periods and is slow to serve; the client only caught `URLError`, and a read timeout raises `TimeoutError`, which is not a `URLError`.
 - Fix: the client treats `TimeoutError` and `ConnectionError` like a block (wait and retry), and the price is requested for Spain only (`geo_ids[]=3`), which makes the answer much smaller.
 - How to avoid it: in F2, request only the geography needed and catch network errors explicitly.
+
+## E-006. PyTorch CPU wheels were blocked by the cloud network
+
+- Date: 5 December 2026 (step 1.1).
+- Symptom: resolving PyTorch from its CPU index failed with `tunnel error: unsuccessful` when fetching `https://download-r2.pytorch.org/whl/cpu/torch-2.15.0+cpu-...whl.metadata`.
+- Cause: PyTorch's index lives at `download.pytorch.org`, already allowed in the cloud environment, but the index links point to the files on a second host, `download-r2.pytorch.org`, which was not allowed.
+- Fix: `download-r2.pytorch.org` added to the allowed hosts of the cloud environment `electricity-battery`.
+- How to avoid it: when a package comes from its own index, check where the files are served from, not only the index. CI (step 1.3) and Docker builds (step 1.2) need the same host reachable.
+
+## E-007. The ruff hooks reformatted the F0 evidence
+
+- Date: 5 December 2026 (step 1.1).
+- Symptom: the first `pre-commit run --all-files` rewrote 16 files of `analysis/f0` (formatting and lint fixes), although `pyproject.toml` excludes that folder from ruff.
+- Cause: pre-commit passes each file to ruff by name, and ruff applies `exclude` to files it finds by itself, not to files named on the command line, unless `force-exclude = true`.
+- Fix: the changes were undone before any commit (`git checkout -- analysis/`, restoring the committed versions) and `force-exclude = true` was added; the hooks then leave `analysis/f0` untouched.
+- How to avoid it: run every new hook configuration once with `--all-files` before the first commit and check `git status` for files it should not touch.
+
+## E-008. pip-audit could not audit PyTorch CPU
+
+- Date: 5 December 2026 (step 1.1).
+- Symptom: `make audit` stopped with `torch: Dependency not found on PyPI and could not be audited: torch (2.15.0+cpu)`.
+- Cause: the CPU build carries the local label `+cpu` of PyTorch's own index; pip-audit asks PyPI for that exact version, which PyPI does not have, and `--strict` turns the skip into a failure.
+- Fix: `make audit` removes the `+cpu` label from the exported list before auditing, so torch is checked as 2.15.0. Security advisories are published per version, so they are the same for both builds. Result on 5 December 2026: no known vulnerabilities.
+- How to avoid it: any package taken from a non-PyPI index needs the same check when it is added.
