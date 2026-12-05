@@ -38,12 +38,36 @@ def omie_prices(omie_csv: str) -> pd.Series:
     return o.set_index("t")["price_es"].sort_index()
 
 
+def spain_portugal(omie_csv: str) -> None:
+    o = pd.read_csv(omie_csv, parse_dates=["day"])
+    differ = (o["price_es"] - o["price_pt"]).abs() > 0.005
+    share = differ.groupby(o["day"].dt.year).mean().mul(100).round(1)
+    print("Share of periods where Spain and Portugal differ (%):", share.to_dict())
+
+
 def main(omie_csv: str, esios_dir: str) -> None:
     e, o = esios_prices(esios_dir), omie_prices(omie_csv)
+    spain_portugal(omie_csv)
     j = pd.concat([o.rename("omie"), e.rename("esios")], axis=1, join="inner")
     diff = (j["omie"] - j["esios"]).abs()
     print(f"OMIE periods {len(o)}, matched in ESIOS {len(j)}, "
           f"differences > 0.01 EUR/MWh: {(diff > 0.01).sum()}, max {diff.max():.2f}")
+    # Clock-change days: matching is done in UTC, so the repeated October hour
+    # and the missing March hour must line up too.
+    local_day = pd.Series(j.index.tz_convert("Europe/Madrid").date, index=j.index)
+    counts = local_day.value_counts()
+    dst_days = sorted(d for d, n in counts.items() if n in (23, 25, 92, 100))
+    on_dst = local_day.isin(dst_days)
+    print(f"Clock-change days matched: {len(dst_days)}, periods {int(on_dst.sum())}, "
+          f"max difference {diff[on_dst].max():.2f}")
+    # Trap: ESIOS can serve hourly prices before 1 Oct 2025 as four equal
+    # quarter-hours. Count hours split in four with a single distinct value.
+    pre = e[: "2025-09-30 21:45"]
+    per_hour = pre.groupby(pre.index.floor("h")).agg(["size", "nunique"])
+    fake = per_hour[(per_hour["size"] == 4) & (per_hour["nunique"] == 1)]
+    print(f"Hours before Oct 2025 that ESIOS serves as 4 identical quarter-hours: {len(fake)}"
+          f" (from {fake.index.min()} to {fake.index.max()})" if len(fake) else
+          "No repeated quarter-hours before Oct 2025")
     h = e.tz_convert("Europe/Madrid").resample("h").mean().dropna()
     d = h.groupby(h.index.date).agg(["mean", "min", "max"])
     d.index = pd.to_datetime(d.index)

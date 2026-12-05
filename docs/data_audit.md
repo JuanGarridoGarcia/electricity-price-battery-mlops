@@ -6,6 +6,17 @@ Status: draft. The publication calendar (section 4) was measured on Saturday 5 D
 
 Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f0/audit/) and its `*_results.txt`. Raw data is not stored in the repository (see the terms of use below); the scripts download it again.
 
+## Key findings
+
+1. **The data is clean and complete.** OMIE prices from 2018 to today: 3,261 days, none missing, every day with the right number of periods, clock-change days included. REE's D+1 forecasts: one value per hour since 2019, no gaps. Gas: one daily price since 2015.
+2. **OMIE and ESIOS give the same price to the cent** in all 109,299 periods since 2018, the 18 clock-change days included. ESIOS can cross-check OMIE every day and covers 2014 to 2017, which OMIE does not publish as daily files.
+3. **The market changed in favour of a battery.** The mean daily spread (most expensive hour minus cheapest) was 17 to 29 €/MWh up to 2020 and 71 to 136 €/MWh since 2023. Negative prices started on 1 April 2024 and appeared on 121 days of 2026 so far: in those hours the battery is paid to charge.
+4. **Solar drives the change.** Solar PV output in 2026 is about 50 % higher than in 2025, in REE's forecast and in the real production alike, so it is a change in the system, not a data error. It sinks midday prices and lifts evening ones.
+5. **Regimes to flag:** gas crisis (2021 to 2022, up to 700 €/MWh), Iberian exception (15 Jun 2022 to 31 Dec 2023), first negative prices (April 2024), blackout (28 Apr 2025), 15-minute market (1 Oct 2025), solar jump (2026).
+6. **What is known at decision time is the delicate part.** REE's D+1 forecasts were published at about 10:50 on 4 and 5 December, after the 10:00 decision time of D-004; a weekday check is pending before D-004 is reviewed. REE's rolling forecasts are rewritten every hour and their history keeps only the last version, so using them from ESIOS's history would be temporal leakage. The gas price traded the day before is available at 10:00.
+7. **Traps found:** some OMIE days only exist as a corrected version (.2 or .3) and 4 July 2018 comes twice; ESIOS without a geography filter returned no Spanish prices for 2020; ESIOS serves 2025 hours before October as four identical quarter-hours, which looks like 15-minute prices that did not exist yet. Each one is covered by an approved test (T-01 to T-14).
+8. **Terms and access.** REE does not allow redistributing its data, so no raw data goes into this public repository. ESIOS's anti-bot layer rejects about one request in three from the cloud; retries always got through.
+
 ## 1. Inventory of sources
 
 | Source | What we use | Format and access | History checked | Terms of use (checked 4 Dec 2026) | Limits |
@@ -41,11 +52,19 @@ The decision is taken at 10:00 Madrid on day D for the 96 quarter-hours of D+1 (
 - Periods per day are always as expected: 24 (23 on the March clock change, 25 in October) until 30 Sep 2025; 96 (92 and 100) from 1 Oct 2025. The October 2025 clock change was already a 100-period day.
 - Versions: 3,256 days exist only as version `.1`; 5 days only as `.2` or `.3` (E-003). The 2018 yearly zip contains both `.1` and `.2` for 4 July 2018: the ingestion keeps the highest version.
 - Range: minimum −15 €/MWh (2025), maximum 700 €/MWh (2022). First negative price on 1 April 2024.
-- Spain and Portugal differ in 2.6 % to 11 % of periods depending on the year (11 % in 2026): the price columns are not interchangeable.
+- Spain and Portugal differ in 2.6 % to 11.2 % of periods depending on the year (see below): the price columns are not interchangeable.
 
 ### OMIE versus ESIOS (`regimes_and_consistency.py`)
 
 ESIOS indicator 600 (geo "España") equals OMIE's Spanish price in all 109,299 periods from 2018 to today (largest difference 0.00 €/MWh). So ESIOS can be used as a cross-check in the daily validation (step 2.2) and as the source for 2014 to 2017, which OMIE does not publish as daily files. Note: requesting a full year of indicator 600 without filtering returned no Spanish values for 2020; filtering with `geo_ids[]=3` fixes it, and the ingestion must always filter by geography.
+
+**Clock changes.** The 18 clock-change days from 2018 to 2026 (651 periods) also match to the cent, including the October hour that happens twice (02:00 local time at +02:00 and again at +01:00). The comparison works because both series are put on UTC before joining: in UTC there are no repeated or missing hours. Joining on Madrid local time would have mixed up those hours.
+
+**Repeated quarter-hours.** When the request for 2025 covers the move to 15-minute periods, ESIOS returns January to September 2025 in quarter-hours too, but each hourly price is just repeated four times (6,551 hours checked, all four values identical). They are not real 15-minute prices. The ingestion keeps the native resolution of each period: hourly before 1 Oct 2025 (T-01 counts the periods per day).
+
+**Spain and Portugal.** Both countries share one market (MIBEL) but split when the interconnection is full. Share of periods with different prices: 5.2 % (2018), 5.2 % (2019), 4.1 % (2020), 2.6 % (2021), 2.9 % (2022), 5.3 % (2023), 6.2 % (2024), 7.7 % (2025), 11.2 % (2026). The project uses the Spanish price.
+
+**Use of the cross-check.** How the daily flow uses ESIOS next to OMIE (warning only, or also as a fallback when OMIE is missing) is being decided with Juan (step 0.2).
 
 ### ESIOS D+1 forecasts, 2019 to 5 Dec 2026 (`esios_quality.py`)
 
@@ -116,5 +135,7 @@ Up to 2020 the day was almost flat for a battery (spread under 20 €/MWh). Sinc
 | Imperva blocks | ESIOS | Retries with growing waits; log every attempt; alert if all attempts fail |
 | File versions | OMIE | Read the directory listing or try versions .1 to .5; keep the highest; record which |
 | Wrong geography | ESIOS 600 returns several countries | Always filter by `geo_ids[]=3` (Spain) |
+| Fake quarter-hours | ESIOS returns hourly 2025 prices as four equal quarter-hours | Keep each period's native resolution; T-01 counts periods per day |
+| Local-time joins | Clock-change days repeat or skip an hour | Store and join in UTC (T-12) |
 | Redistribution | REE terms | No raw data in git |
 | Missing source on the day | Any | Decided in step 2.2 (validation): fallback or no plan |

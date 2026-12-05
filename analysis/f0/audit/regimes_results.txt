@@ -1,4 +1,7 @@
+Share of periods where Spain and Portugal differ (%): {2018: 5.2, 2019: 5.2, 2020: 4.1, 2021: 2.6, 2022: 2.9, 2023: 5.3, 2024: 6.2, 2025: 7.7, 2026: 11.2}
 OMIE periods 109299, matched in ESIOS 109299, differences > 0.01 EUR/MWh: 0, max 0.00
+Clock-change days matched: 18, periods 651, max difference 0.00
+Hours before Oct 2025 that ESIOS serves as 4 identical quarter-hours: 6551 (from 2024-12-31 23:00:00+00:00 to 2025-09-30 21:00:00+00:00)
 Yearly summary (ESIOS 600, Spain, hourly averages, EUR/MWh):
       mean_price  spread_mean  spread_p90  days_min_below_0  days_min_at_or_below_0  days
 2014        42.1         28.9        49.4                 0                      27   365
