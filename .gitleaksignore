@@ -1,0 +1,5 @@
+# Findings of gitleaks checked by hand and known to be false (E-013). One line per finding,
+# by fingerprint (commit:file:rule:line), never a whole file or rule.
+# OMIE file name "marginalpdbc_20261205.1" passed as request_key in a test, read by the
+# generic rule as an API key. The literal was moved to a constant in the next commit.
+3f9b1df92d24daf60b071145289811d35b540b97:tests/unit/test_ingest_landing.py:generic-api-key:23

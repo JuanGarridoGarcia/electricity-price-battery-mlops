@@ -15,12 +15,13 @@ from electricity_battery.ingest.tables import RawStore
 from tests.unit.ingest_samples import FakeTime, Ticker, fake_internet, omie_file
 
 WHEN = datetime(2026, 12, 6, 10, 7, 1, 123456, tzinfo=UTC)
+DAY_FILE = "marginalpdbc_20261205.1"
 
 
 def _save(landing: Landing, body: bytes, when: datetime = WHEN) -> Path:
     record = landing.save(
         source="omie",
-        request_key="marginalpdbc_20261205.1",
+        request_key=DAY_FILE,
         year=2026,
         url="https://www.omie.es/es/file-download?parents=marginalpdbc&filename=x",
         body=body,

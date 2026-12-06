@@ -28,7 +28,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 1.2 Docker and docker compose | Done | #6 | D-018, D-019; T-23 to T-30 |
 | 1.3 CI and supply chain security | Done | #7, #10, #12 | D-020, D-021, D-023; E-009, E-010; T-31 to T-35, T-43. Ruleset of `main` set by Juan on 5 Dec 2026; #12 moved uv to 0.13.12 everywhere |
 | 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
-| 2.1 Idempotent daily ingestion | In progress | | D-024 to D-027; E-011, E-012; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
+| 2.1 Idempotent daily ingestion | Done | #13 | D-024 to D-027; E-011, E-012; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
 | 2.2 Data validation | Pending | | |
 | 2.3 Store with knowledge time | Pending | | |
 | 2.4 Features without leakage | Pending | | |

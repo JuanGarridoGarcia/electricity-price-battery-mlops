@@ -22,6 +22,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-010](#e-010) | 2026-12-05 | 1.3 | gitleaks missed about 1 ENTSO-E token in 12 | Fixed |
 | [E-011](#e-011) | 2026-12-06 | 2.1 | A new cloud machine came with uv 0.11 and the project requires 0.13.12 | Fixed |
 | [E-012](#e-012) | 2026-12-06 | 2.1 | The backfill found no OMIE daily files before 2023 | Fixed |
+| [E-013](#e-013) | 2026-12-06 | 2.1 | gitleaks took an OMIE file name in a test for an API key | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -148,3 +149,13 @@ Date: 2026-12-06 · Step: 2.1 · Status: Fixed
 - **Cause**: OMIE publishes daily `marginalpdbc` files only from 2023; 2018 to 2022 come as one zip per year (`marginalpdbc_2018.zip`), and nothing before 2018. The data audit noted the yearly zips, but the design of the client in step 2.1 assumed daily files for every year.
 - **Fix**: the OMIE client downloads the yearly zip for 2018 to 2022 and the daily files from 2023 (`OMIE_ZIP_YEARS`); a reader reads every daily file inside the zip, all versions (the 2018 zip holds 4 July 2018 as .1 and .2). Checked on the real 2018 zip: 365 days, 23 and 25 hours on the clock-change days. The backfill had not saved anything and was started again.
 - **Prevention**: test T-53 runs the backfill across the switch from yearly archives to daily files (30 Dec 2022 to 2 Jan 2023) and checks it equals loading day by day; T-55's network test reads the real 2018 archive, so a change in where OMIE keeps old years shows up in `make test-network`.
+
+<a id="e-013"></a>
+## E-013. gitleaks took an OMIE file name in a test for an API key
+
+Date: 2026-12-06 · Step: 2.1 · Status: Fixed
+
+- **Symptom**: in pull request 13 the secrets job of the CI failed: gitleaks's generic rule reported, in `tests/unit/test_ingest_landing.py`, the request key argument holding the OMIE file name marginalpdbc_20261205.1 as an API key. The pre-commit hook had not stopped it.
+- **Cause**: two things. The generic rule fires on a name containing "key" followed by a value that looks random enough, and an OMIE file name passed that threshold: a false positive. And the commit was made on a new machine before `make install` had installed the git hooks, so the hook that scans staged changes never ran; running pre-commit afterwards on committed files scans nothing staged, so it passed.
+- **Fix**: the literal moved to a constant (`DAY_FILE`), so the line no longer looks like a key. The commit already pushed keeps the line, and rewriting the branch history was not allowed, so `.gitleaksignore` lists that single finding by its fingerprint (commit, file, rule, line), with the reason; no file or rule is ignored as a whole.
+- **Prevention**: `make install` (which installs the hooks) is the first step of every new thread, next to `make data-pull` (D-026). Before pushing, a local scan of the branch's commits with the same gitleaks as the CI. The CI's full-history scan stays the last guard, as it was here.
