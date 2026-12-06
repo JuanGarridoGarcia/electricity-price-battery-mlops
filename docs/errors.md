@@ -23,6 +23,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-011](#e-011) | 2026-12-06 | 2.1 | A new cloud machine came with uv 0.11 and the project requires 0.13.12 | Fixed |
 | [E-012](#e-012) | 2026-12-06 | 2.1 | The backfill found no OMIE daily files before 2023 | Fixed |
 | [E-013](#e-013) | 2026-12-06 | 2.1 | gitleaks took an OMIE file name in a test for an API key | Fixed |
+| [E-014](#e-014) | 2026-12-06 | 2.1 | A unit test read the Makefile, which the test image does not hold | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -159,3 +160,13 @@ Date: 2026-12-06 · Step: 2.1 · Status: Fixed
 - **Cause**: two things. The generic rule fires on a name containing "key" followed by a value that looks random enough, and an OMIE file name passed that threshold: a false positive. And the commit was made on a new machine before `make install` had installed the git hooks, so the hook that scans staged changes never ran; running pre-commit afterwards on committed files scans nothing staged, so it passed.
 - **Fix**: the literal moved to a constant (`DAY_FILE`), so the line no longer looks like a key. The commit already pushed keeps the line, and rewriting the branch history was not allowed, so `.gitleaksignore` lists that single finding by its fingerprint (commit, file, rule, line), with the reason; no file or rule is ignored as a whole.
 - **Prevention**: `make install` (which installs the hooks) is the first step of every new thread, next to `make data-pull` (D-026). Before pushing, a local scan of the branch's commits with the same gitleaks as the CI. The CI's full-history scan stays the last guard, as it was here.
+
+<a id="e-014"></a>
+## E-014. A unit test read the Makefile, which the test image does not hold
+
+Date: 2026-12-06 · Step: 2.1 · Status: Fixed
+
+- **Symptom**: in pull request 13 the docker job of the CI failed: inside the test image (T-30) the T-55 test that checks the `network` marker and the `make test` line stopped with "No such file or directory: '/app/Makefile'". The other 82 unit tests passed there, and all of them passed on the machine.
+- **Cause**: the test was written in `tests/unit`, whose tests also run against the installed package in the test image, but it reads the Makefile, a repository file that the image does not copy. Tests that need repository files belong in `tests/repo` (docs/tests.md). The local `make check` does not build the image, so only the CI saw it.
+- **Fix**: that test moved to `tests/repo/test_test_markers.py`; the part of T-55 that checks unit tests cannot reach the network stays in `tests/unit`.
+- **Prevention**: a test that opens a file outside the package or `tests/` goes in `tests/repo`. Before pushing a pull request that adds unit tests, run `make test-integration` (it runs the unit tests inside the test image) when Docker is available on the machine; the CI's docker job stays the guard.
