@@ -441,6 +441,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
+    { name = "fastexcel" },
     { name = "numpy" },
     { name = "polars" },
     { name = "pyarrow" },
@@ -458,6 +459,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "pyyaml" },
     { name = "ruff" },
+    { name = "xlsxwriter" },
 ]
 notebooks = [
     { name = "ipykernel" },
@@ -471,6 +473,7 @@ notebooks = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0" },
+    { name = "fastexcel", specifier = ">=0.22" },
     { name = "numpy", specifier = ">=2.5" },
     { name = "polars", specifier = ">=2.2" },
     { name = "pyarrow", specifier = ">=26.0" },
@@ -487,6 +490,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.17" },
+    { name = "xlsxwriter", specifier = ">=3.2" },
 ]
 notebooks = [
     { name = "ipykernel", specifier = ">=7.4" },
@@ -504,6 +508,29 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/52/92/8a611141e42930c0f194f7504063ab87dfe970cf1a5af28e7703df448734/executing-2.3.0.tar.gz", hash = "sha256:15919cb5d667e5cb4e099511971d00d659573fff2dd5c4e6cd8b71636c7858d2", size = 1338003, upload-time = "2026-10-10T14:06:04.64Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4d/dd/8bc67e7d5ffc1d88aa5af511189dfb76dc4e1e5b808fab186146ef2663e5/executing-2.3.0-py3-none-any.whl", hash = "sha256:736e859c9f8701f11fcf516856f26f562e04776387824b43a35a1dfe21c84122", size = 29393, upload-time = "2026-10-10T14:06:02.777Z" },
+]
+
+[[package]]
+name = "fastexcel"
+version = "0.22.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8f/08/6d5d9e219c4c764a1d55f5f53762672dc6eb5e8499b08451599ed21d1fa7/fastexcel-0.22.0.tar.gz", hash = "sha256:198a19291d257c494e9490ea455b0cf72112fca72625f509e2b70f534de5ab13", size = 66139, upload-time = "2026-12-03T16:28:45.659Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c4/f1/03d1668cf6b8601d68dda6cd24eec3a7175863a2452a23c0ed810c97d5f6/fastexcel-0.22.0-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:ea33932b2c655c73cb1bb26ab93be4896b2b0d12f65b36b7ed1a79bf040d871a", size = 3560077, upload-time = "2026-12-03T16:28:30.27Z" },
+    { url = "https://files.pythonhosted.org/packages/36/73/1746d77534016fce4f5aaf00da037c2e53d6f6c3e2655012c6f6e1fc39f5/fastexcel-0.22.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:7a7478392c574f55249e179a6ac550a48c18557183ff7991f72f30d9869e0b44", size = 3388460, upload-time = "2026-12-03T16:28:31.713Z" },
+    { url = "https://files.pythonhosted.org/packages/86/34/a30d8deb9bd75603fa5540ba84c586b5cdea4290f779a68b7aa2464482bd/fastexcel-0.22.0-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:f40a9ff0824fdcb14b4aff4735b40a300cd97b6639ce27cec78e8af34383e327", size = 3859040, upload-time = "2026-12-03T16:28:12.379Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/1b/28348af980f4767661483d9932c0974064f7d43ddf548a5d72380cc8e3aa/fastexcel-0.22.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e8e2958b33fc3e32ddf2c143806297f9fbc07e65072032ca0ea7ee2194e3f529", size = 3928798, upload-time = "2026-12-03T16:28:14.008Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/ef/89fbd808a16c0b686de2dc095222758e184cd55e7b9d7476838039b48c8e/fastexcel-0.22.0-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:2b123b546a57d3222426dfc9029f9957b4f42f1e0d47ccd13a5ad7d72905c14f", size = 4033511, upload-time = "2026-12-03T16:28:15.45Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/be/3ebede0964588eab0e911bfe5063602a2e47a9da333363c5d9f8e8ab9fa0/fastexcel-0.22.0-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:55e1f8cbfbe1130d796a57f51ad602f474035034bc4c1bef65268181838f3064", size = 4188326, upload-time = "2026-12-03T16:28:16.748Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/37/a1e0de72652cb6beede13131fc84c910a7e908b29b6e9e169422a66de3e4/fastexcel-0.22.0-cp311-abi3-win_amd64.whl", hash = "sha256:22f9de1ac54e8465836c7f1c6f9f3d29088ddf2e85c13a5593f8519c6707f202", size = 3444098, upload-time = "2026-12-03T16:28:39.743Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/01/3d741629d6ad456f1a7a4bf64f396eec9a17c924b041f1c477307b8e0eaa/fastexcel-0.22.0-cp311-abi3-win_arm64.whl", hash = "sha256:0aba4e37357717f2e392b6babbb65dc1ca63ef3609742b56acd811aab6a4f5e7", size = 3169380, upload-time = "2026-12-03T16:28:41.157Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/fc/bde51d8b99639e357898d94087161da7db55b2993306c3bc1a245521184a/fastexcel-0.22.0-cp314-cp314t-macosx_10_12_x86_64.whl", hash = "sha256:d29262b99d6babaa9ff5229fdcac6d4356133d4aa5b5255b38e1d225a737eb30", size = 3558097, upload-time = "2026-12-03T16:28:33.557Z" },
+    { url = "https://files.pythonhosted.org/packages/99/ae/c9755ee8aed26b0dbf3004746cc8c2fb9da2622680318fee53976cfcc592/fastexcel-0.22.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:2f49f59159c575e7f9904422d4eca5c282c9963bf4e72e7e311adf1786841315", size = 3380991, upload-time = "2026-12-03T16:28:35.359Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/dc/3ecd9f8899fe2a0743dbf096779d28c5355481d20321a090f0f77084745d/fastexcel-0.22.0-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:db6938a6a70f6d82066fd90eb16af805dda14638da4649953b7c26c781754ce1", size = 3867113, upload-time = "2026-12-03T16:28:18.315Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/19/59fa49cd572dccf42fd4249f69ea84d64420037290fb002006b9696fdb35/fastexcel-0.22.0-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e0fd629870359db1c1f751f8af90e4f413940ae1dea01e7dc5a3685be61eba76", size = 3918167, upload-time = "2026-12-03T16:28:19.798Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/c0/de398e4e41c5ed389f4a7ec1819c603f5d29977aca31afc58faecc701881/fastexcel-0.22.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:fd6c0cf817386db7c305d07fc41d9e940f01d1c2565d13657bbc924a4d8a6e5c", size = 4027742, upload-time = "2026-12-03T16:28:21.243Z" },
+    { url = "https://files.pythonhosted.org/packages/48/b6/c8cd7a05164c70d7a80435c021f95852b5626ca0a01a2131ae95c6ee745f/fastexcel-0.22.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:d52cd9b0e9a248f0c68c0623250627f32fb4f4240e8744ba0b6cd58d55b59997", size = 4181316, upload-time = "2026-12-03T16:28:22.735Z" },
+    { url = "https://files.pythonhosted.org/packages/65/d2/0e2ae5162c6e22437f5e7bf6ed6f9a30f887c696290788b5631581d193f6/fastexcel-0.22.0-cp314-cp314t-win_amd64.whl", hash = "sha256:c1f40dd217e46179f5489d3f6ed54fcf065295226484956eea64a7093559540b", size = 3436269, upload-time = "2026-12-03T16:28:42.822Z" },
 ]
 
 [[package]]
@@ -2002,4 +2029,13 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d5/a0/8fd707bcb776a7be556bad06a2ea5fb9bd519df78ef8e26f70ccf0f38bff/webencodings-0.6.1.tar.gz", hash = "sha256:565f9ad031c702dae404e27a099e3e09186a3ab1b9520f06d215502b651fd910", size = 15001, upload-time = "2026-08-15T14:22:57.549Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/77/c6/040cbc72480d789a5f40d63fb484d3106554c4dfa2d2b70ad5022057750f/webencodings-0.6.1-py3-none-any.whl", hash = "sha256:7fab6269c8bf237c657876b52058ccb182e861518d1c695c1a9aaa8c1c105d5b", size = 8745, upload-time = "2026-08-15T14:22:56.31Z" },
+]
+
+[[package]]
+name = "xlsxwriter"
+version = "3.3.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/48/7f8ca4313f31fd49cd2461eb7e73cf5d18689a5f723f2eba15a32eadeb95/xlsxwriter-3.3.5.tar.gz", hash = "sha256:428f41ab403564b0c4572112aa1f6ff92bbe2a4a75eb2f18e4e631b8d3645808", size = 240090, upload-time = "2026-11-29T23:54:54.866Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a8/30/c896baec721610b0c594ff3660387c21227c8fa0ed05610cae036c90447e/xlsxwriter-3.3.5-py3-none-any.whl", hash = "sha256:655bd84020f3edbff5b5b6bd188d0b9865064c999aafccdae63e44d3f9dadf7e", size = 192819, upload-time = "2026-11-29T23:54:53.393Z" },
 ]

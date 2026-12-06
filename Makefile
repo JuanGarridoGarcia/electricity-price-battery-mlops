@@ -13,7 +13,8 @@ TEST_IMAGE ?= electricity-battery:test
 #   DOCKER_BUILD_FLAGS="--network host --secret id=extra_ca,src=/root/.ccr/ca-bundle.crt"
 DOCKER_BUILD_FLAGS ?=
 
-.PHONY: help install lint format test check clean audit build test-image up down test-integration
+.PHONY: help install lint format test check clean audit build test-image up down test-integration \
+	test-network ingest backfill raw data-pull data-push
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -33,8 +34,11 @@ format: ## Fix what can be fixed automatically (lint fixes and formatting)
 	$(UV) ruff check --fix .
 	$(UV) ruff format .
 
-test: ## Run the tests that need no Docker (unit, repository and hooks), with branch coverage
-	$(UV) pytest -m "not integration" --cov --cov-report=term-missing
+test: ## Run the tests that need no Docker nor the network (unit, repository, hooks), with coverage
+	$(UV) pytest -m "not integration and not network" --cov --cov-report=term-missing
+
+test-network: ## Download one real day from each source and read it (T-55); not run in the CI
+	$(UV) pytest -m network -p no:cacheprovider
 
 build: ## Build the application image
 	docker build $(DOCKER_BUILD_FLAGS) --target runtime -t $(APP_IMAGE) .
@@ -51,6 +55,29 @@ down: ## Stop and remove what compose started; the data volume stays ('docker co
 
 test-integration: build ## Tests that need Docker: the image, the store in a container and compose (T-23 to T-28, T-30)
 	APP_IMAGE=$(APP_IMAGE) TEST_IMAGE=$(TEST_IMAGE) DOCKER_BUILD_FLAGS="$(DOCKER_BUILD_FLAGS)" $(UV) pytest -m integration -p no:cacheprovider
+
+# ------------------------------------------------------------------ data (step 2.1)
+# The data folder is DATA_DIR (default data/). DATA_COPY is the folder that outlives the
+# machine: the project folder of the cloud threads (D-026).
+DATA_COPY ?= /mnt/project-files/datos/landing
+SOURCE ?=
+SOURCE_FLAGS := $(foreach s,$(SOURCE),--source $(s))
+
+ingest: ## Load one day from every source: make ingest DATE=2026-12-05 [SOURCE="omie esios mibgas"]
+	$(UV) electricity-battery ingest --date $(DATE) $(SOURCE_FLAGS)
+
+backfill: ## Load a range of days (same code as ingest): make backfill FROM=2014-01-01 TO=2026-12-05
+	$(UV) electricity-battery backfill --from $(FROM) --to $(TO) $(SOURCE_FLAGS)
+
+raw: ## Rebuild the raw tables from the landing files (seconds)
+	$(UV) electricity-battery rebuild-raw
+
+data-pull: ## Take the landing files from DATA_COPY (checked) and rebuild the raw tables
+	$(UV) electricity-battery data-pull --from $(DATA_COPY)
+	$(UV) electricity-battery rebuild-raw
+
+data-push: ## Add the new landing files to DATA_COPY (never replaces or deletes)
+	$(UV) electricity-battery data-push --to $(DATA_COPY)
 
 check: lint test ## Everything a pull request must pass, in one command
 

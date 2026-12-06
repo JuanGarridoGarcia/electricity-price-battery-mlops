@@ -36,6 +36,10 @@ Rules (tests T-36 to T-38):
 | [D-021](#d-021) | 2026-12-05 | 1.3 | Base image vulnerabilities: wait for the official image, with expiring exceptions | Active |
 | [D-022](#d-022) | 2026-12-05 | 1.4 | Format of the decision and error logs: index plus one card per entry, with a status | Active |
 | [D-023](#d-023) | 2026-12-05 | 1.3 | uv 0.13.12 everywhere, kept in step by a test | Active |
+| [D-024](#d-024) | 2026-12-06 | 2.1 | Phase F2 in one pull request per step | Active |
+| [D-025](#d-025) | 2026-12-06 | 2.1 | Raw data: the bytes as received plus a Parquet table rebuilt from them | Active |
+| [D-026](#d-026) | 2026-12-06 | 2.1 | Data between threads: a copy of the landing files in the project folder | Active |
+| [D-027](#d-027) | 2026-12-06 | 2.1 | Raw tables: one Parquet file per year, written safely | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -290,3 +294,47 @@ Date: 2026-12-05 · Step: 1.3 · Status: Active
 - **Alternatives**: B, merge #8 and #9 as they were (two clicks, but the image and the CI on different uv versions); C, stay on 0.11 and tell Dependabot to ignore uv until F2 (no risk today, a bigger jump later).
 - **Why**: one tool version in the image, the CI and the machine, so that what is checked is what is built. The jump was checked before deciding: the breaking changes of uv 0.12 and 0.13 do not touch this project (0.13 defaults to Python 3.15, but `.python-version` pins 3.14), and uv 0.13.12 accepted `uv.lock` unchanged; #8 and #9 were green. Cost: zero.
 - **Consequences**: `uv.lock` moves to the lock format of uv 0.13 (revision 5), which uv 0.11 does not need to read because `required-version` stops it first. `packaging` joins the dev group (T-43 compares version ranges as pip and uv do; it was already installed through pytest). Each uv update from Dependabot becomes a small pull request of our own.
+
+<a id="d-024"></a>
+## D-024. Phase F2 in one pull request per step
+
+Date: 2026-12-06 · Step: 2.1 · Status: Active
+
+- **Context**: the playbook asks to propose at the start of each phase how it splits into pull requests. F2 (data) has five steps: ingestion (2.1), validation (2.2), the store with knowledge time (2.3), leakage-free features (2.4) and the exploratory analysis (2.5).
+- **Decision**: one pull request per step, five in all, as in F1. If step 2.1 grows too large it may split in two (common frame with prices, then forecasts and gas). ENTSO-E goes in a pull request of its own, from a new thread, once its token is in the cloud environment (a thread only sees the secrets that existed when it started).
+- **Alternatives**: B, two large pull requests (2.1 to 2.3, then 2.4 and 2.5); C, one pull request for the whole phase.
+- **Why**: each pull request stays small enough to review calmly, and a mistake shows up early instead of at the end of the phase. D-012 already says the system does not wait for ENTSO-E.
+- **Consequences**: five reviews for Juan in F2. Decision and test numbers follow the order in which pull requests merge (T-36 wants them consecutive), so threads working at the same time agree their numbers before opening a pull request.
+
+<a id="d-025"></a>
+## D-025. Raw data: the bytes as received plus a Parquet table rebuilt from them
+
+Date: 2026-12-06 · Step: 2.1 · Status: Active
+
+- **Context**: step 2.1 must keep each source's data "as it arrived, with the time it was obtained" (playbook; guide 4.3). Most sources can be downloaded again, but REE's rolling forecasts (460, 541, 542) are rewritten every hour: a snapshot that is not kept is lost for good. On 6 Dec 2026 one day weighed 2.7 KB in OMIE (0.6 KB compressed), 17.9 KB for ESIOS's price (1.5 KB compressed) and the cumulative MIBGAS file of the year 63 KB.
+- **Decision**: two layers. The landing layer keeps every download exactly as received, compressed, one file per request, never modified, with a card beside it (source, URL without the token, download time in UTC, SHA-256 fingerprint of the original bytes, size). Raw Parquet tables are read from those bytes with fixed columns and types, plus the landing file and download time of each row; they can be deleted and rebuilt from the landing layer at any time. The unit is a request, not a day: the backfill asks ESIOS for a year at a time (about one request in three meets the anti-bot page, E-002; day by day it would be about 23,500 requests).
+- **Alternatives**: B, only the Parquet table (simpler, but a reader bug means downloading again, and for rolling forecasts the data is gone); C, only the bytes, read on every query (no duplication, but slower, and every part of the system would have to know every source format).
+- **Why**: it protects what cannot be downloaded again and lets a reader bug be fixed and re-read without touching the sources, for very little: the whole compressed history is about 20 MB, and hourly rolling snapshots would add about 40 MB a year. It is the usual "bronze" layer of data platforms.
+- **Consequences**: a raw table holds what was received, not the truth: identical values downloaded again change nothing (the first download time stays, test T-13), and a revision keeps both versions with their own times; choosing what counted at a given hour is step 2.3. Readers normalise the format only and never fill in values (T-47). Tests T-48 and T-49.
+
+<a id="d-026"></a>
+## D-026. Data between threads: a copy of the landing files in the project folder
+
+Date: 2026-12-06 · Step: 2.1 · Status: Active
+
+- **Context**: every thread starts on a new, empty machine, and phases F3 and F4 run in other threads that need the whole history. The data cannot go into the public repository (REE's terms, T-14) nor inside an image. Where the data lives in production is decided later (C-15 in step 5.1, C-16 in step 7.1).
+- **Decision**: the landing files are copied to the project folder of the cloud threads, which outlives them and is private (`make data-push` before a thread ends, `make data-pull` when one starts, which also rebuilds the raw tables). Copying only adds files: it never replaces or deletes one, and a file is taken only if it matches its fingerprint. The backfill from scratch (`make backfill`) stays available and tested.
+- **Alternatives**: A, download everything again in each thread (nothing to keep, but 30 to 60 minutes per thread, more load on the sources, and the rolling snapshots lost); C, a private GitHub repository for data (visible to GitHub Actions later, but git is not made for growing data and it needs one more credential); D, AWS S3 now (the likely place in F7, but ahead of its money review).
+- **Why**: it saves 30 to 60 minutes per thread and keeps what only we have, at zero cost. Because landing files have unique names and never change, two threads copying at the same time cannot undo each other; for the same reason each download has its own card instead of one shared table, which the last writer would overwrite. Copying 200 small files there took a fraction of a second.
+- **Consequences**: the project folder is not visible to GitHub Actions or AWS, so the copy moves when the daily flow gets its home (step 5.1). Forgetting `data-push` loses that thread's downloads: it is a fixed step of every thread's checklist, and `data-pull` warns about local downloads that are not in the copy. The folder is a network mount, so the tables are never written there, only the landing files. Test T-54.
+
+<a id="d-027"></a>
+## D-027. Raw tables: one Parquet file per year, written safely
+
+Date: 2026-12-06 · Step: 2.1 · Status: Active
+
+- **Context**: D-018 chose Parquet with DuckDB and left the layout of the files and the way to write them safely for this step. A Parquet file cannot be appended to or edited (its index of columns is at the end): adding a day means writing the file again.
+- **Decision**: one file per table and year of the delivery day (Madrid calendar), `raw/<table>/year=<year>/part.parquet`. Every write goes to a temporary file beside the old one, is flushed to disk and then renamed over it, so a reader sees the old file or the new one, never half of one. A lock lets one load write at a time; a second one fails at once with a clear message, and the system releases the lock if the process dies.
+- **Alternatives**: A, one file per table (simplest; same speed, but every daily load rewrites the whole history); C, one file per day (thousands of small files).
+- **Why**: measured on 6 Dec 2026 with a table of the real size (quarter-hourly prices 2014 to 2026, 455,520 rows): one file, 2.0 MB, 9 ms for a month's query, 25 ms to rewrite; one per year, 13 files, 2.1 MB, 9 ms, 7 ms to rewrite the current year; one per day, 4,745 files, 14.7 MB, 331 ms. One file per year is as fast as one file and a failed load can only touch the current year; one per day is 35 times slower and 7 times larger.
+- **Consequences**: loading a day rewrites only its year; past years are never written again, and loading the same data twice writes nothing. Partitioning by the Madrid day keeps each market day in one file (its first hour is 23:00 UTC of the day before). Tests T-50 and T-51.
