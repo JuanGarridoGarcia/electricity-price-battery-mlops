@@ -21,6 +21,7 @@ dependencies = [
     # Tables in system code (D-016).
     "polars>=2.2",
     "torch>=2.15",
+    "pandera[polars]>=0.36",
 ]
 
 [project.scripts]

@@ -47,7 +47,7 @@ def test_live_esios_price_and_forecast() -> None:
 
 def test_live_mibgas_csv_and_excel() -> None:
     client = MibgasClient(UrllibHttp())
-    csv = client.year(TWO_DAYS_AGO.year)
+    csv = client.year(TWO_DAYS_AGO.year, closed=False)
     assert read_mibgas_csv(csv.body, csv.request_key).height > 0
-    excel = client.year(2019)
+    excel = client.year(2019, closed=True)
     assert read_mibgas_excel(excel.body, excel.request_key).height >= 360

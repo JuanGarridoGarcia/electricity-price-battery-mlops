@@ -4,7 +4,7 @@ are the same function on a range of days (test T-53)."""
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import polars as pl
 
@@ -35,7 +35,7 @@ from electricity_battery.ingest.tables import (
     RawStore,
     RawTable,
 )
-from electricity_battery.ingest.timeutil import days
+from electricity_battery.ingest.timeutil import MADRID, days
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +56,10 @@ FIRST_DAY = {
     1779: date(2019, 1, 1),
     10358: date(2019, 1, 1),
 }
+# The gas for the first days of January is traded at the end of December, in the previous
+# year's file: a load also reads the file of the week before its first day, so the daily
+# load fetches the closed year's workbook during the first week of January (D-030).
+GAS_LOOKBACK = timedelta(days=7)
 
 
 def read_landing(record: LandingRecord, body: bytes) -> tuple[RawTable, pl.DataFrame]:
@@ -193,10 +197,12 @@ def load(
                     attempt(f"ESIOS {indicator} {chunk_first} to {chunk_last}", esios_chunk)
         if "mibgas" in sources and clients.mibgas is not None:
             mibgas = clients.mibgas
-            for year in range(max(first, FIRST_DAY["mibgas"]).year, last.year + 1):
+            this_year = now().astimezone(MADRID).year
+            gas_first = max(first - GAS_LOOKBACK, FIRST_DAY["mibgas"])
+            for year in range(gas_first.year, last.year + 1):
 
                 def mibgas_year(year: int = year) -> None:
-                    land_and_add("mibgas", year, mibgas.year(year))
+                    land_and_add("mibgas", year, mibgas.year(year, closed=year < this_year))
 
                 attempt(f"MIBGAS {year}", mibgas_year)
     return report

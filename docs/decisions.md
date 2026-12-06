@@ -40,6 +40,9 @@ Rules (tests T-36 to T-38):
 | [D-025](#d-025) | 2026-12-06 | 2.1 | Raw data: the bytes as received plus a Parquet table rebuilt from them | Active |
 | [D-026](#d-026) | 2026-12-06 | 2.1 | Data between threads: a copy of the landing files in the project folder | Active |
 | [D-027](#d-027) | 2026-12-06 | 2.1 | Raw tables: one Parquet file per year, written safely | Active |
+| [D-028](#d-028) | 2026-12-06 | 2.2 | Validation rules written with pandera | Active |
+| [D-029](#d-029) | 2026-12-06 | 2.2 | Validation: critical rules stop the day, warnings report; a backfill quarantines bad days | Active |
+| [D-030](#d-030) | 2026-12-06 | 2.2 | Gas: MIBGAS's Excel workbook for closed years, the CSV for the current year | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -338,3 +341,36 @@ Date: 2026-12-06 · Step: 2.1 · Status: Active
 - **Alternatives**: A, one file per table (simplest; same speed, but every daily load rewrites the whole history); C, one file per day (thousands of small files).
 - **Why**: measured on 6 Dec 2026 with a table of the real size (quarter-hourly prices 2014 to 2026, 455,520 rows): one file, 2.0 MB, 9 ms for a month's query, 25 ms to rewrite; one per year, 13 files, 2.1 MB, 9 ms, 7 ms to rewrite the current year; one per day, 4,745 files, 14.7 MB, 331 ms. One file per year is as fast as one file and a failed load can only touch the current year; one per day is 35 times slower and 7 times larger.
 - **Consequences**: loading a day rewrites only its year; past years are never written again, and loading the same data twice writes nothing. Partitioning by the Madrid day keeps each market day in one file (its first hour is 23:00 UTC of the day before). Tests T-50 and T-51.
+
+<a id="d-028"></a>
+## D-028. Validation rules written with pandera
+
+Date: 2026-12-06 · Step: 2.2 · Status: Active
+
+- **Context**: step 2.2 needs rules that find broken data (periods per day, ranges, gaps, duplicates, agreement between sources) and stop the flow, each with its reason and threshold. The playbook left the tool open.
+- **Decision**: pandera (0.36, tested on Python 3.14) with polars. Each rule builds a small table of what it checks and a pandera schema; pandera returns the rows that fail, which become the report. Rules that look at a whole day or at two sources are pandera checks on a table built for them.
+- **Alternatives**: B, dataframely (built for polars and related tables, younger, about 300 GitHub stars, 28 MB); C, our own code (about 150 lines of polars, no dependency, less of a standard tool); D, Great Expectations (the best known, but no native polars and its own configuration to run).
+- **Why**: a standard tool recognised in job offers (about 3,800 stars), first-class polars support, failure cases as a table, and 4 MB.
+- **Consequences**: new dependency `pandera[polars]`. Rules live in `src/electricity_battery/quality/rules.py` and are documented in `docs/data_validation.md` (test T-62).
+
+<a id="d-029"></a>
+## D-029. Validation: critical rules stop the day, warnings report; a backfill quarantines bad days
+
+Date: 2026-12-06 · Step: 2.2 · Status: Active
+
+- **Context**: a failed rule can stop the flow or only warn. Where to draw the line decides whether the system trades on broken data or stops for harmless oddities.
+- **Decision**: two levels. Critical: what can mislead the model without anyone noticing (wrong number of periods, time grid, duplicates, missing values, prices outside the official limits, impossible forecasts or gas prices, a missing day, a damaged original file). Warning: odd but possible (OMIE and ESIOS differ, wind + PV is not their sum, a gas jump of more than 30 % and 5 EUR/MWh, a price or forecast outside the usual range, sun at night, an OMIE revision, a gas day without trades). The daily load stops on a critical finding; a backfill never stops: the series and day go to a quarantine table that step 2.3 leaves out, and the report lists them. Every run writes a report.
+- **Alternatives**: B, everything critical (harmless oddities would stop the system until stops are ignored); C, everything a warning (the system could trade on broken data); D, three levels (critical, warning, information: the third changes no action and adds noise).
+- **Why**: it stops only what can make the decision wrong, and a bad day in 2016 does not block loading thirteen years of history. Thresholds were set on that history (docs/data_validation.md).
+- **Consequences**: the quarantine unit is the series and day, so a bad gas day keeps the electricity of that day. What to do when data is missing at decision time is decided after the review of the decision time (D-004). Tests T-58 to T-61.
+
+<a id="d-030"></a>
+## D-030. Gas: MIBGAS's Excel workbook for closed years, the CSV for the current year
+
+Date: 2026-12-06 · Step: 2.2 · Status: Active
+
+- **Context**: step 2.1 read MIBGAS's Excel workbooks up to 2020 and its yearly CSV from 2021. Exploring the data for the rules showed that the 2021 CSV has no price for 1 January to 1 February 2021, while the 2021 workbook has them all, with the reference price (weighted average) that the CSV lacks (E-015). The workbooks of 2021 to 2026 have no empty price.
+- **Decision**: a closed year comes from its Excel workbook; the current year (Madrid calendar) from the CSV. A load also reads the file of the week before its first day, so the daily load fetches the workbook of the year just closed during the first week of January. When both exist for a day, the workbook wins.
+- **Alternatives**: B, the workbook always, also every day (complete and uniform, but 1.3 MB compressed per daily download, about 460 MB a year of original files against 3 MB for the CSV); C, keep the CSV and patch only January 2021 from its workbook (smallest change, mixes sources for one case, and no reference price for past years).
+- **Why**: it fills the gap and gives the history with both prices without inflating the daily files.
+- **Consequences**: the current year has no reference price until it closes; it only matters if step 2.4 chooses that price over the closing one. The reader accepts the sheet and column names used over the years ("Trading Data", "Trading Data PVB", "Trading Data PVB&VTP"; "Last Daily Price" became "Last Price" in 2023). Test T-63.

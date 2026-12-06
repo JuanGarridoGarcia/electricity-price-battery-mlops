@@ -29,7 +29,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 1.3 CI and supply chain security | Done | #7, #10, #12 | D-020, D-021, D-023; E-009, E-010; T-31 to T-35, T-43. Ruleset of `main` set by Juan on 5 Dec 2026; #12 moved uv to 0.13.12 everywhere |
 | 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
 | 2.1 Idempotent daily ingestion | Done | #13 | D-024 to D-027; E-011 to E-014; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
-| 2.2 Data validation | Pending | | |
+| 2.2 Data validation | Done | #14 | D-028 to D-030; E-015; T-58 to T-64 with T-01, T-03, T-04, T-06 and part of T-11 |
 | 2.3 Store with knowledge time | Pending | | |
 | 2.4 Features without leakage | Pending | | |
 | 2.5 Exploration guided by the decision | Pending | | |
@@ -143,9 +143,27 @@ The question of the phase: do the data arrive right every day, and do we know wh
 ```
 
 - Code: `src/electricity_battery/ingest/` (`sources.py` clients, `readers.py`, `landing.py`, `tables.py`, `pipeline.py`, `datacopy.py`); commands `make ingest DATE=...`, `make backfill FROM=... TO=...`, `make raw`, `make data-pull`, `make data-push`, and `electricity-battery delete-day --date ...`.
-- What is loaded: OMIE day-ahead prices of Spain and Portugal (yearly zips for 2018 to 2022, daily files from 2023, E-012); ESIOS price for Spain (600, from 2014) and REE's fixed D+1 forecasts of demand, wind, solar PV and wind + PV (1775, 1777, 1779, 10358, from 2019), asked a year at a time; MIBGAS day-ahead gas `GDAES_D+1` (Excel 2015 to 2020, CSV from 2021). REE's rolling forecasts are not loaded: they only make sense as hourly snapshots, which depend on the review of the decision time (D-004).
+- What is loaded: OMIE day-ahead prices of Spain and Portugal (yearly zips for 2018 to 2022, daily files from 2023, E-012); ESIOS price for Spain (600, from 2014) and REE's fixed D+1 forecasts of demand, wind, solar PV and wind + PV (1775, 1777, 1779, 10358, from 2019), asked a year at a time; MIBGAS day-ahead gas `GDAES_D+1` (Excel 2015 to 2020, CSV from 2021; changed in step 2.2 by D-030: Excel for every closed year). REE's rolling forecasts are not loaded: they only make sense as hourly snapshots, which depend on the review of the decision time (D-004).
 - Decisions: raw data as bytes plus a Parquet table rebuilt from them (D-025); a copy of the landing files in the project folder between threads (D-026); one Parquet file per year, written safely under a lock (D-027).
 - A raw table keeps what was received: identical values downloaded again change nothing, so loading twice is a no-op (T-13); a revision keeps both versions with their download times, and step 2.3 chooses what counted at each hour. For OMIE, `latest_omie_prices` uses the highest file version of each day and records it (T-02).
 - Finding on MIBGAS: the price of the yearly CSV files is the closing price of the day ("Last Daily Price" in the Excel files, equal to the cent on every day of 2021); the Excel files also give the weighted average ("Daily Reference Price"), which differs by up to 16 €/MWh. Both are kept (`last_price`, `reference_price`); which one the model uses is decided with the features (step 2.4). The disclaimer sheet of the Excel files states that public and free information may be used freely if its original content is respected.
 - Errors: E-011 (a new cloud machine with uv 0.11; fixed with a setup script for the environment), E-012 (no OMIE daily files before 2023), E-013 (gitleaks took an OMIE file name in a test for a key), E-014 (a unit test read the Makefile, absent from the test image). E-002 and E-003 got their update: the ingestion retries ESIOS and handles OMIE versions.
 - Tests: T-44 to T-56, plus T-02, T-05, T-10, T-13 and the reader parts of T-09 and T-12; T-15 moved to step 2.3. Unit tests use made-up files and cannot open a network connection (T-55); `make test-network` downloads one real day from each source.
+- Full backfill (6 Dec 2026, about 50 minutes, mostly OMIE's daily files at 1.3 s each): OMIE 2018 to 7 Dec 2026, 109,491 prices; ESIOS 422,763 values (price from 2014, the four forecasts from 2019, hourly); MIBGAS December 2015 to 7 Dec 2026. No missing day and no day with the wrong number of periods; rebuilding the raw tables from the landing files gives byte-identical files (34 files, 5 s). Landing files: 1,500, 20 MB; raw tables 3.3 MB. Copied to the project folder with `make data-push`. Along the way OMIE answered 503 or reset the connection on 3 days and ESIOS's anti-bot page appeared a few times: the retries and a second run of those days loaded them all. The background process stopped once with the machine's session, halfway through ESIOS; since loads are idempotent, the rest was run again by source.
+
+### Step 2.2 Data validation
+
+```
+ raw tables --(views: OMIE highest version, ESIOS latest download, gas workbook over CSV)-->
+   19 rules (pandera) --> findings: rule, level, series, day, rows, first example
+     --> data/quality/reports/validation_<UTC time>.json   every run
+     --> data/quality/quarantine.parquet                   critical findings by series and day
+     --> exit code 1 for the daily load if anything is critical
+```
+
+- Code: `src/electricity_battery/quality/` (`rules.py`, `views.py`, `limits.py`, `validate.py`); commands `make validate FROM=... TO=...`; `make ingest` and `make backfill` validate what they loaded.
+- Decisions: pandera (D-028); critical rules stop the day, warnings report, a backfill quarantines by series and day (D-029); gas from MIBGAS's workbook for closed years and the CSV for the current year (D-030).
+- Rules, thresholds and reasons: [data_validation.md](data_validation.md). The thresholds were set on the full history: it validates in 2.5 s with no critical finding and 41 warnings (15 gas jumps, 26 gas days without trades).
+- Error: E-015 (MIBGAS's 2021 CSV had no price for 1 January to 1 February 2021; fixed by D-030).
+- Two changes from the list Juan approved, both found while running the rules on the real history: a gas day without a price is a warning (rule R-19) and not a critical missing value, because those are days without trades (26 in 2015 to 2019) and approved test T-09 already says that the last price is carried; and R-06 (missing values) covers electricity prices and forecasts.
+- Tests: T-58 to T-64, plus T-01, T-03, T-04, T-06 and the "no missing day" part of T-11; the part of T-11 at decision time waits for the decision on missing data at decision time, after the review of D-004.
