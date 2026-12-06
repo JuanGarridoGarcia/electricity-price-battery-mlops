@@ -53,13 +53,19 @@ def no_download(*_args: object, **_kwargs: object) -> pipeline.LoadReport:
     return pipeline.LoadReport()
 
 
+def offline(monkeypatch: pytest.MonkeyPatch, store: RawStore) -> None:
+    """The commands run on `store` with no client and no download (no token needed)."""
+    monkeypatch.setenv("DATA_DIR", str(store.data_dir))
+    monkeypatch.setattr(cli, "_clients", lambda _sources: pipeline.Clients())
+    monkeypatch.setattr(pipeline, "load", no_download)
+
+
 # T-59
 def test_a_corrupt_day_stops_the_daily_load_with_a_clear_message(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     store = store_with(tmp_path, corrupt(clean_data(FIRST, LAST)))
-    monkeypatch.setenv("DATA_DIR", str(store.data_dir))
-    monkeypatch.setattr(pipeline, "load", no_download)
+    offline(monkeypatch, store)
     assert cli.main(["ingest", "--date", BAD.isoformat()]) == 1
     error = capsys.readouterr().err
     assert "CRITICAL R-01 omie_prices/omie_price 2026-03-10: 95 periods, expected 96" in error
@@ -72,8 +78,7 @@ def test_a_backfill_quarantines_the_bad_series_and_day_and_goes_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     store = store_with(tmp_path, corrupt(clean_data(FIRST, LAST), gas=True))
-    monkeypatch.setenv("DATA_DIR", str(store.data_dir))
-    monkeypatch.setattr(pipeline, "load", no_download)
+    offline(monkeypatch, store)
     code = cli.main(["backfill", "--from", FIRST.isoformat(), "--to", LAST.isoformat()])
     assert code == 0
     assert "2 critical" in capsys.readouterr().out
