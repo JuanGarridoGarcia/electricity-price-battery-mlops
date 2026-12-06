@@ -12,7 +12,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 |---|---|---|---|---|
 | [E-001](#e-001) | 2026-12-03 | 0.1 | Open-Meteo returns 429 from the cloud machine | Open |
 | [E-002](#e-002) | 2026-12-03 | 0.1 | ESIOS returns an Imperva 403 without a token | Worked around with retries; stays open for the daily flow |
-| [E-003](#e-003) | 2026-12-03 | 0.1 | Some daily OMIE files only exist as version .2 or .3 | Fixed in the exploration; the F2 ingestion applies it |
+| [E-003](#e-003) | 2026-12-03 | 0.1 | Some daily OMIE files only exist as version .2 or .3 | Fixed |
 | [E-004](#e-004) | 2026-12-04 | 0.2 | The period-count check ignored clock changes | Fixed |
 | [E-005](#e-005) | 2026-12-04 | 0.2 | The ESIOS download stopped on a read timeout | Fixed |
 | [E-006](#e-006) | 2026-12-05 | 1.1 | PyTorch CPU wheels were blocked by the cloud network | Fixed |
@@ -20,6 +20,10 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-008](#e-008) | 2026-12-05 | 1.1 | pip-audit could not audit PyTorch CPU | Fixed |
 | [E-009](#e-009) | 2026-12-05 | 1.3 | The docker CI job took 7 minutes, over the 5-minute budget | Fixed |
 | [E-010](#e-010) | 2026-12-05 | 1.3 | gitleaks missed about 1 ENTSO-E token in 12 | Fixed |
+| [E-011](#e-011) | 2026-12-06 | 2.1 | A new cloud machine came with uv 0.11 and the project requires 0.13.12 | Fixed |
+| [E-012](#e-012) | 2026-12-06 | 2.1 | The backfill found no OMIE daily files before 2023 | Fixed |
+| [E-013](#e-013) | 2026-12-06 | 2.1 | gitleaks took an OMIE file name in a test for an API key | Fixed |
+| [E-014](#e-014) | 2026-12-06 | 2.1 | A unit test read the Makefile, which the test image does not hold | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -44,16 +48,18 @@ Date: 2026-12-03 (23:07 UTC) · Step: 0.1 · Status: Worked around with retries;
 - **Fix for the audit**: `analysis/f0/audit/esios_client.py` retries with growing waits and logs every attempt (time, indicator, status, whether it was the Imperva page).
 - **Still open**: whether GitHub Actions or AWS IPs are blocked more or less often; measured when the daily flow is built (F2, F5).
 - **Prevention**: test T-10, approved for step 2.1: the ESIOS client of the daily flow retries after an Imperva page or a timeout and fails with a clear message when every attempt fails.
+- Update 6 Dec 2026 (step 2.1): the ingestion's ESIOS client (`src/electricity_battery/ingest/sources.py`) retries after 30, 60 and 90 s, keeps at least 2 s between requests and logs each failed attempt without the token; T-10 is written. Still open for GitHub Actions and AWS (F5).
 
 <a id="e-003"></a>
 ## E-003. Some daily OMIE files only exist as version .2 or .3
 
-Date: 2026-12-03 · Step: 0.1 · Status: Fixed in the exploration; the F2 ingestion applies it
+Date: 2026-12-03 · Step: 0.1 · Status: Fixed
 
 - **Symptom**: `marginalpdbc_20251030.1` and `marginalpdbc_20251127.1` return "Página no encontrada" (page not found).
 - **Cause**: OMIE republishes some days with a higher version number and version .1 stops being available (30 Oct 2025 exists as .3; 27 Nov 2025 as .2).
 - **Fix**: the exploratory download tries the following versions. The F2 ingestion must look for the highest available version and record which one it used.
 - **Prevention**: test T-02, approved for step 2.1: when OMIE has two versions of a day, the highest is used and recorded.
+- Update 6 Dec 2026 (step 2.1): the ingestion applies it. The OMIE client tries .1 to .5 until one exists and then the next ones until one is missing, keeps every version found, and `latest_omie_prices` uses the highest and records it (T-02, T-56).
 
 <a id="e-004"></a>
 ## E-004. The period-count check ignored clock changes
@@ -124,3 +130,43 @@ Date: 2026-12-05 (found on `main` after merging pull request 7) · Step: 1.3 · 
 - **Cause**: no gitleaks rule knows ESIOS or ENTSO-E tokens; they were caught by the default generic rule, which only fires when the value looks random enough (an entropy threshold). A random UUID sometimes falls below it: through the pre-commit hook, 5 of 60 random tokens passed (about 8 %). The test was right to use a random token; it showed a real gap in the guard, not a flaky test.
 - **Fix**: `.gitleaks.toml` keeps the default rules and adds two rules that match by shape, with no entropy threshold: `ESIOS_API_TOKEN` followed by 64 hexadecimal characters, and `ENTSOE_API_TOKEN` or the API's `securityToken` parameter followed by a UUID. The 7 tokens that had passed are now blocked, and so is a URL with `securityToken=`. The same file is used by the pre-commit hook and by the secrets job of the CI.
 - **Prevention**: for every new token, a gitleaks rule by shape and a test with a random value of that shape (T-21 does this for ESIOS and ENTSO-E); never rely on the generic rule alone.
+
+<a id="e-011"></a>
+## E-011. A new cloud machine came with uv 0.11 and the project requires 0.13.12
+
+Date: 2026-12-06 · Step: 2.1 · Status: Fixed
+
+- **Symptom**: on the first machine of the F2 thread, every `uv run` stopped with "Required uv version `>=0.13.12, <0.14` does not match the running version `0.11.32`".
+- **Cause**: D-023 moved the project to uv 0.13.12 and its `required-version` stops any other series, as intended. The F1 thread had updated uv by hand on its own machine, but the cloud environment had no setup script, so each new machine still came with the uv of the base image.
+- **Fix**: uv 0.13.12 installed on this machine (`pip install uv==0.13.12`, copied over the old binary in `/root/.local/bin`). Juan approved a setup script for the cloud environment `electricity-battery` that runs the same two commands on every new machine.
+- **Prevention**: the setup script of the environment; `required-version` keeps stopping a machine with another series, with a clear message, as test T-43 checks. The script is proved on the next new thread; if it fails, the same message appears.
+
+<a id="e-012"></a>
+## E-012. The backfill found no OMIE daily files before 2023
+
+Date: 2026-12-06 · Step: 2.1 · Status: Fixed
+
+- **Symptom**: the first run of `make backfill FROM=2014-01-01` saved nothing for minutes: every OMIE daily file of 2018, from `marginalpdbc_20180101.1` to `.5`, returned 404.
+- **Cause**: OMIE publishes daily `marginalpdbc` files only from 2023; 2018 to 2022 come as one zip per year (`marginalpdbc_2018.zip`), and nothing before 2018. The data audit noted the yearly zips, but the design of the client in step 2.1 assumed daily files for every year.
+- **Fix**: the OMIE client downloads the yearly zip for 2018 to 2022 and the daily files from 2023 (`OMIE_ZIP_YEARS`); a reader reads every daily file inside the zip, all versions (the 2018 zip holds 4 July 2018 as .1 and .2). Checked on the real 2018 zip: 365 days, 23 and 25 hours on the clock-change days. The backfill had not saved anything and was started again.
+- **Prevention**: test T-53 runs the backfill across the switch from yearly archives to daily files (30 Dec 2022 to 2 Jan 2023) and checks it equals loading day by day; T-55's network test reads the real 2018 archive, so a change in where OMIE keeps old years shows up in `make test-network`.
+
+<a id="e-013"></a>
+## E-013. gitleaks took an OMIE file name in a test for an API key
+
+Date: 2026-12-06 · Step: 2.1 · Status: Fixed
+
+- **Symptom**: in pull request 13 the secrets job of the CI failed: gitleaks's generic rule reported, in `tests/unit/test_ingest_landing.py`, the request key argument holding the OMIE file name marginalpdbc_20261205.1 as an API key. The pre-commit hook had not stopped it.
+- **Cause**: two things. The generic rule fires on a name containing "key" followed by a value that looks random enough, and an OMIE file name passed that threshold: a false positive. And the commit was made on a new machine before `make install` had installed the git hooks, so the hook that scans staged changes never ran; running pre-commit afterwards on committed files scans nothing staged, so it passed.
+- **Fix**: the literal moved to a constant (`DAY_FILE`), so the line no longer looks like a key. The commit already pushed keeps the line, and rewriting the branch history was not allowed, so `.gitleaksignore` lists that single finding by its fingerprint (commit, file, rule, line), with the reason; no file or rule is ignored as a whole.
+- **Prevention**: `make install` (which installs the hooks) is the first step of every new thread, next to `make data-pull` (D-026). Before pushing, a local scan of the branch's commits with the same gitleaks as the CI. The CI's full-history scan stays the last guard, as it was here.
+
+<a id="e-014"></a>
+## E-014. A unit test read the Makefile, which the test image does not hold
+
+Date: 2026-12-06 · Step: 2.1 · Status: Fixed
+
+- **Symptom**: in pull request 13 the docker job of the CI failed: inside the test image (T-30) the T-55 test that checks the `network` marker and the `make test` line stopped with "No such file or directory: '/app/Makefile'". The other 82 unit tests passed there, and all of them passed on the machine.
+- **Cause**: the test was written in `tests/unit`, whose tests also run against the installed package in the test image, but it reads the Makefile, a repository file that the image does not copy. Tests that need repository files belong in `tests/repo` (docs/tests.md). The local `make check` does not build the image, so only the CI saw it.
+- **Fix**: that test moved to `tests/repo/test_test_markers.py`; the part of T-55 that checks unit tests cannot reach the network stays in `tests/unit`.
+- **Prevention**: a test that opens a file outside the package or `tests/` goes in `tests/repo`. Before pushing a pull request that adds unit tests, run `make test-integration` (it runs the unit tests inside the test image) when Docker is available on the machine; the CI's docker job stays the guard.

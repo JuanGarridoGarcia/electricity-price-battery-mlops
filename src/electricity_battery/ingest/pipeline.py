@@ -1,0 +1,226 @@
+"""Load days into the store: download, land, read, merge. The daily load and the backfill
+are the same function on a range of days (test T-53)."""
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+
+import polars as pl
+
+from electricity_battery.ingest.landing import LandingRecord
+from electricity_battery.ingest.readers import (
+    SPAIN_GEO_ID,
+    ReaderError,
+    keep_spain,
+    read_esios,
+    read_mibgas_csv,
+    read_mibgas_excel,
+    read_omie,
+    read_omie_zip,
+)
+from electricity_battery.ingest.sources import (
+    Download,
+    EsiosClient,
+    MibgasClient,
+    NetworkError,
+    OmieClient,
+    SourceError,
+)
+from electricity_battery.ingest.tables import (
+    ESIOS_VALUES,
+    MIBGAS_GAS,
+    OMIE_PRICES,
+    TABLES,
+    RawStore,
+    RawTable,
+)
+from electricity_battery.ingest.timeutil import days
+
+log = logging.getLogger(__name__)
+
+SOURCES = ("omie", "esios", "mibgas")
+# Day-ahead price (Spain) and REE's fixed D+1 forecasts of demand, wind, PV and wind + PV
+# (D-012). REE's rolling forecasts are not loaded here (they need hourly snapshots).
+ESIOS_PRICE = 600
+ESIOS_INDICATORS = (ESIOS_PRICE, 1775, 1777, 1779, 10358)
+# First day each series exists (data audit): requests before it are skipped.
+# OMIE: yearly zips for 2018 to 2022, daily files from 2023 (E-012); nothing earlier.
+OMIE_ZIP_YEARS = range(2018, 2023)
+FIRST_DAY = {
+    "omie": date(2018, 1, 1),
+    "mibgas": date(2015, 1, 1),
+    ESIOS_PRICE: date(2014, 1, 1),
+    1775: date(2019, 1, 1),
+    1777: date(2019, 1, 1),
+    1779: date(2019, 1, 1),
+    10358: date(2019, 1, 1),
+}
+
+
+def read_landing(record: LandingRecord, body: bytes) -> tuple[RawTable, pl.DataFrame]:
+    """The raw table and rows of one landing file."""
+    name = record.request_key
+    if record.source == "omie":
+        reader = read_omie_zip if record.file.endswith(".zip.gz") else read_omie
+        return OMIE_PRICES, reader(body, name)
+    if record.source == "esios":
+        rows = read_esios(body, name)
+        if record.request_key.startswith(f"{ESIOS_PRICE}_"):
+            rows = keep_spain(rows, name)
+        return ESIOS_VALUES, rows
+    if record.source == "mibgas":
+        reader = read_mibgas_csv if record.file.endswith(".csv.gz") else read_mibgas_excel
+        return MIBGAS_GAS, reader(body, name)
+    raise ReaderError(name, f"unknown source {record.source!r}")
+
+
+@dataclass
+class Clients:
+    omie: OmieClient | None = None
+    esios: EsiosClient | None = None
+    mibgas: MibgasClient | None = None
+
+
+@dataclass
+class LoadReport:
+    """What a load did. Any problem makes the command fail (non-zero exit)."""
+
+    downloads: int = 0
+    new_rows: int = 0
+    missing: list[str] = field(default_factory=list)
+    failures: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.missing and not self.failures
+
+
+def _year_chunks(first: date, last: date) -> list[tuple[date, date]]:
+    """[first, last] cut at each new year, so ESIOS is asked for at most a year at a time."""
+    chunks = []
+    start = first
+    while start <= last:
+        end = min(last, date(start.year, 12, 31))
+        chunks.append((start, end))
+        start = date(start.year + 1, 1, 1)
+    return chunks
+
+
+def load(
+    store: RawStore,
+    clients: Clients,
+    first: date,
+    last: date,
+    sources: tuple[str, ...] = SOURCES,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> LoadReport:
+    """Load the Madrid days `first` to `last` from each source.
+
+    One day is `load(day, day)`; a backfill is a longer range. ESIOS is asked a year at a
+    time, OMIE a day at a time, MIBGAS a yearly file at a time. A failing request is
+    reported and the rest go on.
+    """
+    if first > last:
+        raise ValueError(f"the range starts ({first}) after it ends ({last})")
+    report = LoadReport()
+
+    def land_and_add(source: str, year: int, download: Download) -> None:
+        record = store.landing.save(
+            source=source,
+            request_key=download.request_key,
+            year=year,
+            url=download.url,
+            body=download.body,
+            file_format=download.file_format,
+            downloaded_at=now(),
+        )
+        report.downloads += 1
+        table, rows = read_landing(record, download.body)
+        report.new_rows += store.add(table, rows, record)
+
+    def attempt(what: str, action: Callable[[], None]) -> None:
+        try:
+            action()
+        except (SourceError, NetworkError, ReaderError) as error:
+            log.error("%s failed: %s", what, error)
+            report.failures.append(f"{what}: {error}")
+
+    with store.lock():
+        if "omie" in sources and clients.omie is not None:
+            omie = clients.omie
+            start = max(first, FIRST_DAY["omie"])
+            zip_years = [y for y in OMIE_ZIP_YEARS if start.year <= y <= last.year]
+            for year in zip_years:
+
+                def omie_year(year: int = year) -> None:
+                    archive = omie.year_archive(year)
+                    if archive is None:
+                        report.missing.append(f"OMIE {year} archive")
+                    else:
+                        land_and_add("omie", year, archive)
+
+                attempt(f"OMIE {year} archive", omie_year)
+            for day in days(start, last):
+                if day.year in OMIE_ZIP_YEARS:
+                    continue
+
+                def omie_day(day: date = day) -> None:
+                    found = omie.day(day)
+                    if not found:
+                        report.missing.append(f"OMIE {day}")
+                    for download in found:
+                        land_and_add("omie", day.year, download)
+
+                attempt(f"OMIE {day}", omie_day)
+        if "esios" in sources and clients.esios is not None:
+            esios = clients.esios
+            for indicator in ESIOS_INDICATORS:
+                start = max(first, FIRST_DAY[indicator])
+                if start > last:
+                    continue
+                for chunk_first, chunk_last in _year_chunks(start, last):
+                    geo = SPAIN_GEO_ID if indicator == ESIOS_PRICE else None
+
+                    def esios_chunk(
+                        indicator: int = indicator,
+                        a: date = chunk_first,
+                        b: date = chunk_last,
+                        geo: int | None = geo,
+                    ) -> None:
+                        land_and_add("esios", a.year, esios.indicator(indicator, a, b, geo))
+
+                    attempt(f"ESIOS {indicator} {chunk_first} to {chunk_last}", esios_chunk)
+        if "mibgas" in sources and clients.mibgas is not None:
+            mibgas = clients.mibgas
+            for year in range(max(first, FIRST_DAY["mibgas"]).year, last.year + 1):
+
+                def mibgas_year(year: int = year) -> None:
+                    land_and_add("mibgas", year, mibgas.year(year))
+
+                attempt(f"MIBGAS {year}", mibgas_year)
+    return report
+
+
+def rebuild(store: RawStore) -> dict[str, int]:
+    """Regenerate every raw table from the landing files alone (test T-49). Returns the rows
+    of each table."""
+    parts: dict[str, list[pl.DataFrame]] = {name: [] for name in TABLES}
+    with store.lock():
+        for record in store.landing.records():
+            table, rows = read_landing(record, store.landing.read(record))
+            parts[table.name].append(
+                rows.with_columns(
+                    landing_file=pl.lit(record.file),
+                    landing_sha256=pl.lit(record.sha256),
+                    downloaded_at=pl.lit(record.downloaded).dt.convert_time_zone("UTC"),
+                )
+            )
+        frames = {
+            name: pl.concat([f.cast(TABLES[name].schema) for f in frames])
+            if frames
+            else pl.DataFrame(schema=TABLES[name].schema)
+            for name, frames in parts.items()
+        }
+        store.replace_all(frames)
+    return {name: store.read(TABLES[name]).height for name in TABLES}

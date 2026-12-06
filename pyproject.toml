@@ -10,6 +10,8 @@ license = "MIT"
 dependencies = [
     # The data store: Parquet files queried with DuckDB, no server (D-018).
     "duckdb>=2.0",
+    # Reads the yearly MIBGAS gas files, which are Excel before 2021 (step 2.1).
+    "fastexcel>=0.22",
     # DuckDB exchanges tables with polars through Arrow, which needs pyarrow (T-27).
     "pyarrow>=26.0",
     # CPU build only (playbook step 1.1, test T-19): the CUDA build adds several GB.
@@ -36,6 +38,8 @@ dev = [
     # Tests T-31 to T-35 read the workflows and the Dependabot and Trivy files.
     "pyyaml>=6.0",
     "ruff>=0.17",
+    # Test T-46 writes a made-up MIBGAS Excel file (never real data, T-14).
+    "xlsxwriter>=3.2",
 ]
 # Exploration and the F0 analysis scripts (analysis/f0); never imported by the package.
 notebooks = [
@@ -114,7 +118,7 @@ warn_unreachable = true
 
 [[tool.mypy.overrides]]
 # Libraries without type information.
-module = ["yaml.*"]
+module = ["yaml.*", "xlsxwriter.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -131,6 +135,7 @@ addopts = ["-ra", "--strict-markers", "--strict-config"]
 markers = [
     "integration: needs Docker (the image, a container or compose); run with make test-integration",
     "hooks: runs pre-commit in a throwaway copy of the repository (about 30 s the first time)",
+    "network: downloads from the real sources (OMIE, ESIOS, MIBGAS); run with make test-network",
 ]
 xfail_strict = true
 filterwarnings = ["error"]

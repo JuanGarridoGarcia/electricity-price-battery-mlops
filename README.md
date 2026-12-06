@@ -14,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing) is done: problem, metrics, data audit and reference battery. Phase F1 (foundations): repository and code quality, Docker and CI done; documentation skeleton (step 1.4) in review; F1 closes with it. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phase F0 (framing) and phase F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) are done. Phase F2 (data) is under way: step 2.1, the daily ingestion of OMIE, ESIOS and MIBGAS with the full history, is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
@@ -35,6 +35,14 @@ You need [uv](https://docs.astral.sh/uv/) and `make`; uv installs Python 3.14 by
 make install   # environment from uv.lock (PyTorch CPU), git hooks, and .env from .env.example
 make check     # lint (ruff, formatting, mypy, lock in sync) and tests
 make help      # every command
+```
+
+Data (needs `ESIOS_API_TOKEN` for ESIOS; the data stays in `data/`, outside git):
+
+```
+make backfill FROM=2014-01-01 TO=2026-12-06   # the whole history, about an hour the first time
+make ingest DATE=2026-12-06                   # one day, every source (same code as the backfill)
+make raw                                      # rebuild the tables from the downloaded files
 ```
 
 With Docker: `make up` builds the image and checks the data store in a container, `make test-integration` runs the tests that need Docker, `make down` stops everything. Behind a TLS-inspecting proxy, pass its certificate to the build through `DOCKER_BUILD_FLAGS` (see the `Makefile`).
@@ -65,7 +73,7 @@ Sources chosen in [D-012](docs/decisions.md#d-012); terms checked on 4 December 
 |---|---|---|
 | OMIE (Operador del Mercado Ibérico de Energía) | Day-ahead prices, public daily files | [Legal notice](https://www.omie.es/es/aviso-legal): free use citing OMIE, content unaltered |
 | REE (Red Eléctrica), ESIOS API | Day-ahead forecasts of demand, wind and solar, and a copy of the prices | [Legal notice](https://www.ree.es/es/aviso-legal): non-commercial and academic use citing REE and the date of the last update; no redistribution |
-| MIBGAS | Iberian gas price, public yearly files | [Website](https://www.mibgas.es/): no general reuse licence found; cited as the source |
+| MIBGAS | Iberian gas price, public yearly files | [Website](https://www.mibgas.es/): the disclaimer sheet of its yearly files says public and free information may be used freely if its original content is respected; cited as the source |
 | ENTSO-E Transparency Platform (planned) | France and interconnections | [Website](https://transparency.entsoe.eu/): terms checked when the token arrives |
 
 Source: OMIE, REE (ESIOS) and MIBGAS; every derived figure states the date of the data it uses. Data is not included in the repository: REE does not allow redistributing it, and the code downloads it again (test T-14).
