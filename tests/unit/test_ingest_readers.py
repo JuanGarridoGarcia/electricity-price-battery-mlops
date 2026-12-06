@@ -180,7 +180,7 @@ def test_mibgas_issue_time_and_old_sheet_name() -> None:
     from_csv = read_mibgas_csv(mibgas_csv(gas_rows(2026), issued="06/12/2026 - 09:33"), "csv")
     assert set(from_csv["issued_at"]) == {_utc(2026, 12, 6, 8, 33)}  # Madrid 09:33 = 08:33 UTC
 
-    # 2015 to 2018: the sheet is called just "Trading Data".
+    # 2015 to 2017: the sheet is called just "Trading Data".
     old = read_mibgas_excel(mibgas_excel(gas_rows(2016), sheet="Trading Data"), "xlsx")
     assert old.height == 10
     assert old["issued_at"].null_count() == 10

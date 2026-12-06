@@ -21,6 +21,7 @@ from electricity_battery.ingest.sources import (
 )
 from electricity_battery.ingest.tables import RawStore, StoreBusyError
 from electricity_battery.ingest.timeutil import MADRID
+from electricity_battery.quality import validate as quality
 from electricity_battery.store import StoreError, check_store, data_dir
 
 
@@ -54,6 +55,18 @@ def _print_load(report: pipeline.LoadReport) -> int:
     for item in report.failures:
         print(f"failed: {item}", file=sys.stderr)
     return 0 if report.ok else 1
+
+
+def _print_validation(result: quality.Result, *, every_warning: bool = True) -> None:
+    for finding in result.critical:
+        print(finding.line(), file=sys.stderr)
+    if every_warning:
+        for finding in result.warnings:
+            print(finding.line())
+    print(
+        f"validation {result.first} to {result.last}: {len(result.critical)} critical, "
+        f"{len(result.warnings)} warnings; report {result.report}"
+    )
 
 
 def _print_copy(report: datacopy.CopyReport, verb: str) -> int:
@@ -90,6 +103,11 @@ def _parser() -> argparse.ArgumentParser:
 
     commands.add_parser("rebuild-raw", help="regenerate the raw tables from the landing files")
 
+    check = commands.add_parser("validate", help="check a range of days against the rules")
+    check.add_argument("--from", dest="first", type=_day, required=True)
+    check.add_argument("--to", dest="last", type=_day, required=True)
+    check.add_argument("--source", choices=pipeline.SOURCES, action="append", help=source_help)
+
     push = commands.add_parser("data-push", help="copy new landing files to a lasting folder")
     push.add_argument("--to", dest="copy", type=Path, required=True)
     pull = commands.add_parser("data-pull", help="take the landing files of a lasting folder")
@@ -124,7 +142,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             if first > last:
                 parser.error(f"--from {first} is after --to {last}")
             sources = tuple(args.source or pipeline.SOURCES)
-            return _print_load(pipeline.load(store, _clients(sources), first, last, sources))
+            loaded = _print_load(pipeline.load(store, _clients(sources), first, last, sources))
+            result = quality.validate(store, first, last, sources)
+            _print_validation(result)
+            # The daily load stops on a critical finding; a backfill puts the day in
+            # quarantine and goes on (D-029).
+            if args.command == "ingest" and not result.ok:
+                return 1
+            return loaded
+        if args.command == "validate":
+            if args.first > args.last:
+                parser.error(f"--from {args.first} is after --to {args.last}")
+            sources = tuple(args.source or pipeline.SOURCES)
+            result = quality.validate(store, args.first, args.last, sources)
+            _print_validation(result)
+            return 0 if result.ok else 1
         if args.command == "delete-day":
             with store.lock():
                 print(f"rows removed: {store.delete_day(args.date)}")

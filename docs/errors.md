@@ -24,6 +24,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-012](#e-012) | 2026-12-06 | 2.1 | The backfill found no OMIE daily files before 2023 | Fixed |
 | [E-013](#e-013) | 2026-12-06 | 2.1 | gitleaks took an OMIE file name in a test for an API key | Fixed |
 | [E-014](#e-014) | 2026-12-06 | 2.1 | A unit test read the Makefile, which the test image does not hold | Fixed |
+| [E-015](#e-015) | 2026-12-06 | 2.2 | MIBGAS's 2021 CSV has no gas price for 1 January to 1 February 2021 | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -170,3 +171,13 @@ Date: 2026-12-06 · Step: 2.1 · Status: Fixed
 - **Cause**: the test was written in `tests/unit`, whose tests also run against the installed package in the test image, but it reads the Makefile, a repository file that the image does not copy. Tests that need repository files belong in `tests/repo` (docs/tests.md). The local `make check` does not build the image, so only the CI saw it.
 - **Fix**: that test moved to `tests/repo/test_test_markers.py`; the part of T-55 that checks unit tests cannot reach the network stays in `tests/unit`.
 - **Prevention**: a test that opens a file outside the package or `tests/` goes in `tests/repo`. Before pushing a pull request that adds unit tests, run `make test-integration` (it runs the unit tests inside the test image) when Docker is available on the machine; the CI's docker job stays the guard.
+
+<a id="e-015"></a>
+## E-015. MIBGAS's 2021 CSV has no gas price for 1 January to 1 February 2021
+
+Date: 2026-12-06 · Step: 2.2 · Status: Fixed
+
+- **Symptom**: exploring the full backfill to set the validation thresholds, the gas table had 32 delivery days without a price in a row, 1 January to 1 February 2021. A second difference appeared later: the CSV gives 40.00 EUR/MWh for 17 July 2023, the workbook 27.01.
+- **Cause**: the empty prices are in MIBGAS's own 2021 CSV; its 2021 Excel workbook has them. Step 2.1 had chosen the CSV for every year from 2021 without comparing it with the workbook.
+- **Fix**: D-030: closed years come from the workbook, which wins when both exist, and the current year from the CSV. The reader learned the workbook's later sheet and column names. After the change, January 2021 is complete, the CSV and the workbook agree on 1,794 of 1,795 days (17 July 2023 is the exception), and the full history passes every critical rule.
+- **Prevention**: a new source or file format is compared with another one for the same days before it is trusted, and the validation rules (R-16 no missing day, R-19 gas day without a price) report such gaps on every load.

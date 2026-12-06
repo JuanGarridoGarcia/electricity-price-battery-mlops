@@ -24,7 +24,6 @@ OMIE_URL = "https://www.omie.es/es/file-download?parents=marginalpdbc&filename={
 ESIOS_URL = "https://api.esios.ree.es/indicators/{indicator}"
 MIBGAS_URL = "https://www.mibgas.es/es/file-access/MIBGAS_Data_{year}.{ext}?path=AGNO_{year}/XLS"
 # MIBGAS publishes yearly Excel files from 2015 and CSV files from 2021 (data audit).
-MIBGAS_FIRST_CSV_YEAR = 2021
 
 
 class NetworkError(RuntimeError):
@@ -219,15 +218,17 @@ class EsiosClient:
 
 
 class MibgasClient:
-    """Yearly gas files: Excel up to 2020, CSV from 2021. The current year's file is
-    reissued during the day, so it is downloaded again on every load."""
+    """Yearly gas files (D-030): the Excel workbook for a closed year, which is complete
+    and carries both prices, and the small CSV for the current year, reissued during the
+    day and downloaded again on every load. The CSV of a closed year can miss prices that
+    its Excel has (E-015: 1 Jan to 1 Feb 2021)."""
 
     def __init__(self, http: Http, pacer: Pacer | None = None) -> None:
         self.http = http
         self.pacer = pacer or Pacer(1.0)
 
-    def year(self, year: int) -> Download:
-        ext = "csv" if year >= MIBGAS_FIRST_CSV_YEAR else "xlsx"
+    def year(self, year: int, *, closed: bool) -> Download:
+        ext = "xlsx" if closed else "csv"
         url = MIBGAS_URL.format(year=year, ext=ext)
         self.pacer.wait()
         answer = self.http.get(url, {})

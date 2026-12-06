@@ -135,8 +135,17 @@ def mibgas_csv(rows: Sequence[GasRow], issued: str = "06/12/2026 - 09:33") -> by
     return ("﻿" + "\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
-def mibgas_excel(rows: Sequence[GasRow], sheet: str = "Trading Data PVB&VTP") -> bytes:
-    """A MIBGAS yearly workbook: a disclaimer sheet, the trading sheet and an LNG sheet."""
+def mibgas_excel(
+    rows: Sequence[GasRow],
+    sheet: str = "Trading Data PVB&VTP",
+    *,
+    names_from_2023: bool = False,
+    other_hubs: Sequence[str] = ("Trading Data LNG",),
+) -> bytes:
+    """A MIBGAS yearly workbook: a disclaimer sheet, the trading sheet and other hubs' sheets.
+
+    From 2023 the price columns lost the word "Daily" (`names_from_2023`)."""
+    daily = "" if names_from_2023 else "Daily "
     trading = pl.DataFrame(
         {
             "Trading day": [
@@ -153,10 +162,10 @@ def mibgas_excel(rows: Sequence[GasRow], sheet: str = "Trading Data PVB&VTP") ->
                 datetime.combine(r.trading_day + timedelta(days=1), datetime.min.time())
                 for r in rows
             ],
-            "Daily Reference Price\n[EUR/MWh]": [
+            f"{daily}Reference Price\n[EUR/MWh]": [
                 None if r.price is None else r.price + 1 for r in rows
             ],
-            "Last Daily Price\n[EUR/MWh]": [r.price for r in rows],
+            f"Last {daily}Price\n[EUR/MWh]": [r.price for r in rows],
             "Daily Volume Traded\n[MWh]": [1000.0] * len(rows),
         }
     )
@@ -166,7 +175,10 @@ def mibgas_excel(rows: Sequence[GasRow], sheet: str = "Trading Data PVB&VTP") ->
             workbook, worksheet="Disclaimer"
         )
         trading.write_excel(workbook, worksheet=sheet)
-        trading.head(2).write_excel(workbook, worksheet="Trading Data LNG")
+        for other in other_hubs:  # same columns, other prices: must not be read
+            trading.head(2).with_columns(pl.lit(999.0).alias(trading.columns[7])).write_excel(
+                workbook, worksheet=other
+            )
     return buffer.getvalue()
 
 

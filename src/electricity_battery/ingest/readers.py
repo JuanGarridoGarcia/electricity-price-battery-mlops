@@ -229,12 +229,13 @@ def keep_spain(frame: pl.DataFrame, name: str) -> pl.DataFrame:
 
 _ISSUED = re.compile(r"(\d{2}/\d{2}/\d{4}) - (\d{2}:\d{2})")
 _PRICE_CSV = "MIBGAS Daily Price [EUR/MWh]"
+# Each column and the names it has had: the prices lost the word "Daily" in 2023.
 _EXCEL_COLUMNS = {
-    "Trading day": "trading_day",
-    "Product": "product",
-    "First Day Delivery": "delivery_day",
-    "Last Daily Price\n[EUR/MWh]": "last_price",
-    "Daily Reference Price\n[EUR/MWh]": "reference_price",
+    "trading_day": ("Trading day",),
+    "product": ("Product",),
+    "delivery_day": ("First Day Delivery",),
+    "last_price": ("Last Daily Price\n[EUR/MWh]", "Last Price\n[EUR/MWh]"),
+    "reference_price": ("Daily Reference Price\n[EUR/MWh]", "Reference Price\n[EUR/MWh]"),
 }
 
 
@@ -286,32 +287,40 @@ def read_mibgas_csv(body: bytes, name: str) -> pl.DataFrame:
     return _finish_mibgas(frame)
 
 
-def read_mibgas_excel(body: bytes, name: str) -> pl.DataFrame:
-    """Read a yearly MIBGAS Excel file (2015 to 2020).
+# Names of the Spanish virtual point's sheet, newest first.
+_EXCEL_SHEETS = ("Trading Data PVB&VTP", "Trading Data PVB", "Trading Data")
 
-    The sheet is "Trading Data" (2015 to 2018) or "Trading Data PVB..." (later years). Excel
-    keeps the closing price ("Last Daily Price") and the weighted average ("Daily Reference
-    Price"); both are kept. The Excel file has no issue time.
+
+def read_mibgas_excel(body: bytes, name: str) -> pl.DataFrame:
+    """Read a yearly MIBGAS Excel file (closed years, D-030).
+
+    The Spanish virtual point's sheet changed name: "Trading Data" (2015 to 2017), "Trading
+    Data PVB" (2018 to 2020), "Trading Data PVB&VTP" (from 2021); later workbooks add other
+    hubs ("Trading Data PVB-TTF", "... TVB"), which are not read. Excel keeps the closing
+    price ("Last Daily Price") and the weighted average ("Daily Reference Price"); both are
+    kept. The Excel file has no issue time.
     """
     _check_not_empty_or_html(body, name)
     try:
         workbook = fastexcel.read_excel(body)
     except fastexcel.FastExcelError as error:
         raise ReaderError(name, f"not an Excel workbook: {error}") from error
-    sheets = [
-        s
-        for s in workbook.sheet_names
-        if s.startswith("Trading Data") and ("PVB" in s or s == "Trading Data")
-    ]
-    if len(sheets) != 1:
-        raise ReaderError(name, f"expected one 'Trading Data' sheet, found {workbook.sheet_names}")
+    sheets = [s for s in _EXCEL_SHEETS if s in workbook.sheet_names]
+    if not sheets:
+        raise ReaderError(
+            name, f"no sheet named {' or '.join(_EXCEL_SHEETS)}, found {workbook.sheet_names}"
+        )
     raw = workbook.load_sheet_by_name(sheets[0]).to_polars()
-    missing = [c for c in _EXCEL_COLUMNS if c not in raw.columns]
+    found = {
+        target: next((n for n in names if n in raw.columns), None)
+        for target, names in _EXCEL_COLUMNS.items()
+    }
+    missing = [" or ".join(_EXCEL_COLUMNS[t]) for t, source in found.items() if source is None]
     if missing:
         raise ReaderError(name, f"missing columns {missing}")
     try:
         frame = raw.select(
-            [pl.col(source).alias(target) for source, target in _EXCEL_COLUMNS.items()]
+            [pl.col(str(source)).alias(target) for target, source in found.items()]
         ).with_columns(
             pl.col("trading_day", "delivery_day").cast(pl.Date),
             pl.col("last_price", "reference_price").cast(pl.Float64),

@@ -14,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing) and phase F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) are done. Phase F2 (data) is under way: step 2.1, the daily ingestion of OMIE, ESIOS and MIBGAS with the full history, is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phase F0 (framing) and phase F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) are done. Phase F2 (data) is under way: step 2.1, the daily ingestion of OMIE, ESIOS and MIBGAS with the full history, is done; step 2.2, the validation rules that stop broken data ([data_validation.md](docs/data_validation.md)), is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
@@ -42,6 +42,7 @@ Data (needs `ESIOS_API_TOKEN` for ESIOS; the data stays in `data/`, outside git)
 ```
 make backfill FROM=2014-01-01 TO=2026-12-06   # the whole history, about an hour the first time
 make ingest DATE=2026-12-06                   # one day, every source (same code as the backfill)
+make validate FROM=2014-01-01 TO=2026-12-06   # check a range against the rules (seconds)
 make raw                                      # rebuild the tables from the downloaded files
 ```
 
