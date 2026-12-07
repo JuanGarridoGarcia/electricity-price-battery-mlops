@@ -9,6 +9,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from electricity_battery import __version__
+from electricity_battery.backtest import engine as backtest
+from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
+from electricity_battery.backtest.recipes import RECIPES
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.features.store import build_features
@@ -125,6 +128,34 @@ def _print_copy(report: datacopy.CopyReport, verb: str) -> int:
     return 0 if report.ok else 1
 
 
+def _print_backtest(
+    store: RawStore, recipe: str, period: str, plans: list[str], final: bool
+) -> int:
+    """Backtest a recipe over a period (step 3.1) and print the errors of each plan."""
+    chosen = PERIODS[period]
+    data = backtest.load_data(store)
+    for plan in plans:
+        result = backtest.run(
+            RECIPES[recipe],
+            data,
+            plan,
+            chosen.first,
+            chosen.last,
+            store.data_dir / "backtests",
+            final=final,
+        )
+        overall = result.summary["overall"]
+        print(
+            f"{result.run_id}: {chosen.name} ({chosen.use}), MAE {overall['mae']:.2f} EUR/MWh, "
+            f"RMSE {overall['rmse']:.2f}, coverage {overall['coverage']:.2%}, "
+            f"{result.fits} fits in {result.summary['seconds']} s; results in {result.folder}"
+        )
+        for key in ("warning", "coverage_warning"):
+            if key in result.summary:
+                print(f"warning: {result.summary[key]}", file=sys.stderr)
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="electricity-battery")
     commands = parser.add_subparsers(dest="command")
@@ -159,6 +190,12 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--from", dest="first", type=_day, required=True)
     check.add_argument("--to", dest="last", type=_day, required=True)
     check.add_argument("--source", choices=pipeline.SOURCES, action="append", help=source_help)
+
+    test = commands.add_parser("backtest", help="replay a recipe day by day over a period")
+    test.add_argument("--recipe", choices=sorted(RECIPES), required=True)
+    test.add_argument("--period", choices=list(PERIODS), required=True)
+    test.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
+    test.add_argument("--final", action="store_true", help="the one run on the test period (D-039)")
 
     push = commands.add_parser("data-push", help="copy new landing files to a lasting folder")
     push.add_argument("--to", dest="copy", type=Path, required=True)
@@ -231,11 +268,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "inputs":
             return _print_inputs(store, args.date, args.plan)
+        if args.command == "backtest":
+            plans = args.plan or sorted(query.PLANS)
+            return _print_backtest(store, args.recipe, args.period, plans, args.final)
         if args.command == "data-push":
             return _print_copy(datacopy.push(store.landing.root, args.copy), "pushed")
         if args.command == "data-pull":
             return _print_copy(datacopy.pull(args.copy, store.landing.root), "pulled")
-    except (StoreBusyError, SourceError, ReaderError, LandingError, CleanError) as error:
+    except (
+        StoreBusyError,
+        SourceError,
+        ReaderError,
+        LandingError,
+        CleanError,
+        LockedPeriodError,
+        backtest.BacktestError,
+    ) as error:
         print(f"{args.command} failed: {error}", file=sys.stderr)
         return 1
     parser.error(f"unknown command {args.command}")  # pragma: no cover (argparse rejects first)

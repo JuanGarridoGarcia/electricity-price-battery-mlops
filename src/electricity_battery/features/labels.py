@@ -20,6 +20,17 @@ def labels(table: pl.DataFrame) -> pl.DataFrame:
     return final.select("delivery_start", pl.col("value").alias(TARGET))
 
 
+def label_history(table: pl.DataFrame) -> pl.DataFrame:
+    """Every version of OMIE's price of Spain, in the shape of the clean table (series,
+    delivery_day, delivery_start, value, known_at, revision). A backtest trains with the
+    version known at its decision time (asked through `clean.query.as_of`) and scores with
+    the final one (test T-93)."""
+    prices = table.filter(pl.col("series") == OMIE_ES.name).sort("delivery_start", "revision")
+    return prices.select(
+        "series", "delivery_day", "delivery_start", "value", "known_at", "revision"
+    )
+
+
 def with_labels(features: pl.DataFrame, table: pl.DataFrame) -> pl.DataFrame:
     """`features` with the target joined by period: for training and evaluation only."""
     return features.join(labels(table), on="delivery_start", how="left")

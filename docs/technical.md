@@ -33,7 +33,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 2.3 Store with knowledge time | Done | #16, #18 | D-032 to D-034; E-017 (logged in #18); T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
 | 2.4 Features without leakage | Done | #17, #18 | D-035, D-036; E-018, E-019 (logged in #18); T-73 to T-86 |
 | 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
-| 3.1 Rolling-origin backtest | In progress | | D-039, D-040, D-041 |
+| 3.1 Rolling-origin backtest | In progress | | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
 | 3.2 Baselines and tracking | Pending | | |
 | 3.3 Strong classical models | Pending | | |
 | 3.4 PyTorch model | Pending | | |
