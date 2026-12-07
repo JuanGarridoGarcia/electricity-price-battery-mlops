@@ -22,7 +22,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | Step | Status | PR | Notes |
 |---|---|---|---|
 | 0.1 Problem, decision and metrics in euros | Done | #1, #2 | D-003 to D-006; #2 translated the repository into English |
-| 0.2 Data audit and "what is known when" | Done | #4 | D-012 to D-014; E-004, E-005; T-01 to T-15 approved. The weekday check of publication times may revise D-004 (decision time) |
+| 0.2 Data audit and "what is known when" | Done | #4, #15 | D-012 to D-014, D-031; E-004, E-005, E-016; T-01 to T-15 approved. #15 added the publication calendar of three days and D-031 (decision time), which supersedes D-004 |
 | 0.3 Reference battery and the rules of the game | Done | #3 | D-007 to D-011. Done before 0.2, while the ESIOS token was on its way |
 | 1.1 Repository, environment and code quality | Done | #5 | D-015 to D-017; E-006 to E-008; T-14, T-16 to T-22 |
 | 1.2 Docker and docker compose | Done | #6 | D-018, D-019; T-23 to T-30 |
@@ -67,7 +67,7 @@ The question of the phase: which problem, measured how, with which data and whic
 ### Step 0.1 Problem, decision and metrics in euros
 
 - [problem.md](problem.md): the problem in one sentence, who decides what and when, assumptions, metrics, baselines, constraints and risks.
-- Decisions: 96 quarter-hours (D-003), decision at 10:00 Madrid with a shadow forecast at 11:30 (D-004), euros decide (D-005), market prices without network charges or taxes, plus a 7 % tax scenario (D-006).
+- Decisions: 96 quarter-hours (D-003), decision at 10:00 Madrid with a shadow forecast at 11:30 (D-004, superseded by D-031 in step 0.2), euros decide (D-005), market prices without network charges or taxes, plus a 7 % tax scenario (D-006).
 - Evidence: `analysis/f0/`, exploration with real OMIE prices (for example, deciding per quarter-hour earns 5.3 % more than per hour with perfect foresight).
 - Errors found while exploring: E-001 (Open-Meteo limit per shared IP), E-002 (ESIOS anti-bot layer), E-003 (OMIE files republished as a higher version).
 - Check: Juan's review of pull request #1; #2 translated every document into English.
@@ -75,10 +75,10 @@ The question of the phase: which problem, measured how, with which data and whic
 ### Step 0.2 Data audit and "what is known when"
 
 - [data_audit.md](data_audit.md): sources, terms of use, when each value is known, quality checks, publication calendar and market regimes. Scripts and notebook in `analysis/f0/audit/`.
-- Decisions: OMIE, ESIOS, MIBGAS gas and ENTSO-E as sources, without Open-Meteo (D-012); keep all history and choose the window on a validation period (D-013); ESIOS cross-checks OMIE and is the fallback price (D-014).
-- Errors: E-004 (period count ignored clock changes), E-005 (read timeout on long ESIOS downloads).
+- Decisions: OMIE, ESIOS, MIBGAS gas and ENTSO-E as sources, without Open-Meteo (D-012); keep all history and choose the window on a validation period (D-013); ESIOS cross-checks OMIE and is the fallback price (D-014); fallback plan at 10:00 and official plan from 11:00 with REE's forecasts (D-031, supersedes D-004).
+- Errors: E-004 (period count ignored clock changes), E-005 (read timeout on long ESIOS downloads), E-016 (D-014 stated a publication order that the probes contradict).
 - Tests: T-01 to T-15 approved for F2; T-14 (no raw data in the repository) written in step 1.1.
-- Open: REE's next-day forecasts appeared at about 10:50 Madrid on Saturday 5 December 2026, after the 10:00 decision time of D-004. The check on a weekday may lead to a new decision that supersedes D-004.
+- Publication calendar: REE's next-day forecasts are stamped 10:50 Madrid every day (Saturday 5 to Monday 7 December 2026) and can be read by 11:00, after the 10:00 decision time of D-004, so D-031 superseded it (pull request #15).
 
 ### Step 0.3 Reference battery and the rules of the game
 
