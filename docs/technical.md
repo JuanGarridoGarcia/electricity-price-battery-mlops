@@ -30,8 +30,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
 | 2.1 Idempotent daily ingestion | Done | #13 | D-024 to D-027; E-011 to E-014; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
 | 2.2 Data validation | Done | #14 | D-028 to D-030; E-015; T-58 to T-64 with T-01, T-03, T-04, T-06 and part of T-11 |
-| 2.3 Store with knowledge time | Done | #16 | D-032 to D-034; T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
-| 2.4 Features without leakage | Done | #17 | D-035, D-036; T-73 to T-86 |
+| 2.3 Store with knowledge time | Done | #16, #18 | D-032 to D-034; E-017 (logged in #18); T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
+| 2.4 Features without leakage | Done | #17, #18 | D-035, D-036; E-018, E-019 (logged in #18); T-73 to T-86 |
 | 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
 | 3.1 Rolling-origin backtest | Pending | | |
 | 3.2 Baselines and tracking | Pending | | |
