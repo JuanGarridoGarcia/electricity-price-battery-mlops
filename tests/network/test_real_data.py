@@ -1,6 +1,6 @@
 """T-64: the real history passes every critical rule; T-07: no value of the real history
 is ever seen before its hour; T-85: the real feature table is complete and blind to the
-future. Needs the real data in DATA_DIR
+future; T-89: the perfect-foresight maximum matches F0's figure. Needs the real data in DATA_DIR
 (`make data-pull`, or a backfill), so it runs with the network tests, outside the CI.
 
 It validates a copy of the raw tables, so the data folder's reports and quarantine stay
@@ -15,6 +15,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
+from electricity_battery.battery.perfect import daily_maximum
 from electricity_battery.clean.calendar import calendar_frame
 from electricity_battery.clean.query import PLANS, decision_time, inputs
 from electricity_battery.clean.table import build_clean
@@ -135,3 +136,26 @@ def test_t85_the_real_feature_table_is_complete_and_blind_to_the_future(tmp_path
         clean = features(table, day, day, (plan,))
         dirty = features(poisoned(table, decision_time(day, plan)), day, day, (plan,))
         assert [c for c in clean.columns if not clean[c].equals(dirty[c])] == [], (day, plan)
+
+
+# T-89
+@pytest.mark.skipif(not (DATA / "raw").exists(), reason="no real data here: make data-pull")
+def test_t89_the_real_maximum_matches_the_f0_figure_and_covers_every_day(tmp_path: Path) -> None:
+    copy = tmp_path / "data"
+    shutil.copytree(DATA / "raw", copy / "raw")
+    if (DATA / "quality").exists():
+        shutil.copytree(DATA / "quality", copy / "quality")
+    table = build_clean(RawStore(copy)).table
+    prices = (
+        table.filter(pl.col("series") == "omie_price_es")
+        .sort("delivery_start", "revision")
+        .unique(subset=["delivery_start"], keep="last")
+        .select("delivery_day", "delivery_start", "resolution_min", price="value")
+    )
+    best = daily_maximum(prices)
+    assert best["delivery_day"].to_list() == sorted(prices["delivery_day"].unique().to_list())
+    # docs/battery.md, section 4: 209.8 EUR/day from 1 Oct 2025 to 4 Dec 2026, worked out
+    # in F0 with other code (analysis/f0, scipy).
+    f0 = best.filter(pl.col("delivery_day").is_between(date(2025, 10, 1), date(2026, 12, 4)))
+    assert f0.height == 430
+    assert f0["euros"].mean() == pytest.approx(209.8, rel=0.01)

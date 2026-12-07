@@ -30,9 +30,9 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
 | 2.1 Idempotent daily ingestion | Done | #13 | D-024 to D-027; E-011 to E-014; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
 | 2.2 Data validation | Done | #14 | D-028 to D-030; E-015; T-58 to T-64 with T-01, T-03, T-04, T-06 and part of T-11 |
-| 2.3 Store with knowledge time | Done | #16 | D-032 to D-034; T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
-| 2.4 Features without leakage | Done | #17 | D-035, D-036; T-73 to T-86 |
-| 2.5 Exploration guided by the decision | Pending | | |
+| 2.3 Store with knowledge time | Done | #16, #18 | D-032 to D-034; E-017 (logged in #18); T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
+| 2.4 Features without leakage | Done | #17, #18 | D-035, D-036; E-018, E-019 (logged in #18); T-73 to T-86 |
+| 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
 | 3.1 Rolling-origin backtest | Pending | | |
 | 3.2 Baselines and tracking | Pending | | |
 | 3.3 Strong classical models | Pending | | |
@@ -200,3 +200,10 @@ The question of the phase: do the data arrive right every day, and do we know wh
 - The fallback plan differs from the official one only by REE's forecasts for D+1, empty in its rows. Not features: the price of the delivery day (same auction), the gas crisis and the blackout (dated after the fact; evaluation only), MIBGAS's reference price and REE's rolling forecasts (not known live).
 - Real history (7 Dec 2026, data `data-2026-12-07-c6a90843`): decision days 1 Jan 2019 to 5 Dec 2026, 201,222 rows in 2.7 s. Empty values only where expected: the D+1 forecasts in the 100,611 fallback rows and `gas_change_7d` in 48 rows (gas missing a week before). Every price of D came from OMIE. The network test T-85 checks the whole history and poisons the future on 20 real days (25 s).
 - Tests: T-73 to T-86. T-73 replaces everything known after the plan's hour with nonsense, plus a made-up later version of every period, on 50 days (clock changes and the move to quarter-hours included), and no feature may change. The made-up prices say where they come from (day, hour and quarter), so every lookup is checked by hand. Faults planted in the code to check the tests: reading one hour after the plan's hour (T-73, T-75, T-78 fail), no spring clock-change rule (T-76), a week mean that counts periods instead of time (T-77). Writing the tests found one fault: a day without any price gave a mean of NaN instead of empty; fixed.
+
+### Step 2.5 Exploration guided by the decision
+
+- Code: `src/electricity_battery/battery/perfect.py` (D-037): the programme of [battery.md](battery.md) solved with HiGHS (`highspy`); `perfect_foresight` gives a day's best plan with the actual prices, `settle` the euros of any plan, `daily_maximum` one result per delivery day (about 2 ms per day, 5 s for the history). Step 4.1 builds the optimiser on it.
+- Notebook: `analysis/f2/exploration.ipynb` (`make exploration`, uses the `notebooks` dependency group), kept with its outputs (aggregates only, T-14). Conclusions: [exploration.md](exploration.md).
+- Main facts: the ceiling went from 3 to 4 EUR/day (2018 to 2020) to 227 (2026); the spread is solar against gas; negative prices since 2024 (8.6 % of periods in 2026); Portugal adds nothing to a linear forecast on validation; the planned test period has a ceiling 38 % higher than validation and is all quarter-hours (D-038).
+- Tests: T-87 to T-89. The maximum matches the hand cases of step 0.3 to the cent and the 209.8 EUR/day that F0 found with other code.

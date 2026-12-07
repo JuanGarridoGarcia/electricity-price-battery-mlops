@@ -26,6 +26,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-014](#e-014) | 2026-12-06 | 2.1 | A unit test read the Makefile, which the test image does not hold | Fixed |
 | [E-015](#e-015) | 2026-12-06 | 2.2 | MIBGAS's 2021 CSV has no gas price for 1 January to 1 February 2021 | Fixed |
 | [E-016](#e-016) | 2026-12-07 | 0.2 | D-014 stated a publication order that the probes contradict | Fixed |
+| [E-017](#e-017) | 2026-12-07 | 2.3 | D-032 counted on submission times that ENTSO-E's API does not give | Fixed |
+| [E-018](#e-018) | 2026-12-07 | 2.4 | An approved test said 23 April is a holiday in Catalonia | Fixed |
+| [E-019](#e-019) | 2026-12-07 | 2.4 | A day without any price gave a mean of NaN instead of an empty value | Fixed before any commit |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -192,3 +195,33 @@ Date: 2026-12-07 · Step: 0.2 · Status: Fixed
 - **Cause**: the sentence was written in the morning, before the afternoon probes, from one observation on 4 December: ESIOS's stamp of 14:47 and OMIE's file first checked at 20:38, which shows when it was checked, not when it was published. A timing claim went into a decision without having been measured.
 - **Fix**: a dated correction line in D-014 (the decision itself stands) and the measured times in [docs/data_audit.md](data_audit.md), section 4.
 - **Prevention**: a claim about when a source publishes is written only from the probe log, naming the day it was measured. Step 2.3 turns the publication calendar into code constants with tests, so the backtest never depends on prose. No automatic check of prose is possible.
+
+<a id="e-017"></a>
+## E-017. D-032 counted on submission times that ENTSO-E's API does not give
+
+Date: 2026-12-07 · Step: 2.3 · Status: Fixed
+
+- **Symptom**: D-032 says that REE's publication hours of earlier years would be checked against ENTSO-E's record of submission times, and Juan was told so in the chat. When France was looked at (7 December 2026), the API's `createdDateTime` turned out to be the time of the response, not of the submission: there is no per-value submission time to check against.
+- **Cause**: an assumption about what a source records went into a decision before a request had shown it. The ENTSO-E token had been checked with one request, which looked at the prices, not at the time fields.
+- **Fix**: a dated correction line in D-032 (the decision stands: the margin and D-031's retries are the guard); the message in the chat was corrected and Juan told. France's hours are measured by probes in their own thread.
+- **Prevention**: what a source records is stated only after a request has shown the field and its meaning, noted with the request. No automatic check of prose is possible.
+
+<a id="e-018"></a>
+## E-018. An approved test said 23 April is a holiday in Catalonia
+
+Date: 2026-12-07 · Step: 2.4 · Status: Fixed
+
+- **Symptom**: the list of tests of step 2.4 that Juan approved said that the share on holiday on 23 April is about Catalonia plus Aragon. Writing T-79 against the `holidays` library gave Aragon plus Castile and León (0.10).
+- **Cause**: Sant Jordi (23 April) is a well-known day in Catalonia but not a public holiday there; Castile and León's holiday (Villalar) falls on the same day. The expected value was written from memory, not from the official calendar.
+- **Fix**: T-79 checks Aragon plus Castile and León; Juan was told before the pull request.
+- **Prevention**: expected values of holiday tests come from the library that follows the official gazettes, checked when the test list is reviewed, not written from memory.
+
+<a id="e-019"></a>
+## E-019. A day without any price gave a mean of NaN instead of an empty value
+
+Date: 2026-12-07 · Step: 2.4 · Status: Fixed before any commit
+
+- **Symptom**: with no price at all for day D (neither OMIE nor ESIOS), `price_lag1_mean` and `price_week_mean` came out as NaN (not a number) instead of empty. A model or a mean taken later would have spread the NaN, or a careless fill would have turned it into 0, a false price.
+- **Cause**: the time-weighted mean divided a sum of nothing (0) by a total weight of nothing (0).
+- **Fix**: `_time_weighted_mean` returns empty when there is no value.
+- **Prevention**: T-83 (missing data) checks that every price feature is empty, never NaN or zero, when the prices are missing; T-85 checks that the real feature table has no NaN.
