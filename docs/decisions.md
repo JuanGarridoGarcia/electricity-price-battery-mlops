@@ -47,6 +47,8 @@ Rules (tests T-36 to T-38):
 | [D-032](#d-032) | 2026-12-07 | 2.3 | Knowledge time: the publication calendar plus a margin; revisions from our download | Active |
 | [D-033](#d-033) | 2026-12-07 | 2.3 | Clean data: one long table with the time each value became known | Active |
 | [D-034](#d-034) | 2026-12-07 | 2.3 | Data version: the newest day plus a fingerprint of the clean table's content | Active |
+| [D-035](#d-035) | 2026-12-07 | 2.4 | Feature table: one row per decision day, plan and period of the delivery day | Active |
+| [D-036](#d-036) | 2026-12-07 | 2.4 | Holidays: national holiday plus the share of peninsular demand on holiday | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -401,6 +403,7 @@ Date: 2026-12-07 · Step: 2.3 · Status: Active
 - **Alternatives**: B, our download time for everything (exact from now on, but the history downloaded on 6 December 2026 would be unknown to every past day: no backtest); C, everything about day X known at 23:59 on X - 1 (no leakage possible, but REE's forecasts for X could not be used at 11:00, against D-031); D, ESIOS's `values_updated_at` (one stamp per request, not per value; OMIE and MIBGAS have nothing similar).
 - **Why**: it is the only option that allows a backtest from 2019 without leakage and keeps REE's forecasts. The margin costs nothing: no decision is taken between 14:00 and 15:30, and REE's late cases are covered by D-031's retries until 11:30.
 - **Consequences**: the hours are code constants (`clean/calendar.py`) shared by the backtest and the live flow, converted through the Madrid time zone so clock-change days get the right UTC hour. Four OMIE days of the history (7 Jan 2020, 28 May 2023, 30 Oct 2025, 27 Nov 2025) only exist as version 2 or 3: their version 1 was never seen, so the corrected price enters with the calendar hour. Juan chose to keep them, flagged `first_version_not_seen` and counted in each build report, rather than leave gaps in the previous-day features. Only series that the daily run can download enter the clean table: MIBGAS's reference price is only in the Excel workbook of a closed year (D-030), so a model trained on it could not get it live; it stays in the raw table. The hours were measured in December 2026; whether REE published at the same time in earlier years is checked against ENTSO-E's record of submission times when that source is loaded. Tests T-07, T-65, T-67, T-71, T-72.
+- **Correction (2026-12-07)**: the last sentence of **Consequences** is wrong. ENTSO-E's API does not give the time each value was submitted: its `createdDateTime` is the time of the response (checked on 7 December 2026 with a French forecast). So REE's hours of earlier years cannot be checked that way; the margin and D-031's retries until 11:30 stay the guard. France's own hours are measured by probes before its data is used. The decision does not change.
 
 <a id="d-033"></a>
 ## D-033. Clean data: one long table with the time each value became known
@@ -423,3 +426,25 @@ Date: 2026-12-07 · Step: 2.3 · Status: Active
 - **Alternatives**: B, a fingerprint of the original files (catches new downloads but not a change in how they are read, the case that matters most); C, the build date and time (readable, but two builds of the same data get different labels); a sequential number such as `data-v12` (short, but the number depends on how many builds each machine did: the same data could be `data-v3` elsewhere); the fingerprint alone with a readable summary beside it in the reports (first proposal, `data-c6a9084334e2`: Juan found it unreadable when shown alone); D, DVC, the usual tool to version data next to git (it needs a separate store for the data, which cannot go in the public repository under REE's terms: S3 on AWS, with setup and possible cost, for a few MB).
 - **Why**: it is the only option that answers "is this the same data?": same content, same label on any machine, even rebuilt from scratch; one changed value changes it. Free, in about a second.
 - **Consequences**: the label says which data, not which model: two models trained on the same data share it, which shows the comparison is fair. Models are told apart by their training record in step 3.2 (run identifier, model and parameters, git commit and this data label). Test T-69.
+
+<a id="d-035"></a>
+## D-035. Feature table: one row per decision day, plan and period of the delivery day
+
+Date: 2026-12-07 · Step: 2.4 · Status: Active
+
+- **Context**: on day D the battery bids for each quarter-hour of D+1 (96 periods, 92 or 100 on clock-change days; hours before 1 October 2025), with two plans (D-031: the fallback at 10:00 and the official one at 11:00, which also has REE's forecasts for D+1). The features must be laid out so that one model forecasts every period and the backtest can replay each plan with what it knew.
+- **Decision**: one row per decision day D, plan and period of D+1, with the keys `decision_day`, `plan`, `decision_at`, `delivery_day`, `delivery_start` and `resolution_min`, and every feature of every group as columns (docs/features.md). A model takes the columns of its plan and groups (`columns(plan, groups)`); the fallback never asks for the forecasts of D+1, which are empty in its rows. Lags count from the delivery day (`lag1` = D, `lag2` = D - 1, `lag7` = D - 6) and "the same period" is looked up by Madrid clock time. The target is joined apart, for training and evaluation only.
+- **Alternatives**: B, one row per day with 96 price columns and a model with 96 outputs (fits a neural network that sees the whole day, but clock-change days have 92 or 100 periods and the hourly years 24, so the shape changes; and the period of the day, a strong feature, becomes the column position); C, two tables, one per plan (each simpler, but the code that builds them would be written twice, the very thing that lets a backtest and the daily run drift apart).
+- **Why**: one row per period gives every model in phase 3 the same shape, from a linear baseline to a network, and clock-change days are just rows more or less. Keeping both plans in one table, built by one function, means the official plan differs from the fallback only by the columns it adds.
+- **Consequences**: about 201,000 rows for 2019 to 2026 (both plans), built in about 3 seconds. A model that wants the whole day at once (B) can still pivot this table. Tests T-73 to T-78, T-81, T-83 to T-86.
+
+<a id="d-036"></a>
+## D-036. Holidays: national holiday plus the share of peninsular demand on holiday
+
+Date: 2026-12-07 · Step: 2.4 · Status: Active
+
+- **Context**: demand, and so the price, drops on holidays. Spain has national holidays and regional ones: on Maundy Thursday most of the country rests but Catalonia and Valencia work; 23 April is a holiday only in Aragon and Castile and León. A plain yes or no loses that.
+- **Decision**: two features of the delivery day: `holiday_national` (a national holiday) and `holiday_share`, the share of the peninsular system's electricity demand that is on holiday, each of the 15 peninsular regions weighed by its 2025 electricity demand as published by REE (REData). The islands, Ceuta and Melilla are left out: they are separate electricity systems and do not bid in the peninsular auction. A national holiday has a share of 1. The dates come from the `holidays` library (MIT licence, version 0.110), which follows the official gazettes.
+- **Alternatives**: A, national holidays only (simple, but Maundy Thursday, a holiday for 70 % of demand, would look like a working day); C, one column per region (15 columns that the model would have to learn to weigh, with few examples each). For the weights: population from INE (the first proposal: it measures people, not electricity, and ine.es cannot be reached from the cloud environment), or every region including the islands (they are not in the auction).
+- **Why**: one number says how much of the demand that sets the price is resting, which is what moves the price; REE's regional demand adds up to the peninsular total (240.5 against 240.6 TWh in 2025), and its API is already a source of the project.
+- **Consequences**: the weights are fixed from 2025 for the whole history: shares move little from year to year (Catalonia 19.2 % in 2023, 18.8 % in 2025). Holidays are set by the gazettes in the autumn of the year before, so they are known in time. The library is a new dependency. Test T-79.

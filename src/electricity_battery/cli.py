@@ -11,6 +11,7 @@ from pathlib import Path
 from electricity_battery import __version__
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
+from electricity_battery.features.store import build_features
 from electricity_battery.ingest import datacopy, pipeline
 from electricity_battery.ingest.landing import LandingError
 from electricity_battery.ingest.readers import ReaderError
@@ -146,6 +147,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("rebuild-raw", help="regenerate the raw tables from the landing files")
     commands.add_parser("build-clean", help="build the clean table with its knowledge times")
 
+    feats = commands.add_parser("features", help="build the feature table (both plans)")
+    feats.add_argument("--from", dest="first", type=_day, required=True, help="first decision day")
+    feats.add_argument("--to", dest="last", type=_day, required=True, help="last decision day")
+
     plan = commands.add_parser("inputs", help="what a plan may use, as known at its hour")
     plan.add_argument("--date", type=_day, required=True, help="the decision day, YYYY-MM-DD")
     plan.add_argument("--plan", choices=sorted(query.PLANS), default="official")
@@ -217,6 +222,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "build-clean":
             _build_clean(store)
+            return 0
+        if args.command == "features":
+            if args.first > args.last:
+                parser.error(f"--from {args.first} is after --to {args.last}")
+            built = build_features(store, args.first, args.last)
+            print(f"features {built.version}: {built.table.height} rows in {built.path}")
             return 0
         if args.command == "inputs":
             return _print_inputs(store, args.date, args.plan)
