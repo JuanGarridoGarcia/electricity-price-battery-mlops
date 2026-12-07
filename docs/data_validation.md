@@ -10,7 +10,7 @@ How it runs:
 - Every run writes `data/quality/reports/validation_<UTC time>.json`: the range, the counts and every finding (rule, level, series, day, rows that failed and the first of them).
 - Each rule checks what the data says now: OMIE's highest file version of each day, ESIOS's latest download, and for gas the Excel workbook of a closed year over the CSV (D-030), then the latest download.
 
-What to do when data is missing at decision time will be a later decision, after the review of the decision time (D-004).
+What to do when data is missing at decision time: for REE's D+1 forecasts, D-031 (which reviewed the decision time of D-004) falls back to the 10:00 plan; other missing inputs are decided when the daily run is built.
 
 ## Rules
 

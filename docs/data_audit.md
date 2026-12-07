@@ -2,7 +2,7 @@
 
 What each data source gives, since when, under which terms, when each value becomes known, and what is wrong or tricky in it. Written before building anything, so that phase F2 (data) and the backtest do not discover it the hard way.
 
-Status: draft. The publication calendar (section 4) was measured on Saturday 5 December 2026 and is confirmed on a weekday (Monday 7 December) before the step closes. Decisions taken in this step: [D-014](decisions.md#d-014) (cross-check and fallback), [D-012](decisions.md#d-012) (sources) and [D-013](decisions.md#d-013) (history window).
+Status: complete. The publication calendar (section 4) was measured on Saturday 5, Sunday 6 and Monday 7 December 2026. Decisions taken in this step: [D-012](decisions.md#d-012) (sources), [D-013](decisions.md#d-013) (history window), [D-014](decisions.md#d-014) (cross-check and fallback) and [D-031](decisions.md#d-031) (decision time, which supersedes D-004).
 
 Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f0/audit/) and its `*_results.txt`. Raw data is not stored in the repository (see the terms of use below); the scripts download it again.
 
@@ -13,7 +13,7 @@ Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f
 3. **The market changed in favour of a battery.** The mean daily spread (most expensive hour minus cheapest) was 17 to 29 €/MWh up to 2020 and 71 to 136 €/MWh since 2023. Negative prices started on 1 April 2024 and appeared on 121 days of 2026 so far: in those hours the battery is paid to charge.
 4. **Solar drives the change.** Solar PV output in 2026 is about 50 % higher than in 2025, in REE's forecast and in the real production alike, so it is a change in the system, not a data error. It sinks midday prices and lifts evening ones.
 5. **Regimes to flag:** gas crisis (2021 to 2022, up to 700 €/MWh), Iberian exception (15 Jun 2022 to 31 Dec 2023), first negative prices (April 2024), blackout (28 Apr 2025), 15-minute market (1 Oct 2025), solar jump (2026).
-6. **What is known at decision time is the delicate part.** REE's D+1 forecasts were published at about 10:50 on 4 and 5 December, after the 10:00 decision time of D-004; a weekday check is pending before D-004 is reviewed. REE's rolling forecasts are rewritten every hour and their history keeps only the last version, so using them from ESIOS's history would be temporal leakage. The gas price traded the day before is available at 10:00.
+6. **What is known at decision time is the delicate part.** REE's D+1 forecasts are stamped 10:50 every day (4 to 7 December, weekend and weekday alike) and can be read by 11:00, after the 10:00 decision time of D-004. So the decision time was reviewed: D-031 computes a fallback plan at 10:00 without them and the official plan from 11:00 with them. REE's rolling forecasts are rewritten every hour and their history keeps only the last version, so using them from ESIOS's history would be temporal leakage. The gas price traded the day before is available at 10:00.
 7. **Traps found:** some OMIE days only exist as a corrected version (.2 or .3) and 4 July 2018 comes twice; ESIOS without a geography filter returned no Spanish prices for 2020; ESIOS serves 2025 hours before October as four identical quarter-hours, which looks like 15-minute prices that did not exist yet. Each one is covered by an approved test (T-01 to T-14).
 8. **Terms and access.** REE does not allow redistributing its data, so no raw data goes into this public repository. ESIOS's anti-bot layer rejects about one request in three from the cloud; retries always got through.
 
@@ -32,12 +32,12 @@ Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f
 
 ## 2. Variables and when they are known
 
-The decision is taken at 10:00 Madrid on day D for the 96 quarter-hours of D+1 ([D-004](decisions.md#d-004)). A variable can only be used if it is known before 10:00 on D, and the backtest must use the value as it was known at that time, not a later revision.
+On day D two plans are computed for the 96 quarter-hours of D+1 ([D-031](decisions.md#d-031), which supersedes D-004): a fallback plan at 10:00 Madrid and the official plan from 11:00. A variable can only be used by a plan if it is known before that plan's run starts, and the backtest must use the value as it was known at that time, not a later revision. The column below gives the 10:00 answer; the only input that changes at 11:00 is REE's D+1 forecasts.
 
 | Variable | Source | Resolution | Known at 10:00 on D? | Notes |
 |---|---|---|---|---|
-| Day-ahead prices of D and earlier days | OMIE (and ESIOS 600) | 15 min since 1 Oct 2025, hourly before | Yes. The auction for D closes at 12:00 on D-1 and its file was available at 20:38 on D-1 (ESIOS stamp: 14:47 on D-1) | Never revised in the data checked |
-| D+1 demand, wind, PV forecasts (1775, 1777, 1779, 10358) | ESIOS | Hourly (still hourly after the move to 15 min) | **No** (Saturday 5 Dec: published about 10:50; weekday check pending) | Fixed: one value per hour of D+1, not rewritten later. Directly affects D-004 (section 4) |
+| Day-ahead prices of D and earlier days | OMIE (and ESIOS 600) | 15 min since 1 Oct 2025, hourly before | Yes. The auction for D closes at 12:00 on D-1; ESIOS had the prices between 13:00 and 14:00 on D-1 and OMIE's file between 14:00 and 15:00 (section 4) | Never revised in the data checked |
+| D+1 demand, wind, PV forecasts (1775, 1777, 1779, 10358) | ESIOS | Hourly (still hourly after the move to 15 min) | **No** at 10:00. Stamped 10:50 and readable by 11:00 on the three days measured, so the 11:00 official plan uses them (D-031) | Fixed: one value per hour of D+1, not rewritten later. Directly affects D-004 (section 4) |
 | Rolling forecasts of demand (460), wind (541), PV (542) | ESIOS | 15 min | Partly: they exist before 10:00, but REE rewrites them all day | **Leakage risk.** Their history holds only the last version, not the one known at 10:00. Usable only if we archive them ourselves from now on |
 | Gas price, delivery D (traded on D-1) | MIBGAS | Daily | Yes (in the file since the evening of D-1) | Gas traded on D only gets its price in the evening of D; its row appears empty at 09:33 (test T-09) |
 | France prices and forecasts | ENTSO-E | Hourly or 15 min | Prices of D: yes. Forecasts for D+1: to check | Waiting for the token |
@@ -79,18 +79,20 @@ With the token, every request eventually succeeds, but about one attempt in thre
 
 Measured with `publication_probe.py`, which on a given morning records, for each source, whether the values for D+1 are already there, the source's own update stamp, and a hash of the values (a changed hash means a revision). The full log holds REE values, so it stays out of the repository (terms of use, test T-14); this section summarises it.
 
-Saturday 5 December 2026 (target day: Sunday 6 December). Probes at 08:30, 09:30, 10:00, 10:30 and 10:55 Madrid, plus a check at about 11:04.
+Probes on Saturday 5 December 2026 (08:30 to 15:00 Madrid), Sunday 6 December (10:00 and 10:55) and Monday 7 December, a weekday (09:30 to 11:30, plus a check at 10:59). D is the day of the probe; the values are for D+1.
 
 | Source | At 10:00 on D | First seen | Revised after? | Source stamp |
 |---|---|---|---|---|
-| ESIOS D+1 forecasts 1775 (demand), 1777 (wind), 1779 (PV), 10358 (wind + PV) | **Not published** | Between 10:50 and 11:04 (10358 at 10:55; the other three complete at 11:04) | No change in the hashes seen so far | 10:50:20 on 5 Dec; 10:50:28 on 4 Dec |
-| ESIOS rolling forecasts 460, 541, 542 | Present (since before 08:30) | Before 08:30 | **Yes, every hour** (new hash in each probe) | 08:20, 09:21, 10:23... |
-| MIBGAS gas, delivery D (traded on D-1) | Present | Evening of D-1 (file issued at 18:53 and 23:10 on 4 Dec) | No | |
+| ESIOS D+1 forecasts 1775 (demand), 1777 (wind), 1779 (PV), 10358 (wind + PV) | **Not published** on any of the three days | 10358 at 10:55 on all three days; the other three were not readable yet at 10:55 and were complete at 11:04 on Saturday and at 10:59 on Monday | No: the hashes did not change in any later probe | 10:50:20 (Sat), 10:50:21 (Sun), 10:50:20 (Mon); 10:50:28 on Fri 4 Dec |
+| ESIOS rolling forecasts 460, 541, 542 | Present (since before 08:30) | Before 08:30 | **Yes, every hour** (new hash in almost every probe) | About 20 and 40 minutes past each hour |
+| MIBGAS gas, delivery D (traded on D-1) | Present on the three days | Evening of D-1 (file issued at 18:53 and 23:10 on 4 Dec, 23:04 on 6 Dec) | No | The file is issued again at 09:33 or 09:34 every morning |
 | MIBGAS gas, traded on D | Not available | A row with an empty price appears at 09:33 on D; the price comes in the evening | | |
-| OMIE prices of D+1 | Not available (expected: the auction closes at 12:00) | to measure at 13:00 to 15:00 | | |
-| ESIOS 600 prices of D+1 | Not available | to measure | | 14:47 on 4 Dec |
+| ESIOS 600 prices of D+1 | Not available (the auction closes at 12:00) | Between 13:00 and 14:00 (Sat) | No | 13:58 (Sat); a second stamp, 14:36, with the same values |
+| OMIE prices of D+1 (`marginalpdbc` file) | Not available | Between 14:00 and 15:00 (Sat), version .1 | No change seen | |
 
-**Consequence for D-004.** With the decision at 10:00, REE's D+1 forecasts for the day being planned cannot be used, and the backtest must not use them either. They are the variables that explain the price best. D-004 planned exactly this check ("if an important REE forecast is published between 10:00 and 11:00, the time is reviewed once before F2"). Before proposing a change, a weekday is measured: probes on Sunday 6 Dec (10:00, 10:55) and Monday 7 Dec (09:30 to 11:30).
+**Decision.** With the decision at 10:00, REE's D+1 forecasts for the day being planned could not be used, and they are the variables that explain the price best. D-004 planned exactly this check ("if an important REE forecast is published between 10:00 and 11:00, the time is reviewed once before F2"). After the three days, Juan chose [D-031](decisions.md#d-031): a fallback plan at 10:00 without those forecasts, and the official plan from 11:00 with them, retrying every 5 minutes until 11:30 and falling back to the 10:00 plan if they are still missing. In the backtest they count as known at 11:00 on D.
+
+**Margins** (time between a source's typical publication and the run that uses it): REE's D+1 forecasts, about 10 minutes before the 11:00 official run, with retries until 11:30; MIBGAS gas of D-1, about 11 hours before the 10:00 run (and refreshed at 09:33); OMIE and ESIOS prices of D, about 20 hours (published between 13:00 and 15:00 on D-1).
 
 ## 5. Market regimes
 
@@ -131,7 +133,7 @@ Up to 2020 the day was almost flat for a battery (spread under 20 €/MWh). Sinc
 | Risk | Where | Mitigation |
 |---|---|---|
 | Using a forecast revised after 10:00 | ESIOS rolling forecasts (460, 541, 542) | Use only the fixed D+1 indicators, or archive the rolling ones ourselves from day one |
-| D+1 forecasts published after 10:00 | ESIOS 1775 to 10358 | Confirmed on Saturday 5 Dec (about 10:50). D-004 is reviewed once, as D-004 itself planned, after the weekday check |
+| D+1 forecasts published after 10:00 | ESIOS 1775 to 10358 | Confirmed on three days, weekday included (stamped 10:50). D-031: official plan from 11:00 with retries until 11:30 and a 10:00 fallback plan |
 | Imperva blocks | ESIOS | Retries with growing waits; log every attempt; alert if all attempts fail |
 | File versions | OMIE | Read the directory listing or try versions .1 to .5; keep the highest; record which |
 | Wrong geography | ESIOS 600 returns several countries | Always filter by `geo_ids[]=3` (Spain) |

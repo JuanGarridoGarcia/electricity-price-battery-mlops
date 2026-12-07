@@ -16,7 +16,7 @@ Rules (tests T-36 to T-38):
 | [D-001](#d-001) | 2026-12-03 | Before F0 | Repository name (C-01) | Active |
 | [D-002](#d-002) | 2026-12-04 | Before F0 | License and .gitignore when creating the repo | Active |
 | [D-003](#d-003) | 2026-12-04 | 0.1 | Granularity: forecast and decide the 96 quarter-hours (C-02) | Active |
-| [D-004](#d-004) | 2026-12-04 | 0.1 | Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05) | Active |
+| [D-004](#d-004) | 2026-12-04 | 0.1 | Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05) | Superseded by D-031 |
 | [D-005](#d-005) | 2026-12-04 | 0.1 | Main metric: euros decide (C-09) | Active |
 | [D-006](#d-006) | 2026-12-04 | 0.1 | Economic assumptions: market and degradation, plus a 7 % tax scenario | Active |
 | [D-007](#d-007) | 2026-12-04 | 0.3 | Stand-alone battery; solar plant with battery as an optional extension (C-06, part 1) | Active |
@@ -43,6 +43,7 @@ Rules (tests T-36 to T-38):
 | [D-028](#d-028) | 2026-12-06 | 2.2 | Validation rules written with pandera | Active |
 | [D-029](#d-029) | 2026-12-06 | 2.2 | Validation: critical rules stop the day, warnings report; a backfill quarantines bad days | Active |
 | [D-030](#d-030) | 2026-12-06 | 2.2 | Gas: MIBGAS's Excel workbook for closed years, the CSV for the current year | Active |
+| [D-031](#d-031) | 2026-12-07 | 0.2 | Decision time: official plan from 11:00 with REE's forecasts, fallback plan at 10:00 | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -76,7 +77,7 @@ Date: 2026-12-04 · Step: 0.1 · Status: Active
 <a id="d-004"></a>
 ## D-004. Decision time: 10:00 Madrid, with a shadow forecast at 11:30 (C-05)
 
-Date: 2026-12-04 · Step: 0.1 · Status: Active
+Date: 2026-12-04 · Step: 0.1 · Status: Superseded by D-031
 
 - **Decision**: the official plan for D+1 is computed at 10:00 (peninsular time, Europe/Madrid) on day D, using only data published before that time. The time is a code constant used equally by the backtest and the live flow, with an anti-leakage test. Once the flow runs live, a "shadow" forecast and plan are also computed at 11:30 and stored without being used.
 - **Alternatives**: 11:00; 11:30; set it after the data audit (0.2).
@@ -192,6 +193,7 @@ Date: 2026-12-05 · Step: 0.2 · Status: Active
 - **Why**: the audit showed both sources identical to the cent in 109,299 periods (2018 to 2026), the 18 clock-change days included, so ESIOS is a reliable fallback, and a day without a plan costs more than keeping a second path. A hard stop (C) would fail for reasons that are only publication timing (ESIOS publishes about two hours after OMIE). Both are published the afternoon before they are needed, so there is time to compare.
 - **Watch out**: ESIOS must be filtered to Spain (`geo_ids[]=3`) and kept at each period's native resolution (hourly before 1 Oct 2025), as found in the audit.
 - **Evidence**: [docs/data_audit.md](data_audit.md), section 3.
+- **Correction (2026-12-07)**: the publication order in **Why** is wrong. The probes of 5 December 2026 saw ESIOS's prices for the next day first (stamp 13:58, seen at 14:00) and OMIE's file between 14:00 and 15:00, so ESIOS does not come two hours after OMIE. The decision stands: a hard stop would still fail for reasons that are only publication timing. See [E-016](errors.md#e-016).
 
 <a id="d-015"></a>
 ## D-015. Python 3.14 (C-18, part 1)
@@ -374,3 +376,14 @@ Date: 2026-12-06 · Step: 2.2 · Status: Active
 - **Alternatives**: B, the workbook always, also every day (complete and uniform, but 1.3 MB compressed per daily download, about 460 MB a year of original files against 3 MB for the CSV); C, keep the CSV and patch only January 2021 from its workbook (smallest change, mixes sources for one case, and no reference price for past years).
 - **Why**: it fills the gap and gives the history with both prices without inflating the daily files.
 - **Consequences**: the current year has no reference price until it closes; it only matters if step 2.4 chooses that price over the closing one. The reader accepts the sheet and column names used over the years ("Trading Data", "Trading Data PVB", "Trading Data PVB&VTP"; "Last Daily Price" became "Last Price" in 2023). Test T-63.
+
+<a id="d-031"></a>
+## D-031. Decision time: official plan from 11:00 with REE's forecasts, fallback plan at 10:00
+
+Date: 2026-12-07 · Step: 0.2 · Status: Active
+
+- **Context**: D-004 set the decision at 10:00 Madrid and planned one review if an important REE forecast was published between 10:00 and 11:00. The publication probes of step 0.2 (Saturday 5, Sunday 6 and Monday 7 December 2026) found REE's fixed forecasts for the next day of demand, wind, solar PV and wind + PV (ESIOS 1775, 1777, 1779, 10358) stamped 10:50:20 to 10:50:28 on every day, readable through the API between 10:55 and 11:00, and not revised afterwards. At 10:00 none of them exists. They are the inputs that explain the price best: demand minus wind and solar is what is left for the plants that set the price.
+- **Decision**: Supersedes D-004. Two plans are computed on each day D for D+1. The fallback plan is computed at 10:00 without REE's forecasts for D+1 and stored. The official plan starts at 11:00 with them; if any of the four is missing, it retries every 5 minutes, and if one is still missing at 11:30, the fallback plan is the one used. Each day records which plan was used and why. In the backtest, REE's forecasts for D+1 count as known at 11:00 on D, and every other input keeps the rule of D-004: only what was published before the run starts. The times are code constants shared by the backtest and the live flow.
+- **Alternatives**: A, keep 10:00 without REE's forecasts (two hours of margin, but it gives up the best predictors); B, a single run at 11:30 (uses everything, but leaves 30 minutes of margin, and a late or skipped scheduled run leaves the day without a plan). Juan asked why not start at 10:50, when the forecasts are stamped: the stamp is not the time they can be read (at 10:55 only 10358 could be read on the three days), three days are a small sample, and a run takes several minutes because ESIOS's anti-bot layer rejects about one request in three and each retry waits 30 to 60 seconds.
+- **Why**: it uses the best information on almost every day without staking the day on a single run with little margin; at least 30 minutes remain before the 12:00 gate closure. The fixed forecasts are not revised after publication, so the backtest can compare both plans honestly and give a figure the project can show: how many euros per day REE's forecasts are worth.
+- **Consequences**: two variants of the forecast model (with and without REE's forecasts for D+1) and a daily run with retries and a fallback, whose tests are proposed in the steps that build them. Step 2.3 (knowledge time) takes the times from [docs/data_audit.md](data_audit.md), section 4. When the ENTSO-E token arrives, its record of REE's submissions is used to check at what time the forecasts were really published on past days and how many days would have needed the fallback. The 11:30 shadow plan of D-004 is no longer needed: the 10:00 fallback plan is stored every day, so both plans can be compared in euros live, as D-004 wanted. D-029 left open what to do when data is missing at decision time: this answers it for REE's forecasts; other missing inputs are decided when the daily run is built. Scheduled runs use UTC (10:00 and 11:00 Madrid are 09:00 and 10:00 UTC in winter, 08:00 and 09:00 in summer), and GitHub can delay scheduled runs at busy times such as the start of each hour, so the schedule avoids minute 0.

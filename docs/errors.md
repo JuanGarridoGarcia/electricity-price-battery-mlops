@@ -25,6 +25,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-013](#e-013) | 2026-12-06 | 2.1 | gitleaks took an OMIE file name in a test for an API key | Fixed |
 | [E-014](#e-014) | 2026-12-06 | 2.1 | A unit test read the Makefile, which the test image does not hold | Fixed |
 | [E-015](#e-015) | 2026-12-06 | 2.2 | MIBGAS's 2021 CSV has no gas price for 1 January to 1 February 2021 | Fixed |
+| [E-016](#e-016) | 2026-12-07 | 0.2 | D-014 stated a publication order that the probes contradict | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -181,3 +182,13 @@ Date: 2026-12-06 · Step: 2.2 · Status: Fixed
 - **Cause**: the empty prices are in MIBGAS's own 2021 CSV; its 2021 Excel workbook has them. Step 2.1 had chosen the CSV for every year from 2021 without comparing it with the workbook.
 - **Fix**: D-030: closed years come from the workbook, which wins when both exist, and the current year from the CSV. The reader learned the workbook's later sheet and column names. After the change, January 2021 is complete, the CSV and the workbook agree on 1,794 of 1,795 days (17 July 2023 is the exception), and the full history passes every critical rule.
 - **Prevention**: a new source or file format is compared with another one for the same days before it is trusted, and the validation rules (R-16 no missing day, R-19 gas day without a price) report such gaps on every load.
+
+<a id="e-016"></a>
+## E-016. D-014 stated a publication order that the probes contradict
+
+Date: 2026-12-07 · Step: 0.2 · Status: Fixed
+
+- **Symptom**: D-014 (5 December 2026) says that ESIOS publishes the next day's prices about two hours after OMIE. The afternoon probes of the same day saw ESIOS's prices at 14:00 (stamp 13:58) and OMIE's file only between 14:00 and 15:00: ESIOS came first.
+- **Cause**: the sentence was written in the morning, before the afternoon probes, from one observation on 4 December: ESIOS's stamp of 14:47 and OMIE's file first checked at 20:38, which shows when it was checked, not when it was published. A timing claim went into a decision without having been measured.
+- **Fix**: a dated correction line in D-014 (the decision itself stands) and the measured times in [docs/data_audit.md](data_audit.md), section 4.
+- **Prevention**: a claim about when a source publishes is written only from the probe log, naming the day it was measured. Step 2.3 turns the publication calendar into code constants with tests, so the backtest never depends on prose. No automatic check of prose is possible.

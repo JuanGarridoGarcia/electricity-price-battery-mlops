@@ -9,7 +9,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 ```
  public data  --->  forecast of tomorrow's       --->  battery plan  --->  euros with the
  (before            96 prices, with uncertainty        for tomorrow        actual prices
-  10:00)
+  11:00)
 ```
 
 ## Status
