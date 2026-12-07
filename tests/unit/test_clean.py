@@ -3,6 +3,7 @@ known at hour H" (D-032, D-033, D-034). Every test here guards against temporal 
 a decision must never see a value that was not known at its hour."""
 
 import random
+import re
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -386,8 +387,7 @@ def test_t15_both_sources_missing_is_no_price_with_a_warning() -> None:
 def test_t69_same_content_same_version_one_changed_value_another() -> None:
     tab = table()
     version = data_version(tab)
-    assert version.startswith("data-")
-    assert len(version) == len("data-") + 12
+    assert re.fullmatch(r"data-2026-10-27-[0-9a-f]{8}", version)  # the newest day, then the hash
     assert data_version(table()) == version
     assert data_version(tab.reverse()) == version  # row order does not matter
     changed = tab.with_columns(

@@ -46,7 +46,7 @@ Rules (tests T-36 to T-38):
 | [D-031](#d-031) | 2026-12-07 | 0.2 | Decision time: official plan from 11:00 with REE's forecasts, fallback plan at 10:00 | Active |
 | [D-032](#d-032) | 2026-12-07 | 2.3 | Knowledge time: the publication calendar plus a margin; revisions from our download | Active |
 | [D-033](#d-033) | 2026-12-07 | 2.3 | Clean data: one long table with the time each value became known | Active |
-| [D-034](#d-034) | 2026-12-07 | 2.3 | Data version: a fingerprint of the clean table's content | Active |
+| [D-034](#d-034) | 2026-12-07 | 2.3 | Data version: the newest day plus a fingerprint of the clean table's content | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -414,12 +414,12 @@ Date: 2026-12-07 · Step: 2.3 · Status: Active
 - **Consequences**: putting the series in columns for the model is step 2.4 (features), and it must go through the query. A test fails if any other module compares knowledge times (T-70). The table holds about 650,000 rows (4 MB) and is rebuilt in about 4 seconds after each load. Tests T-08, T-09, T-11, T-12, T-15, T-66, T-68, T-70.
 
 <a id="d-034"></a>
-## D-034. Data version: a fingerprint of the clean table's content
+## D-034. Data version: the newest day plus a fingerprint of the clean table's content
 
 Date: 2026-12-07 · Step: 2.3 · Status: Active
 
 - **Context**: when two models or two backtests are compared, the difference must come from the model, not from data that changed in between (a day loaded again, an OMIE revision, a reader that was fixed). Each report, and later each experiment, needs a short label of the exact data it used.
-- **Decision**: `data-` followed by the first 12 hex digits of the SHA-256 of the clean table written as CSV in a fixed order (series, period start, revision), for example `data-3f9b1df92d24`. It is stored in the Parquet file's metadata, in each build report and printed by the commands that read the table.
-- **Alternatives**: B, a fingerprint of the original files (catches new downloads but not a change in how they are read, the case that matters most); C, the build date and time (readable, but two builds of the same data get different labels); D, DVC, the usual tool to version data next to git (it needs a separate store for the data, which cannot go in the public repository under REE's terms: S3 on AWS, with setup and possible cost, for a few MB).
+- **Decision**: `data-`, the newest delivery day in the table and the first 8 hex digits of the SHA-256 of the clean table written as CSV in a fixed order (series, period start, revision), for example `data-2026-12-07-c6a90843`: the day is for people ("data up to 7 December"), the fingerprint tells apart two versions of the same day (a day loaded again, a fixed reader). It is stored in the Parquet file's metadata, in each build report and printed by the commands that read the table.
+- **Alternatives**: B, a fingerprint of the original files (catches new downloads but not a change in how they are read, the case that matters most); C, the build date and time (readable, but two builds of the same data get different labels); a sequential number such as `data-v12` (short, but the number depends on how many builds each machine did: the same data could be `data-v3` elsewhere); the fingerprint alone with a readable summary beside it in the reports (first proposal, `data-c6a9084334e2`: Juan found it unreadable when shown alone); D, DVC, the usual tool to version data next to git (it needs a separate store for the data, which cannot go in the public repository under REE's terms: S3 on AWS, with setup and possible cost, for a few MB).
 - **Why**: it is the only option that answers "is this the same data?": same content, same label on any machine, even rebuilt from scratch; one changed value changes it. Free, in about a second.
 - **Consequences**: the label says which data, not which model: two models trained on the same data share it, which shows the comparison is fair. Models are told apart by their training record in step 3.2 (run identifier, model and parameters, git commit and this data label). Test T-69.

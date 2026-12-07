@@ -27,8 +27,9 @@ version seen, and carries the flag (Juan's choice, 7 Dec 2026): version 1 is unk
 day is counted in the build report.
 
 Days in quarantine (step 2.2, D-029) are left out (test T-68). The data version is
-`data-` + the first 12 hex digits of the SHA-256 of the table written as CSV in a fixed
-order: the same content gives the same label on any machine (test T-69).
+`data-<newest delivery day>-<first 8 hex digits of the SHA-256 of the table written as CSV
+in a fixed order>`: readable, and the same content gives the same label on any machine
+(test T-69).
 """
 
 import hashlib
@@ -223,13 +224,17 @@ def leave_out_quarantine(table: pl.DataFrame, quarantine: pl.DataFrame) -> pl.Da
 
 
 def data_version(table: pl.DataFrame) -> str:
-    """`data-` + 12 hex digits of the SHA-256 of the table's content in a fixed order."""
+    """`data-<last delivery day>-<8 hex digits>`, for example `data-2026-12-07-c6a90843`:
+    the newest day in the table, for people, and the start of the SHA-256 of the table's
+    content in a fixed order, so the same label means the same data on any machine."""
     canonical = (
         table.select(CLEAN_SCHEMA.names())
         .sort("series", "delivery_start", "revision")
         .write_csv(datetime_format="%Y-%m-%dT%H:%M:%S%.6f%z")
     )
-    return "data-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
+    newest = table["delivery_day"].max()
+    day = newest.isoformat() if isinstance(newest, date) else "empty"
+    return f"data-{day}-{hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:8]}"
 
 
 def build_table(
