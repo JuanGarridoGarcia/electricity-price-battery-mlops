@@ -30,7 +30,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
 | 2.1 Idempotent daily ingestion | Done | #13 | D-024 to D-027; E-011 to E-014; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
 | 2.2 Data validation | Done | #14 | D-028 to D-030; E-015; T-58 to T-64 with T-01, T-03, T-04, T-06 and part of T-11 |
-| 2.3 Store with knowledge time | Pending | | |
+| 2.3 Store with knowledge time | Done | #16 | D-032 to D-034; T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
 | 2.4 Features without leakage | Pending | | |
 | 2.5 Exploration guided by the decision | Pending | | |
 | 3.1 Rolling-origin backtest | Pending | | |
@@ -167,3 +167,21 @@ The question of the phase: do the data arrive right every day, and do we know wh
 - Error: E-015 (MIBGAS's 2021 CSV had no price for 1 January to 1 February 2021; fixed by D-030).
 - Two changes from the list Juan approved, both found while running the rules on the real history: a gas day without a price is a warning (rule R-19) and not a critical missing value, because those are days without trades (26 in 2015 to 2019) and approved test T-09 already says that the last price is carried; and R-06 (missing values) covers electricity prices and forecasts.
 - Tests: T-58 to T-64, plus T-01, T-03, T-04, T-06 and the "no missing day" part of T-11; the part of T-11 at decision time waits for the decision on missing data at decision time, after the review of D-004.
+
+### Step 2.3 Store with knowledge time
+
+```
+ raw tables + quarantine
+   --(first value of a period: calendar hour of D-032; a later, different value: our download)-->
+   data/clean/observations.parquet     one long table (D-033), version label in its metadata (D-034)
+   data/clean/reports/clean_<UTC time>.json   rows per series, revisions, flagged and left-out days
+     --(clean/query.py: as_of, price_at, gas_at, missing_at, inputs)-->  backtest and daily run
+```
+
+- Code: `src/electricity_battery/clean/` (`calendar.py` series and hours, `table.py` build and version label, `query.py` the only reader); commands `make clean-data` (`electricity-battery build-clean`) and `make inputs DATE=... PLAN=official|fallback` (what a plan may use, as known at its hour). `make ingest` and `make backfill` rebuild the clean table after validating; the daily load also reports values still missing after their calendar hour.
+- Knowledge hours (D-032, Madrid time): REE's forecasts for delivery day X at 11:00 on X - 1; ESIOS's price of X at 14:30 on X - 1; OMIE's price of X at 15:30 on X - 1; gas for delivery on X at 09:45 on X. A revision counts from our download (read from the landing card), never before the calendar hour, and knowledge never goes back within a period.
+- The query (D-033) returns, for each series and period, the last value known at hour H (inclusive). It refuses an hour without a time zone. Plans: fallback 10:00 and official 11:00 on decision day D (D-031). At 11:00 on D a plan sees the prices of D and earlier, the gas of D and REE's forecasts for D+1; never a price of D+1, which is the target. OMIE's price falls back to ESIOS only when OMIE is still missing after its 15:30 hour (T-15); gas older than 3 days warns, older than 7 is critical (T-09).
+- Real history (7 Dec 2026): 645,728 rows in 4 MB, built in about 4 s, version `data-c6a9084334e2` at that date (it changes with each new day). No revision in the history: it was all downloaded on 6 December 2026, so every value is a first version. Four OMIE days only exist as version 2 or 3 (7 Jan 2020, 28 May 2023, 30 Oct 2025, 27 Nov 2025): flagged `first_version_not_seen` and kept (Juan's choice). The network test T-07 checks the whole history: no value before its calendar hour, no price of X known at 11:00 on X - 1, and every 29th day through the daily query for both plans (45 s).
+- Not in the clean table: MIBGAS's reference price (only in the workbook of a closed year, so it cannot be had live: it stays in the raw table, D-032) and REE's rolling forecasts (refused, T-08).
+- Limit: the hours were measured in December 2026. Whether REE published at the same hour in earlier years is checked against ENTSO-E's record of submission times when that source is loaded.
+- Tests: T-65 to T-72, plus T-07, T-08, T-15 and the decision-time parts of T-09, T-11 and T-12. The test list had two review passes; the second, asked by Juan, looked for every way leakage could slip in. Five faults were planted in the code (a query one minute too generous, revisions with the calendar hour, no wait for OMIE's hour before the fallback, knowledge going back in time, hours read as UTC): each one made tests fail.
