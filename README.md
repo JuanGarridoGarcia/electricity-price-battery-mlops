@@ -14,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing) and phase F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) are done. Phase F2 (data) is under way: step 2.1, the daily ingestion of OMIE, ESIOS and MIBGAS with the full history, is done; step 2.2, the validation rules that stop broken data ([data_validation.md](docs/data_validation.md)), is done; step 2.3, the clean data with the time each value became known, so that a backtest only sees what was known at decision time, is done; step 2.4, the features, each read as known at the plan's hour ([features.md](docs/features.md)), is done; step 2.5, the exploration of what moves the price and how much a battery is worth ([exploration.md](docs/exploration.md)), is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phases F0 (framing), F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) and F2 (data: daily ingestion, validation, knowledge times, features and exploration) are done. Phase F3 (forecasting) is under way: step 3.1, the rolling-origin backtest that replays each day with only what was known at decision time, with the test period locked in the code ([backtest.md](docs/backtest.md)), is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
@@ -47,6 +47,7 @@ make clean-data                               # clean table with knowledge times
 make inputs DATE=2026-12-07                   # what the 11:00 plan may use, as known at 11:00
 make features FROM=2019-01-01 TO=2026-12-06   # feature table, both plans (step 2.4)
 make exploration                              # run the step 2.5 notebook on DATA_DIR
+make backtest RECIPE=naive_daily PERIOD=validation   # replay a recipe day by day (step 3.1)
 make raw                                      # rebuild the tables from the downloaded files
 ```
 

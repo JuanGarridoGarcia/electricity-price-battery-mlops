@@ -51,6 +51,9 @@ Rules (tests T-36 to T-38):
 | [D-036](#d-036) | 2026-12-07 | 2.4 | Holidays: national holiday plus the share of peninsular demand on holiday | Active |
 | [D-037](#d-037) | 2026-12-07 | 2.5 | The perfect-foresight maximum lives in the package, solved with HiGHS | Active |
 | [D-038](#d-038) | 2026-12-07 | 2.5 | Validation and test periods kept; the share of the ceiling compares them | Active |
+| [D-039](#d-039) | 2026-12-07 | 3.1 | Backtest periods by delivery day; the test is locked in the code; a diagnostic run over 2020 to 2024 (C-12, part 1) | Active |
+| [D-040](#d-040) | 2026-12-07 | 3.1 | The training window is part of the recipe: expanding or rolling (C-12, part 2) | Active |
+| [D-041](#d-041) | 2026-12-07 | 3.1 | Retraining frequency is part of the recipe, on a fixed calendar and within a time budget (C-12, part 3) | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -472,3 +475,36 @@ Date: 2026-12-07 · Step: 2.5 · Status: Active
 - **Alternatives**: B, move both periods into the quarter-hour market (validation October 2025 to March 2026, test April to November 2026: the same market rules, but 6 and 8 months, noisier, and the test chosen after looking at it); C, alternate validation and test month by month in 2025 and 2026 (both see every season, but there is no untouched test at the end, Juan's safeguard).
 - **Why**: it keeps Juan's rule against choosing with the test data, keeps the periods long (euros are noisy, C-12), and the capture rate makes a cheap year and a dear year comparable.
 - **Consequences**: test euros will be higher than validation euros because the market paid more, not because the model improved; reports must say so. Step 3.1 fixes the exact dates and checks whether a model chosen on mostly hourly days loses capture rate on quarter-hour days.
+
+<a id="d-039"></a>
+## D-039. Backtest periods by delivery day; the test is locked in the code; a diagnostic run over 2020 to 2024 (C-12, part 1)
+
+Date: 2026-12-07 · Step: 3.1 · Status: Active
+
+- **Context**: a backtest replays the past as if it were live: for each day of a period, a recipe (features, algorithm, tuning, window and retraining frequency) is trained with what was known at the plan's hour on day D (D-031) and forecasts the prices of D + 1, which are then compared with the actual ones. D-013 and D-038 set a validation period (December 2024 to November 2025, to choose) and a test period (December 2025 to November 2026, used once at the end) and left the exact dates to this step. Juan asked whether the backtest is tied to the validation period: it is not, it can replay any day with history behind it; what changes is what each score is used for.
+- **Decision**: periods are counted by delivery day (the day whose prices are forecast; the decision is taken the day before) and live in one module: diagnostic 1 January 2020 to 30 November 2024 (1,796 days), validation 1 December 2024 to 30 November 2025 (365 days, 304 hourly and 61 quarter-hourly) and test 1 December 2025 to 30 November 2026 (365 days, all quarter-hourly). From 1 December 2026 on, days belong to the live period (F5 and F6), not to a new test. The engine refuses any day of the test period unless it is called with `--final`, which also refuses a working tree with uncommitted changes and appends one line to `docs/test_runs.md` (date, recipe, commit, data version). Diagnostic runs are marked as such: they show how a recipe behaves in other regimes (COVID, the gas crisis, the Iberian exception, atypical days as D-013 asked) and are never used to choose.
+- **Alternatives**: A, only the written rule (no work, but a range typed wrong looks at the test unnoticed); B, the lock in the code without the diagnostic run; C, the one chosen; hiding the test rows until the end was discussed and rejected (the live flow needs those same recent prices as features).
+- **Why**: the lock makes the code, not memory, keep Juan's safeguard of D-013, and leaves every use of the test in view in a pull request. The diagnostic run answers how the recipe copes with crises at little cost for cheap recipes.
+- **Consequences**: each model's test is the next day: a model trained with data up to D is scored on D + 1, which it has never seen. A recipe that needs to tune something does it either outside, with fixed settings compared over the validation period, or inside, each day, with a slice of its own past (for example its last 8 weeks); which one is decided in each model's step. No day before 1 December 2024 is scored with settings chosen on the validation period (that would use its future): diagnostic runs use settings fixed in advance or tuned with each day's own past. The score of the winning recipe on the validation period is optimistic (the choice saw all of it) and is never reported as the result; only the test score is. Tests T-90, T-91, T-97.
+
+<a id="d-040"></a>
+## D-040. The training window is part of the recipe: expanding or rolling (C-12, part 2)
+
+Date: 2026-12-07 · Step: 3.1 · Status: Active
+
+- **Context**: the window is the part of the past a recipe trains with on each day. An expanding window has a fixed start and grows every day (from 2019: about 6 years to forecast 15 March 2025, about 7 for 15 March 2026). A rolling window has a fixed length and its start moves (2 years: 15 March 2023 to 14 March 2025, then 15 March 2024 to 14 March 2026). The three candidates of D-013 (from 2019, from 2023, from 2019 with regime flags and weights for recent data) are all expanding. The reference LEAR of the literature is recalibrated daily with rolling windows: the review by Lago et al. (2021) combines windows of 8 weeks, 12 weeks, 3 years and 4 years, and averaging several windows tends to beat picking the best one afterwards; `epftoolbox` uses 1,092 days by default.
+- **Decision**: the engine supports both kinds, and the window is part of the recipe: a fixed start date or the last N delivery days. The candidates of D-013 are compared as written for every recipe; a recipe may also carry the rolling windows of its published definition (the LEAR), fixed in its step before any result is seen. No other windows are tried.
+- **Alternatives**: A, expanding only (simplest and true to D-013, but the LEAR of the literature could not be reproduced); B, rolling only (adapts by itself and keeps the training cost flat, but replaces D-013's candidates, forgets rare events such as the 2022 crisis and adds the length as one more setting).
+- **Why**: it keeps D-013 untouched and allows the genuine LEAR, the serious benchmark the neural network must beat (step 3.3). Limiting the windows to D-013's and the published ones keeps away the temptation to try windows until one wins.
+- **Consequences**: the window is chosen with D-013's rule (most euros per day on the validation period; within the noise, the simplest), once euros exist in step 4.3; phase 3 already shows each window's forecast error. Sources: [Lago et al., review and open benchmark](https://arxiv.org/abs/2008.08004), [epftoolbox LEAR](https://epftoolbox.readthedocs.io/en/latest/modules/lear/LEAR.html). Test T-93.
+
+<a id="d-041"></a>
+## D-041. Retraining frequency is part of the recipe, on a fixed calendar and within a time budget (C-12, part 3)
+
+Date: 2026-12-07 · Step: 3.1 · Status: Active
+
+- **Context**: retraining fits the model's weights again with new data; between two retrainings the last model keeps forecasting with each day's fresh features (yesterday's prices, REE's forecasts for tomorrow), only its weights are older. Re-tuning (choosing settings such as the depth of the trees with the recipe's inner validation) can be spaced further apart. Retraining every day costs 365 days x 2 plans x 3 windows = 2,190 fits per period: about an hour at 2 s per fit (the order of a LEAR) but days at a few minutes per fit (the order of a network) on the cloud machine's 4 cores (estimates, measured in each model's step).
+- **Decision**: each recipe declares its retraining every k days and its re-tuning every m days. Both fall on a fixed calendar (days 0, k, 2k... counted from the first day of the period), so a resumed or repeated run fits on the same days. Cheap recipes retrain every day; expensive ones take the shortest frequency that fits the budget: one validation run (365 days, both plans, one window) takes at most 2 hours on the cloud machine; if it takes longer, the frequency is lowered and the change written down. The live flow uses the same frequency as the backtest.
+- **Alternatives**: A, every day for every recipe (most faithful, but days of computing for the network and LightGBM); B, one fixed frequency for all, for example weekly (all compared alike, but it handicaps the LEAR, which the literature retrains daily and is cheap).
+- **Why**: it is the first impression of C-12 (the LEAR daily, the rest monthly), but measured instead of assumed, and a fixed calendar keeps runs reproducible.
+- **Consequences**: the run record stores k, m and the run time, and warns (without failing) when a validation run passes 2 hours. Tests T-95, T-96.

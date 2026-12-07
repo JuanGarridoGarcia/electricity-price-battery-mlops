@@ -29,6 +29,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-017](#e-017) | 2026-12-07 | 2.3 | D-032 counted on submission times that ENTSO-E's API does not give | Fixed |
 | [E-018](#e-018) | 2026-12-07 | 2.4 | An approved test said 23 April is a holiday in Catalonia | Fixed |
 | [E-019](#e-019) | 2026-12-07 | 2.4 | A day without any price gave a mean of NaN instead of an empty value | Fixed before any commit |
+| [E-020](#e-020) | 2026-12-07 | 3.1 | An approved test asked for a 92-quarter clock-change day, which only exists in the locked test period | Fixed |
+| [E-021](#e-021) | 2026-12-07 | 3.1 | The first engine filtered knowledge times itself and imported the feature builder | Fixed before any commit |
+| [E-022](#e-022) | 2026-12-07 | 3.1 | pytest tried to collect the error class `TestLockedError` as a test | Fixed before any commit |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -225,3 +228,33 @@ Date: 2026-12-07 · Step: 2.4 · Status: Fixed before any commit
 - **Cause**: the time-weighted mean divided a sum of nothing (0) by a total weight of nothing (0).
 - **Fix**: `_time_weighted_mean` returns empty when there is no value.
 - **Prevention**: T-83 (missing data) checks that every price feature is empty, never NaN or zero, when the prices are missing; T-85 checks that the real feature table has no NaN.
+
+<a id="e-020"></a>
+## E-020. An approved test asked for a 92-quarter clock-change day, which only exists in the locked test period
+
+Date: 2026-12-07 · Step: 3.1 · Status: Fixed
+
+- **Symptom**: T-94, as presented to Juan and approved, computes a constant model's MAE by hand on "an hourly day, a 96-quarter day and a 92-quarter clock-change day". Writing it, the only 92-quarter day of the market (spring clock change in quarter-hours) turned out to be 29 March 2026, inside the test period that D-039 locks.
+- **Cause**: the list was written from the kinds of day of D-003 without checking their dates against the periods decided minutes before.
+- **Fix**: T-94 uses the autumn clock-change day of 26 October 2025 (100 quarter-hours, in validation), which tests the same thing: a day whose length is not 24 hours. The 92-quarter day is still covered by the feature tests (T-01, T-76). Juan was told when it was found.
+- **Prevention**: none automatic; when a test needs a particular day, its date is checked against the locked test period before the list is presented.
+
+<a id="e-021"></a>
+## E-021. The first engine filtered knowledge times itself and imported the feature builder
+
+Date: 2026-12-07 · Step: 3.1 · Status: Fixed before any commit
+
+- **Symptom**: the first version of `backtest/engine.py` failed T-70 (only `clean/query.py` compares knowledge times) and T-86 (only the feature store imports the feature builder).
+- **Cause**: the engine picked the training prices with its own `known_at <= decision time` filter, and imported two column lists from `features/build.py` to know which columns to poison.
+- **Fix**: the training prices come from `clean.query.as_of` (the label history keeps the clean table's columns for that), and the poison only spares `resolution_min`, the one numeric key.
+- **Prevention**: T-70 and T-86 caught it, as designed: a second place that decides what is known would let the backtest and the daily run see different things.
+
+<a id="e-022"></a>
+## E-022. pytest tried to collect the error class `TestLockedError` as a test
+
+Date: 2026-12-07 · Step: 3.1 · Status: Fixed before any commit
+
+- **Symptom**: importing the lock's error class into the test module stopped the collection with "cannot collect test class 'TestLockedError'" (the project turns warnings into errors).
+- **Cause**: pytest collects every class whose name starts with `Test`.
+- **Fix**: the class is `LockedPeriodError`.
+- **Prevention**: the strict pytest configuration (`--strict-markers`, warnings as errors) is what made it visible; names of code classes avoid the `Test` prefix.

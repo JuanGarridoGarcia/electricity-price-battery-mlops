@@ -1,0 +1,477 @@
+"""The backtest engine: for each delivery day of a period, the recipe gets only what was
+known at the plan's hour of the day before, (re)trains on its calendar and forecasts
+(D-039 to D-041).
+
+`forecast_day` is the step of one day; the engine repeats it, and the live flow (F5) will
+call it once a day, so both compute the same thing (test T-101).
+
+Leakage is stopped twice: training rows are delivery days up to the decision day inside the
+window, and their target is the version of OMIE's price known at the decision time (D-032).
+Every run also audits a few days by poisoning the future (test T-92).
+"""
+
+import hashlib
+import json
+import logging
+import random
+import subprocess
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+
+from electricity_battery.backtest import metrics
+from electricity_battery.backtest.periods import PERIODS, VALIDATION, check_lock, touches_test
+from electricity_battery.backtest.recipes import Model, Recipe
+from electricity_battery.clean.calendar import OMIE_ES
+from electricity_battery.clean.query import as_of, decision_time
+from electricity_battery.clean.table import VERSION_KEY, read_clean
+from electricity_battery.features.labels import TARGET, label_history
+from electricity_battery.features.store import features_path
+from electricity_battery.ingest.tables import RawStore
+
+log = logging.getLogger(__name__)
+
+BUDGET_SECONDS = 2 * 60 * 60  # one validation run of one window (D-041)
+AUDIT_DAYS = 5
+AUDIT_SEED = 2026
+DAY_COLUMNS = (
+    "decision_day",
+    "plan",
+    "delivery_day",
+    "delivery_start",
+    "resolution_min",
+    "quarter_hour_market",
+    "iberian_exception",
+)
+TEST_LOG = Path("docs/test_runs.md")
+
+
+class BacktestError(RuntimeError):
+    """The backtest cannot run as asked."""
+
+
+class LeakError(BacktestError):
+    """A forecast changed when only the future changed (test T-92)."""
+
+
+class NotReproducibleError(BacktestError):
+    """The same day, with the same data, gave two different forecasts (test T-92)."""
+
+
+# ---------------------------------------------------------------- data
+
+
+@dataclass(frozen=True)
+class BacktestData:
+    """What the engine holds: the feature table (both plans), every version of the target
+    with the time it became known, and the data version (D-034)."""
+
+    features: pl.DataFrame
+    history: pl.DataFrame  # OMIE's price of Spain, every version, clean-table columns
+    version: str
+
+    def final_labels(self) -> pl.DataFrame:
+        """The last version of each price: what the battery is paid with, used to score."""
+        final = self.history.unique(subset=["delivery_start"], keep="last", maintain_order=True)
+        return final.select("delivery_start", pl.col("value").alias(TARGET))
+
+
+def load_data(store: RawStore) -> BacktestData:
+    """The stored features and the target history, refused if they come from different
+    versions of the clean table."""
+    clean = read_clean(store)
+    path = features_path(store)
+    if not path.exists():
+        raise BacktestError(f"no feature table in {path}: run `make features`")
+    built_from = pl.read_parquet_metadata(path).get(VERSION_KEY, "unknown")
+    if built_from != clean.version:
+        raise BacktestError(
+            f"the feature table was built from {built_from} but the clean table is "
+            f"{clean.version}: run `make features` again"
+        )
+    return BacktestData(pl.read_parquet(path), label_history(clean.table), clean.version)
+
+
+def training_rows(
+    data: BacktestData, recipe: Recipe, decision_day: date, plan: str
+) -> pl.DataFrame:
+    """The rows a recipe may train with on `decision_day`: its plan, delivery days inside
+    its window up to the decision day, each with the version of the price known at the
+    plan's hour (test T-93)."""
+    at = decision_time(decision_day, plan)
+    first = recipe.window.first_day(decision_day)
+    rows = data.features.filter(
+        (pl.col("plan") == plan) & pl.col("delivery_day").is_between(first, decision_day)
+    )
+    known = as_of(data.history, at, [OMIE_ES.name]).select(
+        "delivery_start", pl.col("value").alias(TARGET)
+    )
+    return rows.join(known, on="delivery_start", how="inner").sort("delivery_start")
+
+
+def prediction_rows(data: BacktestData, decision_day: date, plan: str) -> pl.DataFrame:
+    """The rows to forecast on `decision_day`: every period of the next day, as known at
+    the plan's hour; never the target (test T-93)."""
+    rows = data.features.filter(
+        (pl.col("decision_day") == decision_day) & (pl.col("plan") == plan)
+    ).sort("delivery_start")
+    return rows.drop(TARGET, strict=False)
+
+
+def forecast_day(model: Model, rows: pl.DataFrame) -> pl.Series:
+    """The model's forecast for `rows`, checked: one value per row, null allowed (counted
+    as missing), NaN and infinity refused (test T-98)."""
+    predicted = model.predict(rows)
+    if len(predicted) != rows.height:
+        raise BacktestError(f"the model gave {len(predicted)} forecasts for {rows.height} rows")
+    values = predicted.cast(pl.Float64).alias("prediction")
+    bad = values.drop_nulls().filter(~values.drop_nulls().is_finite())
+    if len(bad):
+        raise BacktestError(f"the model gave {len(bad)} forecasts that are NaN or infinite")
+    return values
+
+
+# ---------------------------------------------------------------- the run's identity
+
+
+def git_commit(repo: Path | None = None) -> str:
+    """The commit of the code, with `-dirty` if tracked files changed; `unknown` outside
+    a git checkout (the Docker image)."""
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],  # noqa: S607 (git from PATH, read-only)
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],  # noqa: S607
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except OSError, subprocess.CalledProcessError:
+        return "unknown"
+    return f"{head}-dirty" if status else head
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    """Everything that defines a run; its hash is the run id (test T-97)."""
+
+    recipe: str
+    params: Mapping[str, Any]
+    window: str
+    refit_every: int
+    retune_every: int
+    plan: str
+    period: str
+    first: date
+    last: date
+    data_version: str
+    commit: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "recipe": self.recipe,
+            "params": dict(self.params),
+            "window": self.window,
+            "refit_every": self.refit_every,
+            "retune_every": self.retune_every,
+            "plan": self.plan,
+            "period": self.period,
+            "first": self.first.isoformat(),
+            "last": self.last.isoformat(),
+            "data_version": self.data_version,
+            "commit": self.commit,
+        }
+
+    def run_id(self) -> str:
+        text = json.dumps(self.as_dict(), sort_keys=True, default=str)
+        digest = hashlib.sha256(text.encode()).hexdigest()[:12]
+        return f"{self.recipe}-{self.plan}-{self.period}-{digest}"
+
+
+def period_of(first: date, last: date) -> str:
+    for period in PERIODS.values():
+        if (first, last) == (period.first, period.last):
+            return period.name
+    return "custom"
+
+
+# ---------------------------------------------------------------- the run
+
+
+@dataclass
+class RunResult:
+    run_id: str
+    folder: Path
+    predictions: pl.DataFrame
+    summary: dict[str, Any]
+    fits: int = 0
+    audit: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class _Fitter:
+    """Fits on the calendar of D-041 and remembers the model in use and the tunings."""
+
+    recipe: Recipe
+    data: BacktestData
+    plan: str
+    days: list[date]
+    folder: Path | None
+    fits: int = 0
+    model: Model | None = None
+    fitted_at: int | None = None
+    empty: bool = False
+
+    def _tuning_path(self, index: int) -> Path | None:
+        if self.folder is None:
+            return None
+        return self.folder / "tuning" / f"{self.days[index].isoformat()}.json"
+
+    def _stored_tuning(self, index: int) -> Mapping[str, Any] | None:
+        path = self._tuning_path(index)
+        if path is None or not path.exists():
+            return None
+        loaded: Mapping[str, Any] = json.loads(path.read_text())
+        return loaded
+
+    def _fit(self, index: int, tuning: Mapping[str, Any] | None) -> Model | None:
+        decision_day = self.days[index] - timedelta(days=1)
+        train = training_rows(self.data, self.recipe, decision_day, self.plan)
+        if train.is_empty():
+            return None
+        self.fits += 1
+        model = self.recipe.fit(train, tuning)
+        path = self._tuning_path(index)
+        if tuning is None and path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(dict(model.tuning), sort_keys=True, default=str))
+        return model
+
+    def _tuning_for(self, refit: int) -> Mapping[str, Any] | None:
+        """The tuning a fit on day `refit` uses: None on a re-tuning day without a stored
+        tuning (the recipe tunes), otherwise the stored tuning of the last re-tuning day."""
+        retune = refit - refit % self.recipe.retune_every
+        stored = self._stored_tuning(retune)
+        if stored is not None or retune == refit:
+            return stored
+        model = self._fit(retune, None)  # resumed after the re-tuning day: tune again
+        return None if model is None else dict(model.tuning)
+
+    def model_for(self, index: int) -> Model | None:
+        refit = index - index % self.recipe.refit_every
+        if self.fitted_at != refit:
+            self.model = self._fit(refit, self._tuning_for(refit))
+            self.fitted_at = refit
+        return self.model
+
+
+def _check_recipe(recipe: Recipe) -> None:
+    if recipe.refit_every < 1 or recipe.retune_every < 1:
+        raise BacktestError("refit_every and retune_every must be at least 1")
+    if recipe.retune_every % recipe.refit_every:
+        raise BacktestError("retune_every must be a multiple of refit_every (D-041)")
+
+
+def _day_frame(rows: pl.DataFrame, prediction: pl.Series | None, note: str | None) -> pl.DataFrame:
+    frame = rows.select(DAY_COLUMNS)
+    empty = pl.Series("prediction", [None] * rows.height, pl.Float64)
+    values = prediction if prediction is not None else empty
+    return frame.with_columns(values.alias("prediction"), note=pl.lit(note, pl.String))
+
+
+def _one_day(
+    recipe: Recipe, data: BacktestData, plan: str, day: date, tuning: Mapping[str, Any] | None
+) -> pl.Series | None:
+    """A fresh fit and forecast for delivery day `day` (used by the audit)."""
+    decision_day = day - timedelta(days=1)
+    train = training_rows(data, recipe, decision_day, plan)
+    if train.is_empty():
+        return None
+    model = recipe.fit(train, tuning)
+    return forecast_day(model, prediction_rows(data, decision_day, plan))
+
+
+def poison_future(data: BacktestData, decision_day: date, seed: int) -> BacktestData:
+    """`data` with everything after `decision_day` replaced by noise: the target of every
+    delivery day after it, and every feature row of later decision days. The rows of the
+    day being forecast keep their features."""
+    rng = random.Random(seed)  # noqa: S311 (noise, not security)
+    later_target = pl.col("delivery_day") > decision_day
+    history = data.history.with_columns(
+        pl.when(later_target)
+        .then(pl.Series([rng.uniform(-500, 3000) for _ in range(data.history.height)]))
+        .otherwise(pl.col("value"))
+        .alias("value")
+    )
+    numeric = [
+        c for c, t in data.features.schema.items() if t.is_numeric() and c != "resolution_min"
+    ]
+    later_rows = pl.col("decision_day") > decision_day
+    noise = {
+        c: pl.when(later_rows)
+        .then(pl.Series([rng.uniform(-500, 3000) for _ in range(data.features.height)]))
+        .otherwise(pl.col(c))
+        .cast(data.features.schema[c], strict=False)
+        .alias(c)
+        for c in numeric
+    }
+    return replace(data, features=data.features.with_columns(**noise), history=history)
+
+
+def _same(a: pl.Series | None, b: pl.Series | None) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    return a.equals(b, check_names=False)
+
+
+def leak_audit(
+    recipe: Recipe, data: BacktestData, plan: str, days: list[date], n: int = AUDIT_DAYS
+) -> dict[str, Any]:
+    """Fit and forecast `n` days (fixed seed) twice with the real data and once with the
+    future poisoned. Different forecasts with the same data: not reproducible. Different
+    forecasts when only the future changed: a leak (test T-92)."""
+    pick = random.Random(AUDIT_SEED)  # noqa: S311 (a fixed sample of days, not a secret)
+    chosen = sorted(pick.sample(days, min(n, len(days))))
+    for day in chosen:
+        decision_day = day - timedelta(days=1)
+        first = _one_day(recipe, data, plan, day, None)
+        again = _one_day(recipe, data, plan, day, None)
+        if not _same(first, again):
+            raise NotReproducibleError(
+                f"{recipe.name} gave two different forecasts for {day} with the same data: "
+                "fix its random seeds before the backtest can audit it"
+            )
+        poisoned = poison_future(data, decision_day, seed=AUDIT_SEED + day.toordinal())
+        if not _same(first, _one_day(recipe, poisoned, plan, day, None)):
+            raise LeakError(
+                f"{recipe.name}: the forecast for {day} changed when only data after "
+                f"{decision_day} changed: it uses the future"
+            )
+    return {"days": [d.isoformat() for d in chosen], "result": "passed"}
+
+
+def _log_test_run(test_log: Path, spec: RunSpec, run_id: str) -> None:
+    if not test_log.exists():
+        raise BacktestError(f"the test-run log {test_log} is missing")
+    line = (
+        f"| {datetime.now(UTC).strftime('%Y-%m-%d %H:%M')} UTC | {spec.recipe} | {spec.plan} "
+        f"| {spec.commit} | {spec.data_version} | {run_id} |\n"
+    )
+    with test_log.open("a") as handle:
+        handle.write(line)
+
+
+def run(
+    recipe: Recipe,
+    data: BacktestData,
+    plan: str,
+    first: date,
+    last: date,
+    out_root: Path,
+    *,
+    final: bool = False,
+    commit: str | None = None,
+    test_log: Path = TEST_LOG,
+    audit_days: int = AUDIT_DAYS,
+) -> RunResult:
+    """Backtest `recipe` for `plan` over delivery days `first` to `last`. Results go to
+    `out_root/<run id>`; a run that stopped half way goes on from the first missing day
+    and gives the same result as one that never stopped (test T-96)."""
+    _check_recipe(recipe)
+    if first > last:
+        raise BacktestError(f"the range starts ({first}) after it ends ({last})")
+    check_lock(first, last, final=final)
+    commit = commit if commit is not None else git_commit()
+    if final and (commit == "unknown" or commit.endswith("-dirty")):
+        raise BacktestError(
+            "a final run needs committed code, so the commit in the test log is the code that "
+            f"ran (commit: {commit})"
+        )
+    spec = RunSpec(
+        recipe.name,
+        recipe.params(),
+        recipe.window.describe(),
+        recipe.refit_every,
+        recipe.retune_every,
+        plan,
+        period_of(first, last),
+        first,
+        last,
+        data.version,
+        commit,
+    )
+    run_id = spec.run_id()
+    folder = out_root / run_id
+    days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    started = time.perf_counter()
+
+    # The audit runs once per run id: a resumed run keeps the result it already has.
+    audit_path = folder / "audit.json"
+    if audit_path.exists():
+        audit = json.loads(audit_path.read_text())
+    else:
+        audit = leak_audit(recipe, data, plan, days, audit_days) if audit_days else {}
+    if final and touches_test(first, last):
+        _log_test_run(test_log, spec, run_id)
+
+    folder.mkdir(parents=True, exist_ok=True)
+    audit_path.write_text(json.dumps(audit, sort_keys=True))
+    (folder / "spec.json").write_text(json.dumps(spec.as_dict(), indent=2, sort_keys=True))
+    fitter = _Fitter(recipe, data, plan, days, folder)
+    for index, day in enumerate(days):
+        path = folder / "days" / f"{day.isoformat()}.parquet"
+        if path.exists():
+            continue
+        decision_day = day - timedelta(days=1)
+        rows = prediction_rows(data, decision_day, plan)
+        model = fitter.model_for(index)
+        if model is None:
+            frame = _day_frame(rows, None, "no training data")
+        else:
+            frame = _day_frame(rows, forecast_day(model, rows), None)
+        RawStore.write_safely(frame, path)
+
+    seconds = time.perf_counter() - started
+    predictions = _scored(folder, days, data)
+    summary = metrics.summary(predictions)
+    summary.update(
+        run_id=run_id,
+        spec=spec.as_dict(),
+        fits=fitter.fits,
+        seconds=round(seconds, 1),
+        leak_audit=audit,
+        days_without_training=predictions.filter(pl.col("note") == "no training data")
+        .get_column("delivery_day")
+        .n_unique(),
+        use=PERIODS[spec.period].use if spec.period in PERIODS else "custom range",
+    )
+    if spec.period == VALIDATION.name and seconds > BUDGET_SECONDS:
+        summary["warning"] = (
+            f"the run took {seconds / 3600:.1f} h, over the 2 h budget of D-041: lower the "
+            "retraining frequency"
+        )
+    overall = summary["overall"]
+    if isinstance(overall, dict) and (overall.get("coverage") or 0) < metrics.COVERAGE_WARNING:
+        summary["coverage_warning"] = "less than 99 % of the time was scored"
+    RawStore.write_safely(predictions, folder / "predictions.parquet")
+    (folder / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True, default=str))
+    return RunResult(run_id, folder, predictions, summary, fitter.fits, audit)
+
+
+def _scored(folder: Path, days: list[date], data: BacktestData) -> pl.DataFrame:
+    frames = [pl.read_parquet(folder / "days" / f"{d.isoformat()}.parquet") for d in days]
+    predictions = pl.concat(frames, how="vertical")
+    final = data.final_labels()
+    scored = predictions.join(final, on="delivery_start", how="left")
+    return scored.with_columns(error=pl.col("prediction") - pl.col(TARGET))
