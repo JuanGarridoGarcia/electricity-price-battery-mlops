@@ -40,4 +40,4 @@ Every euro figure is the **ceiling**: what the reference battery of [battery.md]
    | first half (Dec - May) | 182 | 51.3 | 39.7 | 91.8 | 135.3 | 33 - 256 | 82 |
    | second half (Jun - Nov) | 183 | 128.4 | 68.9 | 183.7 | 297.4 | 151 - 430 | 39 |
 
-   The test period's ceiling is 38 % higher, almost all of it from the second half (gas). And the validation period is hourly for 304 of its 365 days, while the test is all quarter-hours (F0: deciding per quarter-hour adds about 4 %). Euros alone would not compare across the two periods; the share of the ceiling captured does. How to treat this is decision D-038.
+   The test period's ceiling is 38 % higher, almost all of it from the second half (gas). And the validation period is hourly for 304 of its 365 days, while the test is all quarter-hours (F0: deciding per quarter-hour adds about 4 %). Euros alone would not compare across the two periods; the share of the ceiling captured does. Decision D-038: the periods stay, and they are compared through the share of the ceiling captured, with the euros beside it.
