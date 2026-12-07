@@ -14,7 +14,7 @@ TEST_IMAGE ?= electricity-battery:test
 DOCKER_BUILD_FLAGS ?=
 
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
-	test-network ingest backfill validate clean-data inputs raw data-pull data-push
+	test-network ingest backfill validate clean-data inputs features raw data-pull data-push
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -77,6 +77,9 @@ clean-data: ## Build the clean table with its knowledge times and data version (
 
 inputs: ## What a plan may use, as known at its hour: make inputs DATE=2026-12-07 [PLAN=fallback]
 	$(UV) electricity-battery inputs --date $(DATE) --plan $(or $(PLAN),official)
+
+features: ## Feature table of a range of decision days, both plans (step 2.4): make features FROM=2019-01-01 TO=2026-12-06
+	$(UV) electricity-battery features --from $(FROM) --to $(TO)
 
 raw: ## Rebuild the raw tables from the landing files (seconds)
 	$(UV) electricity-battery rebuild-raw

@@ -31,7 +31,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 2.1 Idempotent daily ingestion | Done | #13 | D-024 to D-027; E-011 to E-014; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
 | 2.2 Data validation | Done | #14 | D-028 to D-030; E-015; T-58 to T-64 with T-01, T-03, T-04, T-06 and part of T-11 |
 | 2.3 Store with knowledge time | Done | #16 | D-032 to D-034; T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
-| 2.4 Features without leakage | Pending | | |
+| 2.4 Features without leakage | Done | #17 | D-035, D-036; T-73 to T-86 |
 | 2.5 Exploration guided by the decision | Pending | | |
 | 3.1 Rolling-origin backtest | Pending | | |
 | 3.2 Baselines and tracking | Pending | | |
@@ -183,5 +183,20 @@ The question of the phase: do the data arrive right every day, and do we know wh
 - The query (D-033) returns, for each series and period, the last value known at hour H (inclusive). It refuses an hour without a time zone. Plans: fallback 10:00 and official 11:00 on decision day D (D-031). At 11:00 on D a plan sees the prices of D and earlier, the gas of D and REE's forecasts for D+1; never a price of D+1, which is the target. OMIE's price falls back to ESIOS only when OMIE is still missing after its 15:30 hour (T-15); gas older than 3 days warns, older than 7 is critical (T-09).
 - Real history (7 Dec 2026): 645,728 rows in 4 MB, built in about 4 s, version `data-2026-12-07-c6a90843` at that date (it changes with each new day). No revision in the history: it was all downloaded on 6 December 2026, so every value is a first version. Four OMIE days only exist as version 2 or 3 (7 Jan 2020, 28 May 2023, 30 Oct 2025, 27 Nov 2025): flagged `first_version_not_seen` and kept (Juan's choice). The network test T-07 checks the whole history: no value before its calendar hour, no price of X known at 11:00 on X - 1, and every 29th day through the daily query for both plans (45 s).
 - Not in the clean table: MIBGAS's reference price (only in the workbook of a closed year, so it cannot be had live: it stays in the raw table, D-032) and REE's rolling forecasts (refused, T-08).
-- Limit: the hours were measured in December 2026. Whether REE published at the same hour in earlier years is checked against ENTSO-E's record of submission times when that source is loaded.
+- Limit: the hours were measured in December 2026. ENTSO-E's API does not give submission times (see the correction to D-032), so REE's hours of earlier years cannot be checked; the margin and D-031's retries until 11:30 are the guard.
 - Tests: T-65 to T-72, plus T-07, T-08, T-15 and the decision-time parts of T-09, T-11 and T-12. The test list had two review passes; the second, asked by Juan, looked for every way leakage could slip in. Five faults were planted in the code (a query one minute too generous, revisions with the calendar hour, no wait for OMIE's hour before the fallback, knowledge going back in time, hours read as UTC): each one made tests fail.
+
+### Step 2.4 Features without leakage
+
+```
+ clean table --(clean/query.py: as_of_many, at the plan's hour)--> features/build.py
+   one row per decision day D, plan (10:00 or 11:00) and period of D+1 (D-035)
+   --> data/features/features.parquet   with the data version (D-034) in its metadata
+ features/labels.py: OMIE's final price of each period, joined for training and evaluation only
+```
+
+- Code: `src/electricity_battery/features/` (`build.py` the features and their groups, `holidays_es.py` holidays, `labels.py` the target, `store.py` the stored table); command `make features FROM=... TO=...` (`electricity-battery features`). Every feature, with its group, plans, formula and knowledge time: [features.md](features.md).
+- Groups (D-012): calendar (with holidays, D-036), prices of Spain, REE's forecasts, gas, regimes, and Portugal, off in the base model and kept for the ablation. France will be a group once ENTSO-E's publication hours are measured (thread of probes, 7 Dec 2026).
+- The fallback plan differs from the official one only by REE's forecasts for D+1, empty in its rows. Not features: the price of the delivery day (same auction), the gas crisis and the blackout (dated after the fact; evaluation only), MIBGAS's reference price and REE's rolling forecasts (not known live).
+- Real history (7 Dec 2026, data `data-2026-12-07-c6a90843`): decision days 1 Jan 2019 to 5 Dec 2026, 201,222 rows in 2.7 s. Empty values only where expected: the D+1 forecasts in the 100,611 fallback rows and `gas_change_7d` in 48 rows (gas missing a week before). Every price of D came from OMIE. The network test T-85 checks the whole history and poisons the future on 20 real days (25 s).
+- Tests: T-73 to T-86. T-73 replaces everything known after the plan's hour with nonsense, plus a made-up later version of every period, on 50 days (clock changes and the move to quarter-hours included), and no feature may change. The made-up prices say where they come from (day, hour and quarter), so every lookup is checked by hand. Faults planted in the code to check the tests: reading one hour after the plan's hour (T-73, T-75, T-78 fail), no spring clock-change rule (T-76), a week mean that counts periods instead of time (T-77). Writing the tests found one fault: a day without any price gave a mean of NaN instead of empty; fixed.
