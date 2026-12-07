@@ -27,12 +27,12 @@ repos:
       - id: gitleaks
 
   # Work notebooks are stored without outputs. Notebooks that report results keep them; the
-  # list is explicit: today only the F0 data audit.
+  # list is explicit: the F0 data audit and the F2 exploration (step 2.5).
   - repo: https://github.com/kynan/nbstripout
     rev: da2cc151867afb69f79efbc67ef466593635acf5  # frozen: 0.9.2
     hooks:
       - id: nbstripout
-        exclude: ^analysis/f0/audit/data_audit\.ipynb$
+        exclude: ^analysis/(f0/audit/data_audit|f2/exploration)\.ipynb$
 
   # ruff and mypy run from the project environment, so the versions are the ones pinned in
   # uv.lock (one source of truth) and mypy sees the installed libraries.

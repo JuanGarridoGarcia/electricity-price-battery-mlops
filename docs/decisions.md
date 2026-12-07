@@ -49,6 +49,7 @@ Rules (tests T-36 to T-38):
 | [D-034](#d-034) | 2026-12-07 | 2.3 | Data version: the newest day plus a fingerprint of the clean table's content | Active |
 | [D-035](#d-035) | 2026-12-07 | 2.4 | Feature table: one row per decision day, plan and period of the delivery day | Active |
 | [D-036](#d-036) | 2026-12-07 | 2.4 | Holidays: national holiday plus the share of peninsular demand on holiday | Active |
+| [D-037](#d-037) | 2026-12-07 | 2.5 | The perfect-foresight maximum lives in the package, solved with HiGHS | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -448,3 +449,14 @@ Date: 2026-12-07 · Step: 2.4 · Status: Active
 - **Alternatives**: A, national holidays only (simple, but Maundy Thursday, a holiday for 70 % of demand, would look like a working day); C, one column per region (15 columns that the model would have to learn to weigh, with few examples each). For the weights: population from INE (the first proposal: it measures people, not electricity, and ine.es cannot be reached from the cloud environment), or every region including the islands (they are not in the auction).
 - **Why**: one number says how much of the demand that sets the price is resting, which is what moves the price; REE's regional demand adds up to the peninsular total (240.5 against 240.6 TWh in 2025), and its API is already a source of the project.
 - **Consequences**: the weights are fixed from 2025 for the whole history: shares move little from year to year (Catalonia 19.2 % in 2023, 18.8 % in 2025). Holidays are set by the gazettes in the autumn of the year before, so they are known in time. The library is a new dependency. Test T-79.
+
+<a id="d-037"></a>
+## D-037. The perfect-foresight maximum lives in the package, solved with HiGHS
+
+Date: 2026-12-07 · Step: 2.5 · Status: Active
+
+- **Context**: step 2.5 reports how much the battery could earn with the actual prices of each day (perfect foresight): the 100 % that every forecast is measured against. It is a linear programme per day (battery.md, section 2), and step 4.1 must later reach the same maximum with its optimiser. The question was where that calculation lives.
+- **Decision**: a small module of the package, `electricity_battery/battery/perfect.py`, with the programme of battery.md solved by HiGHS through `highspy` (MIT licence, 3 MB): `perfect_foresight(prices, dt)` gives the plan and its euros, `settle` the euros of any plan at given prices, `daily_maximum` one result per delivery day. The notebook of step 2.5 calls it; step 4.1 extends it (forecast prices in, plan out, settled with the actual prices).
+- **Alternatives**: B, the calculation inside the notebook with scipy, as in F0 (nothing new in the package, but step 4.1 would write it again and the two could drift apart, with the hand-case test outside the CI); C, the whole optimiser of step 4.1 now (opens its debates, solver, wear and end of day, and delays the exploration).
+- **Why**: one implementation, tested in the CI against the hand cases of step 0.3, that step 4.1 builds on. It only brings forward what F0 had already validated with the same solver.
+- **Consequences**: the solver of C-07 is HiGHS unless step 4.1 finds a reason to change. About 2 ms per day: the whole history (3,263 days) in 5 s. It gives 209.77 EUR/day from 1 October 2025 to 4 December 2026, the 209.8 that F0 found with other code. Tests T-87 to T-89.
