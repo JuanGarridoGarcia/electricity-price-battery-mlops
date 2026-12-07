@@ -9,6 +9,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from electricity_battery import __version__
+from electricity_battery.clean import query
+from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.ingest import datacopy, pipeline
 from electricity_battery.ingest.landing import LandingError
 from electricity_battery.ingest.readers import ReaderError
@@ -20,7 +22,7 @@ from electricity_battery.ingest.sources import (
     UrllibHttp,
 )
 from electricity_battery.ingest.tables import RawStore, StoreBusyError
-from electricity_battery.ingest.timeutil import MADRID
+from electricity_battery.ingest.timeutil import MADRID, days
 from electricity_battery.quality import validate as quality
 from electricity_battery.store import StoreError, check_store, data_dir
 
@@ -69,6 +71,46 @@ def _print_validation(result: quality.Result, *, every_warning: bool = True) -> 
     )
 
 
+def _build_clean(store: RawStore) -> None:
+    build = build_clean(store)
+    print(
+        f"clean table {build.version}: {build.table.height} rows; "
+        f"{len(build.first_version_not_seen)} OMIE days without version 1; "
+        f"{build.left_out.height} series-days left out by the quarantine; report {build.report}"
+    )
+
+
+def _print_gaps(store: RawStore, first: date, last: date) -> None:
+    """Values still missing after their calendar hour (test T-72). This compares the clock
+    with the calendar to watch the sources; it never feeds a decision."""
+    table = read_clean(store).table
+    gaps = query.calendar_gaps(
+        table, days(first, last), datetime.now(MADRID), quality.read_quarantine(store)
+    )
+    for gap in gaps:
+        print(f"warning: {gap.line()}", file=sys.stderr)
+
+
+def _print_inputs(store: RawStore, day: date, plan: str) -> int:
+    """What the plan of `day` may use, as known at the plan's hour (D-031), never at the
+    hour this command runs (test T-70)."""
+    clean = read_clean(store)
+    seen = query.inputs(clean.table, day, plan)
+    hour = seen.at.astimezone(MADRID)
+    print(f"data version {clean.version}; plan {plan} of {day}; known at {hour:%Y-%m-%d %H:%M %Z}")
+    for series, rows in sorted(seen.known.group_by("series").len().iter_rows()):
+        print(f"  {series}: {rows} periods known")
+    print(f"price of {day}: {seen.price.source or 'none'}")
+    if seen.price.warning:
+        print(f"warning: {seen.price.warning}", file=sys.stderr)
+    print(f"gas: {seen.gas.value} (delivery {seen.gas.delivery_day}, {seen.gas.age_days} days old)")
+    if seen.gas.level:
+        print(f"{seen.gas.level}: {seen.gas.message}", file=sys.stderr)
+    for item in seen.missing:
+        print(f"missing: {item}", file=sys.stderr)
+    return 1 if seen.missing or seen.gas.level == "critical" else 0
+
+
 def _print_copy(report: datacopy.CopyReport, verb: str) -> int:
     print(f"{verb}: {len(report.copied)} files, already there: {report.already_there}")
     for item in report.rejected:
@@ -102,6 +144,11 @@ def _parser() -> argparse.ArgumentParser:
     delete.add_argument("--date", type=_day, required=True)
 
     commands.add_parser("rebuild-raw", help="regenerate the raw tables from the landing files")
+    commands.add_parser("build-clean", help="build the clean table with its knowledge times")
+
+    plan = commands.add_parser("inputs", help="what a plan may use, as known at its hour")
+    plan.add_argument("--date", type=_day, required=True, help="the decision day, YYYY-MM-DD")
+    plan.add_argument("--plan", choices=sorted(query.PLANS), default="official")
 
     check = commands.add_parser("validate", help="check a range of days against the rules")
     check.add_argument("--from", dest="first", type=_day, required=True)
@@ -145,6 +192,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             loaded = _print_load(pipeline.load(store, _clients(sources), first, last, sources))
             result = quality.validate(store, first, last, sources)
             _print_validation(result)
+            _build_clean(store)
+            if args.command == "ingest":
+                _print_gaps(store, first, last)
             # The daily load stops on a critical finding; a backfill puts the day in
             # quarantine and goes on (D-029).
             if args.command == "ingest" and not result.ok:
@@ -165,11 +215,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             for name, rows in pipeline.rebuild(store).items():
                 print(f"{name}: {rows} rows")
             return 0
+        if args.command == "build-clean":
+            _build_clean(store)
+            return 0
+        if args.command == "inputs":
+            return _print_inputs(store, args.date, args.plan)
         if args.command == "data-push":
             return _print_copy(datacopy.push(store.landing.root, args.copy), "pushed")
         if args.command == "data-pull":
             return _print_copy(datacopy.pull(args.copy, store.landing.root), "pulled")
-    except (StoreBusyError, SourceError, ReaderError, LandingError) as error:
+    except (StoreBusyError, SourceError, ReaderError, LandingError, CleanError) as error:
         print(f"{args.command} failed: {error}", file=sys.stderr)
         return 1
     parser.error(f"unknown command {args.command}")  # pragma: no cover (argparse rejects first)

@@ -111,13 +111,16 @@ class RawStore:
         return sorted(int(p.name.split("=")[1]) for p in folder.glob("year=*") if p.is_dir())
 
     @staticmethod
-    def write_safely(frame: pl.DataFrame, target: Path) -> None:
+    def write_safely(
+        frame: pl.DataFrame, target: Path, metadata: dict[str, str] | None = None
+    ) -> None:
         """Write `frame` to `target` so that a reader sees the old file or the new one, never
-        half of one: write beside it, flush to disk, then rename over it."""
+        half of one: write beside it, flush to disk, then rename over it. `metadata` goes
+        into the Parquet footer."""
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
         try:
-            frame.write_parquet(temporary, statistics=True)
+            frame.write_parquet(temporary, statistics=True, metadata=metadata)
             with temporary.open("rb") as handle:
                 os.fsync(handle.fileno())
             temporary.replace(target)
