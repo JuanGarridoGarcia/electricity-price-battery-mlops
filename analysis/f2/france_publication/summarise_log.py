@@ -21,7 +21,7 @@ def main(path: str, days: list[str]) -> None:
             by_key[(r["delivery_day"], r["series"])].append(r)
     for (day, series), rs in sorted(by_key.items()):
         rs.sort(key=lambda r: r["probe_madrid"])
-        absent = [r["probe_madrid"][5:16] for r in rs if not r["hash"]]
+        absent = [r["probe_madrid"][5:16] for r in rs if not r["hash"] and r["http"] == "200"]
         last_absent = absent[-1] if absent else "-"
         events, prev = [], None
         for r in rs:
