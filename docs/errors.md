@@ -36,6 +36,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-024](#e-024) | 2026-12-08 | 3.2 | Two new tests computed their expected values with made-up data that did not hold what they assumed | Fixed before any commit |
 | [E-025](#e-025) | 2026-12-08 | 3.2 | The first MLflow logging could leave a half-logged run that was never completed | Fixed before any commit |
 | [E-026](#e-026) | 2026-12-08 | 3.2 | Docker could not build on the cloud machine: Docker Hub's pull limit, then a stale daemon file after the machine slept | Worked around |
+| [E-027](#e-027) | 2026-12-08 | 3.2 | An unchecked cause was given to Juan for the mixed naive's December 2024 error (holidays); the data shows wind spells | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -302,3 +303,13 @@ Date: 2026-12-08 · Step: 3.2 · Status: Worked around
 - **Cause**: Docker Hub limits anonymous pulls per address, and the cloud machine shares its address; when the machine is suspended, `dockerd` dies and leaves `/var/run/docker.pid` behind, which stops the next start.
 - **Fix**: waited for the limit to reset; removed the stale pid file and started `dockerd` again. The image was then measured (2.96 GB).
 - **Prevention**: on the cloud machine, remove `/var/run/docker.pid` before starting `dockerd` after a pause. The CI is not affected (GitHub's runners pull with their own limits).
+
+<a id="e-027"></a>
+## E-027. An unchecked cause was given to Juan for the mixed naive's December 2024 error (holidays); the data shows wind spells
+
+Date: 2026-12-08 · Step: 3.2 · Status: Fixed
+
+- **Symptom**: the message that announced pull request #20, and the first version of `docs/backtest.md`, said the mixed naive lost in December 2024 "because of the holidays".
+- **Cause**: a plausible explanation written without looking at the days. Day by day, the big misses are not holidays: wind came and went in spells (REE's forecast 16.1 GW on Sunday 8 December, price 22 EUR/MWh; 1.3 GW on Sunday 29 December, 136 EUR/MWh), so last week's same weekday was often another regime.
+- **Fix**: the docs give the measured cause; Juan was told the same day.
+- **Prevention**: a cause given for a result is checked against the data first, or said to be a guess.

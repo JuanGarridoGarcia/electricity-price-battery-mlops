@@ -86,7 +86,7 @@ Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 day
 | `naive_quantiles` | official | 20.29 | 29.59 | 6.67 | 77.7% |
 
 - Both plans give the same naive forecasts: they only use prices known before both plans.
-- Yesterday beats last week: in a market set by the sun and the wind, yesterday's weather is closer than last week's. The mixed naive only wins on quarter-hour days (22.80 against 23.07); it loses heavily in December 2024 (44.32 against 22.33), when last week's price on Mondays and weekends was a holiday or a normal week. The daily naive is therefore the point reference to beat.
+- Yesterday beats last week: in a market set by the sun and the wind, yesterday's weather is closer than last week's. The mixed naive only wins on quarter-hour days (22.80 against 23.07); it loses heavily in December 2024 (44.32 against 22.33), when wind came and went in spells of days: REE's wind forecast averaged 16.1 GW on Sunday 8 December (price 22 EUR/MWh) and 1.3 GW on Sunday 29 December (136 EUR/MWh), so the same weekday a week earlier was often another regime. The daily naive is therefore the point reference to beat.
 - The daily naive by segment: hourly days 19.73, quarter-hour days 23.07 (the 61 days from 1 October 2025); December 2024 22.33, 2025-H1 20.09, 2025-H2 20.10.
 - The probabilistic naive is nearly honest: its 50, 80 and 90 % intervals held the actual price 48.2 %, 77.7 % and 87.9 % of the time, slightly narrow. That is the reference for the calibration of step 3.5.
 

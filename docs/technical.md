@@ -35,7 +35,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 2.4 Features without leakage | Done | #17, #18 | D-035, D-036; E-018, E-019 (logged in #18); T-73 to T-86 |
 | 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
 | 3.1 Rolling-origin backtest | Done | #19 | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
-| 3.2 Baselines and tracking | In progress | | D-042, D-043; E-023 to E-026; T-103 to T-111 and the new T-26 budget. Weekly, mixed and probabilistic naive baselines, quantile scores, MLflow |
+| 3.2 Baselines and tracking | In progress | | D-042, D-043; E-023 to E-027; T-103 to T-111 and the new T-26 budget. Weekly, mixed and probabilistic naive baselines, quantile scores, MLflow |
 | 3.3 Strong classical models | Pending | | |
 | 3.4 PyTorch model | Pending | | |
 | 3.5 Probabilistic calibration and scenarios | Pending | | |
@@ -228,4 +228,4 @@ The forecast of the price of every period of the next day, with its uncertainty,
 - Code: `recipes.py` (`naive_weekly`, `naive_mixed`, `naive_quantiles`), `probabilistic.py` (the seven levels of D-043, the pinball loss, the checks), quantile scores in `metrics.py`, `tracking.py` (MLflow, D-042); commands `electricity-battery track`, `make track`, `make mlflow-ui`.
 - MLflow 3.18 is a dependency of the package with an SQLite store in `DATA_DIR/mlflow` (D-042); the image went from 2.17 to 2.96 GB and T-26's budget from 2.5 to 3.0 GB. pandas arrives as a dependency of MLflow; T-111 keeps it out of our code (D-016).
 - Results on validation: daily naive MAE 20.29, weekly 30.62, mixed 23.90 EUR/MWh; the probabilistic naive's 80 % interval held 77.7 % of the time (pinball 6.67). Details in [backtest.md](backtest.md#8-results).
-- Errors: E-023 (a SQLAlchemy warning from MLflow), E-024 (made-up data of two tests), E-025 (a half-logged MLflow run), E-026 (Docker on the cloud machine). Tests: T-103 to T-111, T-26.
+- Errors: E-023 (a SQLAlchemy warning from MLflow), E-024 (made-up data of two tests), E-025 (a half-logged MLflow run), E-026 (Docker on the cloud machine), E-027 (an unchecked cause told to Juan). Tests: T-103 to T-111, T-26.
