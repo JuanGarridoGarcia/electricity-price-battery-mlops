@@ -30,7 +30,7 @@ from electricity_battery.backtest import quarters
 from electricity_battery.backtest.probabilistic import COLUMNS, QUANTILES, REORDERED, column
 from electricity_battery.backtest.quarters import TARGET, QuarterProfile
 from electricity_battery.backtest.recipes import FIRST_FEATURE_DAY, Expanding, Window
-from electricity_battery.features.build import columns as feature_columns
+from electricity_battery.features.catalogue import columns as feature_columns
 
 SEED = 2026
 THREADS = 4

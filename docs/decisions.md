@@ -56,6 +56,11 @@ Rules (tests T-36 to T-38):
 | [D-041](#d-041) | 2026-12-07 | 3.1 | Retraining frequency is part of the recipe, on a fixed calendar and within a time budget (C-12, part 3) | Active |
 | [D-042](#d-042) | 2026-12-08 | 3.2 | Every backtest run is tracked in MLflow, installed with the package, with its store in DATA_DIR (C-14, part 1) | Active |
 | [D-043](#d-043) | 2026-12-08 | 3.2 | Probabilistic forecasts: seven quantiles, scored with the pinball loss and interval coverage | Active |
+| [D-044](#d-044) | 2026-12-08 | 3.3 | Classical models learn hours; a shared quarter-hour profile of the last 8 weeks gives the quarters back (subject to review) | Active |
+| [D-045](#d-045) | 2026-12-08 | 3.3 | LEAR as published (Lago et al. 2021), with its default window, its ensemble and D-013's windows | Active |
+| [D-046](#d-046) | 2026-12-08 | 3.3 | LightGBM: seven quantile models over every hour, with the base features and levels put in order when they cross | Active |
+| [D-047](#d-047) | 2026-12-08 | 3.3 | LightGBM is tuned inside the recipe every 91 days on its last 8 weeks, and refitted weekly | Active |
+| [D-048](#d-048) | 2026-12-08 | 3.3 | LEAR's quantiles come from its own out-of-sample errors of the last 56 days (historical simulation) | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -532,3 +537,58 @@ Date: 2026-12-08 · Step: 3.2 · Status: Active
 - **Alternatives**: A, the nine deciles 0.1 to 0.9 (cheap and an 80 % interval, but nothing about the tails); C, the 99 percentiles, close to a full distribution, as in the GEFCom2014 competition (finest, but 99 LightGBM models per retraining).
 - **Why**: seven levels give the median and the 50, 80 and 90 % intervals at a cost the time budget of D-041 can take (LightGBM fits seven models per retraining); the tails (0.05 and 0.95) are what the risk of the battery depends on.
 - **Consequences**: the probabilistic naive baseline (step 3.2) adds to the daily naive the empirical quantiles of its own errors over the last 56 days at the same hour; calibration in earnest is step 3.5. Tests T-104 to T-107.
+
+<a id="d-044"></a>
+## D-044. Classical models learn hours; a shared quarter-hour profile of the last 8 weeks gives the quarters back (subject to review)
+
+Date: 2026-12-08 · Step: 3.3 · Status: Active
+
+- **Context**: the day-ahead market has priced quarter-hours since 1 October 2025; before that, every period was an hour. Validation holds 304 hourly days and 61 quarter-hour days, the test only quarter-hour days (D-038). Measured in October and November 2025, the quarters of an hour sit 4.4 EUR/MWh from their hour's mean on average, with ramps at sunrise and sunset (at 18:00: -19, -6, +7 and +18 EUR/MWh); the October shape applied to November cut that within-hour error from 4.0 to 3.4 EUR/MWh.
+- **Decision**: LEAR and LightGBM train and forecast hours. On a quarter-hour day, the target of an hour is the mean of its four quarters. The forecast of an hour goes to each of its periods plus a profile common to every model: the mean distance of each quarter from its hour's mean, by hour and quarter, over the last 56 quarter-hour days known on the decision day (at least 14 days, otherwise zero; zero before October 2025), recomputed every day. It moves the seven levels by the same amount, so they do not cross.
+- **Alternatives**: A, by hour with equal quarters (each quarter takes its hour's forecast: simple, but loses the ramps inside the hour); C, native quarter-hours (LEAR with 96 models, LightGBM with the quarter as a feature: only about 9 weeks of real quarters, 4 times the time).
+- **Why**: years of hourly history stay usable, and the ramps, which are regular, come back with little data.
+- **Consequences**: subject to review, as Juan asked: eight weeks impose the shape of the last two months, while the shape has a yearly pattern (sunset moves the evening ramp). Review in step 3.4 (the network can learn quarters) and live in F6 once more than a year of quarters exists (a seasonal profile: same weeks of the previous year, or the hour relative to sunset). The profile does not widen the ranges, so coverage on quarter-hour days may be a little low; calibration is step 3.5. The validation results report flat against profile on the 61 quarter-hour days. Tests T-112, T-113.
+
+<a id="d-045"></a>
+## D-045. LEAR as published (Lago et al. 2021), with its default window, its ensemble and D-013's windows
+
+Date: 2026-12-08 · Step: 3.3 · Status: Active
+
+- **Context**: LEAR (Lasso Estimated AutoRegressive) is the open benchmark of day-ahead price forecasting: Lago, Marcjasz, De Schutter and Weron, Applied Energy 293 (2021), with its code in `epftoolbox` (Apache License 2.0). That package does not install on Python 3.14 (it pins TensorFlow), so it is written again with scikit-learn, citing the source.
+- **Decision**: one LASSO per Madrid hour of day T, fed the 24 prices of T-1, T-2, T-3 and T-7, the 24 values of REE's demand and wind plus solar forecasts for T, T-1 and T-7, and 7 weekday dummies (247 inputs; 199 in the fallback plan, without the forecasts for T). Inputs and price are scaled with the invariant asinh-median transform fitted on the training days; the penalty comes from LARS with Akaike's criterion (with the noise variance of the formula `epftoolbox` used) and a LASSO is refitted with it. Recalibrated daily. Recipes: `lear_1092` (the published default window), `lear_ensemble` (mean of 56, 84, 1,092 and 1,456 days), and D-013's `lear_from_2019` and `lear_from_2023`. Three feature columns were added for it: `price_lag3`, `demand_fc_lag7` and `wind_solar_fc_lag7`.
+- **Alternatives**: B, only the columns already in the feature table (no change to F2, but without T-3 and the T-7 forecasts it is no longer the LEAR of the literature); C, LEAR with more inputs (gas, holidays, Portugal: perhaps better, but no longer the published benchmark).
+- **Why**: a faithful benchmark is what makes our results comparable with published ones and is the bar the network of step 3.4 has to clear.
+- **Consequences**: D-013's weighted candidate does not apply (LARS takes no weights). The 24 hours are fitted in parallel (same results, about three times faster): 1.5 to 6 s per day and plan. Tests T-114 to T-117.
+
+<a id="d-046"></a>
+## D-046. LightGBM: seven quantile models over every hour, with the base features and levels put in order when they cross
+
+Date: 2026-12-08 · Step: 3.3 · Status: Active
+
+- **Context**: D-043 asks for seven quantiles. LightGBM fits one quantile per model (quantile loss), learns non-linear effects (sun and wind against demand, the gas price) and is fast on tens of thousands of rows.
+- **Decision**: seven models, one per level, each over every hour (one row per day and hour, the hour being one more input), with the base feature groups of step 2.4 (Portugal stays out, as the exploration found it adds nothing) and D-044's profile for the quarters. Separate models can cross: each period's levels are then sorted (rearrangement, Chernozhukov, Fernandez-Val and Galichon, Econometrica 2010) and the run counts the periods that needed it. The point forecast is the median. Recipes for D-013's windows: `lightgbm_from_2019`, `lightgbm_from_2023`, `lightgbm_from_2019_weighted` (weights halving every 365 days).
+- **Alternatives**: B, 168 models, one per hour and level, like LEAR (24 times the fits and less data per model); C, one model of the price plus a range from past errors (7 times cheaper, but the same range in every situation).
+- **Why**: one model per level over every hour shares what hours have in common, has 24 times more rows per model, and keeps the count of models at seven.
+- **Consequences**: LightGBM needs `libgomp1` in the image; seeds and LightGBM's deterministic mode make two fits identical. Tests T-118, T-119.
+
+<a id="d-047"></a>
+## D-047. LightGBM is tuned inside the recipe every 91 days on its last 8 weeks, and refitted weekly
+
+Date: 2026-12-08 · Step: 3.3 · Status: Active
+
+- **Context**: the settings of LightGBM (leaves, learning rate, minimum rows per leaf, share of features, L2 penalty, number of trees) change its results. Tuning them on the validation period would score the recipe on data it chose with: optimistic. Refitting every day costs about 3.5 h per validation run, over the 2 h of D-041.
+- **Decision**: tuning is part of the recipe (D-041's two levels): every 91 days (13 weeks, a multiple of the weekly refit), 12 settings drawn with a fixed seed from a grid are each trained on the recipe's past without its last 56 days and scored on those 56 days with the mean pinball loss; the number of trees of each level comes from early stopping there (at most 1,000, patience 50). The best settings are stored with the run, and the weekly refits (k = 7) use them on the whole window.
+- **Alternatives**: A, fixed settings from the literature (cheap and clean, but may fall short of what the model can do); B, search on the validation period (about 12 full runs, some 12 h, and LightGBM's validation score would be optimistic against LEAR's).
+- **Why**: the recipe tunes itself with only its past, as it would live, so validation stays honest; 13 weeks follows that settings change slowly, and a monthly tuning came close to the time limit (about 45 min per plan).
+- **Consequences**: the summary of a run lists the settings chosen at each tuning, to see how much they change between tunings, as promised to Juan. The leak audit uses fixed settings (it checks where the data comes from; tuning only sees the training rows). Test T-120.
+
+<a id="d-048"></a>
+## D-048. LEAR's quantiles come from its own out-of-sample errors of the last 56 days (historical simulation)
+
+Date: 2026-12-08 · Step: 3.3 · Status: Active
+
+- **Context**: LEAR forecasts one value per hour. Its errors on its own training days are too small (it has seen them), so their spread would give intervals too narrow.
+- **Decision**: each fit also trains a second LEAR, the same recipe, without the last 56 days; it forecasts those 56 days, and the quantiles of those errors at each hour (at least 28 days) are added to the day's forecast. Then D-044's profile.
+- **Alternatives**: A, point forecast only (LEAR compared by MAE alone); C, LASSO quantile regression (168 regressions per refit, a range that depends on the situation, hours of computing, and no longer the published LEAR).
+- **Why**: out-of-sample errors are what the forecast will meet; it is the probabilistic naive's method applied to LEAR, so the two are comparable.
+- **Consequences**: LEAR's time doubles (two fits per day); calibration in earnest is step 3.5. Test T-121.

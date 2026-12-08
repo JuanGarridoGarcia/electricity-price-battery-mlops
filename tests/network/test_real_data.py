@@ -19,7 +19,8 @@ from electricity_battery.battery.perfect import daily_maximum
 from electricity_battery.clean.calendar import calendar_frame
 from electricity_battery.clean.query import PLANS, decision_time, inputs
 from electricity_battery.clean.table import build_clean
-from electricity_battery.features.build import FEATURES, features
+from electricity_battery.features.build import features
+from electricity_battery.features.catalogue import FEATURES
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.ingest.timeutil import (
     MADRID,

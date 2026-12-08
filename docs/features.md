@@ -1,6 +1,6 @@
 # Features
 
-Step 2.4 of the playbook: the table a model learns from and predicts with. It is built from the clean table of step 2.3 by `src/electricity_battery/features/build.py`, and this page and the code hold the same fields (test T-80).
+Step 2.4 of the playbook: the table a model learns from and predicts with. It is built from the clean table of step 2.3 by `src/electricity_battery/features/build.py`; the list of features lives in `features/catalogue.py` (moved there in step 3.3, so a model can ask for its columns without reaching the builder, T-86), and this page and the code hold the same fields (test T-80).
 
 How it is built:
 

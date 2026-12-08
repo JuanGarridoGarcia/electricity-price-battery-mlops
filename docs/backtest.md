@@ -53,6 +53,7 @@ Errors are weighted by the length of each period, so an hour weighs the same on 
 ```
 make features FROM=2019-01-01 TO=2026-12-06   # the feature table, from the clean table
 make backtest RECIPE=naive_daily PERIOD=validation [PLAN=official]
+make compare RECIPE=lear_1092 [AGAINST=naive_daily] [LOSS=pinball]   # Diebold-Mariano
 make mlflow-ui                                 # compare runs in the browser, http://127.0.0.1:5000
 make track                                     # rebuild the MLflow store from the run folders
 ```
@@ -61,7 +62,9 @@ Results go to `DATA_DIR/backtests/<run id>/`: `spec.json` (recipe, parameters, w
 
 **Tracking (D-042).** Every run of the command is also logged in MLflow: an SQLite store in `DATA_DIR/mlflow/`, never in the repository, with the spec as parameters, the run id, data version, commit, use and leak audit as tags, every score (overall and `by_half.2025-H1.mae`, `by_regime.iberian_exception.pinball` and so on) as metrics, and `spec.json`, `summary.json` and `audit.json` as files. The folders stay the source of truth: logging a run twice keeps one, and `make track` remakes a lost store from them. `MLFLOW_TRACKING_URI` points the logging elsewhere if needed.
 
-## 7. Baselines (step 3.2)
+## 7. Recipes
+
+### Baselines (step 3.2)
 
 The minimum reference every model must beat, as recipes of the engine:
 
@@ -69,6 +72,15 @@ The minimum reference every model must beat, as recipes of the engine:
 - `naive_weekly`: the same period one week earlier (`price_lag7`).
 - `naive_mixed`: the classic naive of the literature: last week's price on Mondays, Saturdays and Sundays, whose yesterday is a different kind of day, and yesterday's on the rest.
 - `naive_quantiles`: the probabilistic naive. Its point forecast is the daily naive; its quantiles add to it the empirical quantiles (linear interpolation) of its own errors (actual minus `price_lag1`) over the last 56 delivery days, at the same Madrid hour. With fewer than 28 days of errors it gives no quantiles. On quarter-hour days each quarter is one error, so an hour of the quarter-hour market weighs four times an hourly one in the sample; fine for a baseline.
+
+### Classical models (step 3.3)
+
+Two strong models from the literature, both forecasting hours and giving quarters back with a shared profile (D-044): the target of an hour is the mean of its periods; the forecast of an hour goes to each of its periods plus the usual distance of that quarter from its hour over the last 56 quarter-hour days (zero before October 2025, and with fewer than 14 such days). It moves the seven levels alike, so they do not cross. Subject to review in step 3.4 and in F6, because the shape of the quarters has a yearly pattern.
+
+- **LEAR** (D-045), the open benchmark of Lago, Marcjasz, De Schutter and Weron (Applied Energy, 2021), written again from `epftoolbox` (Apache 2.0): one LASSO per hour of the delivery day fed the whole day (the 24 prices of T-1, T-2, T-3 and T-7, REE's demand and wind plus solar forecasts for T, T-1 and T-7, and the weekday: 247 inputs, 199 in the fallback plan), scaled with the asinh-median transform, penalty by LARS and Akaike's criterion, recalibrated daily. Its quantiles (D-048) add to the forecast the quantiles of the out-of-sample errors, by hour, of a second LEAR trained without the last 56 days. Recipes: `lear_1092` (the published window), `lear_ensemble` (mean of 56, 84, 1,092 and 1,456 days), `lear_from_2019`, `lear_from_2023`.
+- **LightGBM** (D-046, D-047): seven models with the quantile loss, one per level, over every hour, with the base feature groups of step 2.4 (no Portugal). Crossing levels are sorted and counted (`reordered_periods`). The point forecast is the median. Tuned inside the recipe every 91 days (12 settings drawn with a fixed seed, scored on the last 56 days of its past, trees by early stopping) and refitted weekly with the settings stored; the summary lists the settings chosen at each tuning (`tuning_choices`). Recipes for D-013's windows: `lightgbm_from_2019`, `lightgbm_from_2023`, `lightgbm_from_2019_weighted` (weights halving every year back).
+
+**Better than noise: Diebold-Mariano.** Two recipes over the same days give two daily losses (the minute-weighted MAE of a day, or the mean pinball loss of its seven levels): one number per day, so a day counts once (as in Lago et al.). The test asks whether the mean of their difference is below zero by more than its day-to-day spread allows, with the Harvey-Leybourne-Newbold small-sample correction and a Student t; one-sided, at 5 %. `make compare` runs it on the newest runs of two recipes.
 
 ## 8. Results
 

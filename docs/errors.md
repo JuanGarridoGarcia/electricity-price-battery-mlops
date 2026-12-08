@@ -37,6 +37,11 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-025](#e-025) | 2026-12-08 | 3.2 | The first MLflow logging could leave a half-logged run that was never completed | Fixed before any commit |
 | [E-026](#e-026) | 2026-12-08 | 3.2 | Docker could not build on the cloud machine: Docker Hub's pull limit, then a stale daemon file after the machine slept | Worked around |
 | [E-027](#e-027) | 2026-12-08 | 3.2 | An unchecked cause was given to Juan for the mixed naive's December 2024 error (holidays); the data shows wind spells | Fixed |
+| [E-028](#e-028) | 2026-12-08 | 3.3 | Juan was told that a day of uncertain wind might call for skipping the cycle with the same median; false for a fixed, risk-neutral plan | Fixed |
+| [E-029](#e-029) | 2026-12-08 | 3.3 | The quarter-hour profile was not the same twice on the same data: polars' parallel sums added in a varying order | Fixed before any merge |
+| [E-030](#e-030) | 2026-12-08 | 3.3 | Two expected values were wrong while writing the model tests: a Diebold-Mariano statistic worked out by hand, and a day count that forgot the clock change | Fixed before any commit |
+| [E-031](#e-031) | 2026-12-08 | 3.3 | Five bugs found while writing LEAR and LightGBM, before any test or commit | Fixed before any commit |
+| [E-032](#e-032) | 2026-12-08 | 3.3 | LightGBM imported its column list from the feature builder, which T-86 reserves for the feature store | Fixed before any merge |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -313,3 +318,53 @@ Date: 2026-12-08 · Step: 3.2 · Status: Fixed
 - **Cause**: a plausible explanation written without looking at the days. Day by day, the big misses are not holidays: wind came and went in spells (REE's forecast 16.1 GW on Sunday 8 December, price 22 EUR/MWh; 1.3 GW on Sunday 29 December, 136 EUR/MWh), so last week's same weekday was often another regime.
 - **Fix**: the docs give the measured cause; Juan was told the same day.
 - **Prevention**: a cause given for a result is checked against the data first, or said to be a guess.
+
+<a id="e-028"></a>
+## E-028. Juan was told that a day of uncertain wind might call for skipping the cycle with the same median; false for a fixed, risk-neutral plan
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed
+
+- **Symptom**: explaining why the models forecast quantiles (D-046), Juan was told that two days with the same median but a wide range on one of them (uncertain wind) might lead the battery to skip the cycle on that day.
+- **Cause**: an example given without working it out. With a plan fixed the day before and no aversion to risk, the expected profit of a schedule depends only on the mean price of each period, so the spread alone does not change the best schedule.
+- **Fix**: corrected in the chat the same evening: quantiles matter for risk (the worst days, the days with losses, the CVaR of `docs/problem.md`), for bids with a price limit (which are not linear in the price), for the tails (negative prices and spikes) and for checking coverage.
+- **Prevention**: an example of how a forecast changes a decision is worked through with the battery's own rules before it is given.
+
+<a id="e-029"></a>
+## E-029. The quarter-hour profile was not the same twice on the same data: polars' parallel sums added in a varying order
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed before any merge
+
+- **Symptom**: the first validation runs of `lear_1092` (official plan) and `lightgbm_from_2019` stopped in the leak audit: "gave two different forecasts for 2025-10-28 with the same data". The unit test of T-112 that compares two profiles also failed. Twenty fits of the profile on the same real training rows were not all equal.
+- **Cause**: the profile of D-044 used polars' `mean().over(...)` and `group_by().agg(mean)`. Polars adds in parallel and the order of the additions can change from one call to the next, so the last bits of a mean could differ. LEAR's own fits were identical every time; only quarter-hour days (where the profile is on) were affected. The fallback run of `lear_1092` had passed its audit by chance on other days.
+- **Fix**: the profile and the move from periods to hours now sum with numpy in a fixed order (`np.bincount` over rows sorted by day, hour and period), so the same data gives the same bits. The stopped runs and the one that had finished were deleted and run again with the fixed code.
+- **Prevention**: the audit did its job; every new aggregation of a recipe that feeds a forecast is sorted and summed in a fixed order, and T-112 checks that two fits are identical.
+
+<a id="e-030"></a>
+## E-030. Two expected values were wrong while writing the model tests: a Diebold-Mariano statistic worked out by hand, and a day count that forgot the clock change
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed before any commit
+
+- **Symptom**: T-122's hand example expected a statistic of -5.3452 and the code gave -5.3936; T-120 expected the 56 days of inner validation to hold 56 x 24 = 1,344 hours and found 1,343.
+- **Cause**: an arithmetic slip in the hand calculation (the test's own step-by-step lines give -5.3936: mean -4/3, variance 0.30556, DM -5.9084, times the correction sqrt(5/6)); and the made-up period included 31 March 2024, the spring clock change, a day of 23 hours.
+- **Fix**: the expected value is -5.3936; T-120 counts the hours of those 56 days and states the lost hour.
+- **Prevention**: hand values are computed twice (on paper and by a short script) before they go into a test; made-up periods state whether they cross a clock change.
+
+<a id="e-031"></a>
+## E-031. Five bugs found while writing LEAR and LightGBM, before any test or commit
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed before any commit
+
+- **Symptom**: trying the new recipes on real days: LEAR gave no model at all; a day with too few complete days for LEAR stopped with a polars shape error; the move to hours failed with a duplicated `hour` column; the quantile check failed with "nested object types"; LightGBM stopped with a fatal error about changing `min_data_in_leaf` on a data set built once.
+- **Cause**: in order, the feature table on disk had been built before the three new columns (every LEAR row had empty inputs); a model with no fit built an empty table; the keys of the hours were also among the averaged columns; a list of expressions was passed as one argument to `select`; LightGBM filters features by `min_data_in_leaf` when a data set is built unless told not to.
+- **Fix**: the features were rebuilt; a model without fits forecasts nothing (counted as missing); the keys are left out of the averaged columns; the expressions are passed one by one; the tuning data sets are built with `feature_pre_filter` off (the check set too, with the same setting, so LightGBM does not warn).
+- **Prevention**: after adding a feature column, `make features` runs before any model; tests T-113, T-114 and T-118 cover the other four.
+
+<a id="e-032"></a>
+## E-032. LightGBM imported its column list from the feature builder, which T-86 reserves for the feature store
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed before any merge
+
+- **Symptom**: `make check` failed T-86 ("only the feature store calls the feature builder"): `backtest/gbm.py` imported `columns` from `features/build.py`.
+- **Cause**: the list of features (what they are) and the code that computes them lived in the same module, so asking for the list looked like reaching the builder.
+- **Fix**: the list (`Feature`, `FEATURES`, the groups and `columns`) moved to `features/catalogue.py`; the builder and LightGBM import it from there, and T-86 holds unchanged.
+- **Prevention**: `make check` runs before every commit that is pushed; work-in-progress commits are no exception.

@@ -13,6 +13,7 @@ fill it with the mean of 01:00 and 03:00); on the way back, every period takes t
 of its Madrid hour.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -27,7 +28,7 @@ PROFILE_MIN_DAYS = 14
 HOURS = 24
 
 
-def _groups(frame: pl.DataFrame, keys: list[str]) -> np.ndarray:
+def _groups(frame: pl.DataFrame, keys: Sequence[str]) -> np.ndarray:
     """Group number of each row of `frame`, sorted by `keys`: 0, 0, 1, 1, 1, 2..."""
     changed = pl.any_horizontal([pl.col(k) != pl.col(k).shift(1) for k in keys]).fill_null(True)
     out: np.ndarray = frame.select(changed.cast(pl.Int64).cum_sum() - 1).to_series().to_numpy()

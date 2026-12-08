@@ -6,16 +6,16 @@ import math
 import random
 import statistics
 from collections import defaultdict
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import lightgbm as lgb
 import numpy as np
 import polars as pl
 import pytest
-from scipy import stats
+from scipy import stats  # type: ignore[import-untyped]
 
 from electricity_battery import cli
 from electricity_battery.backtest import compare, gbm, lear, quarters
@@ -29,7 +29,7 @@ from electricity_battery.backtest.metrics import summary
 from electricity_battery.backtest.probabilistic import COLUMNS, QUANTILES, REORDERED, column
 from electricity_battery.backtest.quarters import TARGET, QuarterProfile
 from electricity_battery.backtest.recipes import Expanding, Rolling
-from electricity_battery.features.build import columns as feature_columns
+from electricity_battery.features.catalogue import columns as feature_columns
 from electricity_battery.ingest.timeutil import MADRID
 from tests.unit.backtest_samples import Constant
 from tests.unit.model_samples import OFFICIAL_ONLY, model_data, period_rows
@@ -48,7 +48,9 @@ def _profile_rows(first: date, last: date, seed: int = 112) -> pl.DataFrame:
 
     def value(day: date, start: datetime) -> float:
         local = start.astimezone(MADRID)
-        return level[day] + 3 * local.hour + _shape(local.hour, local.minute // 15) + rng.gauss(0, 2)
+        return (
+            level[day] + 3 * local.hour + _shape(local.hour, local.minute // 15) + rng.gauss(0, 2)
+        )
 
     return period_rows(first, last, value)
 
@@ -256,7 +258,12 @@ def test_t114_lear_has_the_247_inputs_of_the_publication_from_the_right_days() -
         n = (r["delivery_day"] - FIRST_CODED).days
         expected: dict[str, float] = {}
         for h in range(24):
-            for lag, k in (("price_lag1", 1), ("price_lag2", 2), ("price_lag3", 3), ("price_lag7", 7)):
+            for lag, k in (
+                ("price_lag1", 1),
+                ("price_lag2", 2),
+                ("price_lag3", 3),
+                ("price_lag7", 7),
+            ):
                 expected[f"{lag}_h{h:02d}"] = _price(n - k, h)
             for when, k in (("T", 0), ("T-1", 1), ("T-7", 7)):
                 expected[f"demand_{when}_h{h:02d}"] = _demand(n - k, h)
@@ -479,9 +486,9 @@ def test_t119_crossing_levels_are_put_in_order_and_counted() -> None:
     scored = rows.select(
         "delivery_day", "resolution_min", "iberian_exception", "quarter_hour_market", TARGET
     ).with_columns(
-        prediction=model.predict(rows), error=model.predict(rows) - pl.col(TARGET), **{
-            c: checked.get_column(c) for c in [*COLUMNS, REORDERED]
-        }
+        prediction=model.predict(rows),
+        error=model.predict(rows) - pl.col(TARGET),
+        **{c: checked.get_column(c) for c in [*COLUMNS, REORDERED]},
     )
     assert summary(scored)["overall"]["reordered_periods"] == 12  # type: ignore[index]
 
@@ -508,14 +515,14 @@ def _small_tuning(monkeypatch: pytest.MonkeyPatch, n: int = 3) -> list[tuple[int
     monkeypatch.setattr(gbm, "candidates", lambda: few)
     monkeypatch.setattr(gbm, "MAX_TREES", 80)
     sizes: list[tuple[int, int]] = []
-    real = gbm.lgb.train
+    real = lgb.train
 
-    def spy(params: Mapping[str, Any], train_set: Any, **kwargs: Any) -> Any:
+    def spy(params: dict[str, Any], train_set: Any, **kwargs: Any) -> Any:
         booster = real(params, train_set, **kwargs)
         sizes.append((train_set.num_data(), kwargs["valid_sets"][0].num_data()))
         return booster
 
-    monkeypatch.setattr(gbm.lgb, "train", spy)
+    monkeypatch.setattr(lgb, "train", spy)
     return sizes
 
 
@@ -523,24 +530,29 @@ def _small_tuning(monkeypatch: pytest.MonkeyPatch, n: int = 3) -> list[tuple[int
 def test_t120_tuning_scores_on_the_last_56_days_unseen_with_early_stopping(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sizes = _small_tuning(monkeypatch)
-    train = _gbm_rows(date(2024, 1, 1), date(2024, 6, 30), 120)
+    sizes = _small_tuning(monkeypatch, n=2)
+    train = _gbm_rows(date(2024, 1, 1), date(2024, 4, 30), 120)
     inputs = gbm.inputs_of(train)
     hourly = gbm.hourly_rows(train, inputs).drop_nulls(TARGET)
     result = gbm.tune(hourly, inputs, None)
-    check_rows = 56 * 24
-    assert sizes == [(hourly.height - check_rows, check_rows)] * (3 * 7)
+    cut = hourly.get_column("delivery_day").max() - timedelta(days=56)  # type: ignore[operator]
+    check = hourly.filter(pl.col("delivery_day") > cut)
+    assert check.get_column("delivery_day").n_unique() == 56
+    check_rows = check.height  # 56 x 24, minus the hour lost to the spring clock change
+    assert check_rows == 56 * 24 - 1
+    assert sizes == [(hourly.height - check_rows, check_rows)] * (2 * 7)
     assert result["inner_days"] == 56
-    assert result["candidates"] == 3
+    assert result["candidates"] == 2
     assert result["settings"] in gbm.candidates()
     assert set(result["trees"]) == set(COLUMNS)
     assert all(1 <= t <= 80 for t in result["trees"].values())
     # Pure noise: the extreme levels stop early, well before the 80 trees.
-    noise = hourly.with_columns(pl.Series(TARGET, np.random.default_rng(0).normal(size=hourly.height)))
+    noise = hourly.with_columns(
+        pl.Series(TARGET, np.random.default_rng(0).normal(size=hourly.height))
+    )
     stopped = gbm.tune(noise, inputs, None)
     assert min(stopped["trees"].values()) < 80
     # The 56 days decide the choice: changing only their prices changes its score.
-    cut = hourly.get_column("delivery_day").max() - timedelta(days=56)  # type: ignore[operator]
     changed = hourly.with_columns(
         pl.when(pl.col("delivery_day") > cut).then(pl.col(TARGET) * 3).otherwise(pl.col(TARGET))
     )
@@ -551,7 +563,9 @@ def test_t120_tuning_scores_on_the_last_56_days_unseen_with_early_stopping(
 class _TuneSpy:
     days: list[date]
 
-    def __call__(self, hourly: pl.DataFrame, inputs: list[str], half_life: int | None) -> dict[str, Any]:
+    def __call__(
+        self, hourly: pl.DataFrame, inputs: list[str], half_life: int | None
+    ) -> dict[str, Any]:
         last: date = hourly.get_column("delivery_day").max()  # type: ignore[assignment]
         self.days.append(last)
         settings = gbm.candidates()[len(self.days) % 12]
@@ -565,22 +579,22 @@ def test_t120_retuning_every_91_days_weekly_refits_reuse_it_and_resume_gives_the
 ) -> None:
     spy = _TuneSpy([])
     monkeypatch.setattr(gbm, "tune", spy)
-    recipe = gbm.Gbm("lightgbm_t120", Expanding(date(2023, 11, 1)))
+    recipe = gbm.Gbm("lightgbm_t120", Expanding(date(2023, 12, 1)))
     assert (recipe.refit_every, recipe.retune_every) == (7, 91)
-    first, last = date(2024, 1, 1), date(2024, 4, 30)  # 121 days
-    data = model_data(date(2023, 11, 1), last, seed=120)
+    first, last = date(2024, 1, 1), date(2024, 4, 5)  # 96 days
+    data = model_data(date(2023, 12, 1), last, seed=120)
     result = run(recipe, data, "official", first, last, tmp_path, commit="t120", audit_days=0)
     # Tuned on the decision days before delivery days 0 and 91 of the period, only there.
     assert spy.days == [first - timedelta(days=1), first + timedelta(days=90)]
-    assert result.fits == math.ceil(121 / 7)
+    assert result.fits == math.ceil(96 / 7)
     stored = sorted(p.stem for p in (result.folder / "tuning").glob("*.json"))
     assert stored == [first.isoformat(), (first + timedelta(days=91)).isoformat()]
     choices = result.summary["tuning_choices"]
     assert [c["day"] for c in choices] == stored
     assert [c["settings"] for c in choices] == [gbm.candidates()[1], gbm.candidates()[2]]
-    # A run that stopped after day 100 goes on with the stored tuning and gives the same.
+    # A run that stopped after day 60 goes on with the stored tuning and gives the same.
     for path in (result.folder / "days").glob("*.parquet"):
-        if path.stem > (first + timedelta(days=100)).isoformat():
+        if path.stem > (first + timedelta(days=60)).isoformat():
             path.unlink()
     resumed = run(recipe, data, "official", first, last, tmp_path, commit="t120", audit_days=0)
     assert len(spy.days) == 2

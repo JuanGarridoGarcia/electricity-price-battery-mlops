@@ -257,7 +257,9 @@ def _parser() -> argparse.ArgumentParser:
     versus.add_argument("--recipe", choices=sorted(RECIPES), required=True)
     versus.add_argument("--against", choices=sorted(RECIPES), default="naive_daily")
     versus.add_argument("--period", choices=list(PERIODS), default="validation")
-    versus.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
+    versus.add_argument(
+        "--plan", choices=sorted(query.PLANS), action="append", help="default: both"
+    )
     versus.add_argument("--loss", choices=compare.LOSSES, action="append", help="default: mae")
 
     commands.add_parser("track", help="log every backtest run folder in MLflow (D-042)")

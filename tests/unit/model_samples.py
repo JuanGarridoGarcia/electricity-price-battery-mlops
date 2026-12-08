@@ -14,8 +14,8 @@ from datetime import date, datetime, timedelta
 import polars as pl
 
 from electricity_battery.backtest.engine import BacktestData
-from electricity_battery.features.build import FEATURES
-from electricity_battery.features.build import columns as feature_columns
+from electricity_battery.features.catalogue import FEATURES
+from electricity_battery.features.catalogue import columns as feature_columns
 from electricity_battery.ingest.timeutil import MADRID, days
 from tests.unit.backtest_samples import periods, synthetic
 
