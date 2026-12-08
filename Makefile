@@ -15,7 +15,7 @@ DOCKER_BUILD_FLAGS ?=
 
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
 	test-network ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
-	backtest
+	backtest track mlflow-ui
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -84,6 +84,12 @@ features: ## Feature table of a range of decision days, both plans (step 2.4): m
 
 backtest: ## Replay a recipe day by day (step 3.1): make backtest RECIPE=naive_daily PERIOD=validation [PLAN=official]
 	$(UV) electricity-battery backtest --recipe $(RECIPE) --period $(PERIOD) $(if $(PLAN),--plan $(PLAN),)
+
+track: ## Log every backtest run folder of DATA_DIR in MLflow (D-042); rebuilds a lost store
+	$(UV) electricity-battery track
+
+mlflow-ui: ## Browse the backtest runs in MLflow at http://127.0.0.1:5000 (store in DATA_DIR/mlflow)
+	$(UV) mlflow ui --backend-store-uri sqlite:///$(abspath $(or $(DATA_DIR),data))/mlflow/mlflow.db --host 127.0.0.1 --port 5000
 
 exploration: ## Run the step 2.5 notebook on the clean table in DATA_DIR; it keeps its outputs
 	DATA_DIR=$(or $(DATA_DIR),data) uv run --frozen --group notebooks jupyter nbconvert --to notebook --execute --inplace analysis/f2/exploration.ipynb

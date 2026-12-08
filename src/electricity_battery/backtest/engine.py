@@ -24,7 +24,7 @@ from typing import Any
 
 import polars as pl
 
-from electricity_battery.backtest import metrics
+from electricity_battery.backtest import metrics, probabilistic
 from electricity_battery.backtest.periods import PERIODS, VALIDATION, check_lock, touches_test
 from electricity_battery.backtest.recipes import Model, Recipe
 from electricity_battery.clean.calendar import OMIE_ES
@@ -134,6 +134,25 @@ def forecast_day(model: Model, rows: pl.DataFrame) -> pl.Series:
     if len(bad):
         raise BacktestError(f"the model gave {len(bad)} forecasts that are NaN or infinite")
     return values
+
+
+def forecast_quantiles(model: Model, rows: pl.DataFrame) -> pl.DataFrame | None:
+    """The model's quantile forecast for `rows` (the levels of D-043), checked: one row per
+    row, no NaN or infinity, no crossing levels (test T-105). None for a point model."""
+    predict = getattr(model, "predict_quantiles", None)
+    if predict is None:
+        return None
+    frame: pl.DataFrame = predict(rows)
+    if frame.height != rows.height or set(frame.columns) != set(probabilistic.COLUMNS):
+        raise BacktestError(
+            f"the model gave {frame.height} quantile rows with columns {frame.columns} for "
+            f"{rows.height} rows; expected {list(probabilistic.COLUMNS)}"
+        )
+    frame = frame.select([pl.col(c).cast(pl.Float64) for c in probabilistic.COLUMNS])
+    problem = probabilistic.check(frame)
+    if problem:
+        raise BacktestError(f"the model gave {problem}")
+    return frame
 
 
 # ---------------------------------------------------------------- the run's identity
@@ -283,23 +302,35 @@ def _check_recipe(recipe: Recipe) -> None:
         raise BacktestError("retune_every must be a multiple of refit_every (D-041)")
 
 
-def _day_frame(rows: pl.DataFrame, prediction: pl.Series | None, note: str | None) -> pl.DataFrame:
+def _day_frame(
+    rows: pl.DataFrame,
+    prediction: pl.Series | None,
+    quantiles: pl.DataFrame | None,
+    note: str | None,
+) -> pl.DataFrame:
     frame = rows.select(DAY_COLUMNS)
     empty = pl.Series("prediction", [None] * rows.height, pl.Float64)
     values = prediction if prediction is not None else empty
-    return frame.with_columns(values.alias("prediction"), note=pl.lit(note, pl.String))
+    frame = frame.with_columns(values.alias("prediction"), note=pl.lit(note, pl.String))
+    if quantiles is not None:
+        frame = pl.concat([frame, quantiles], how="horizontal")
+    return frame
 
 
 def _one_day(
     recipe: Recipe, data: BacktestData, plan: str, day: date, tuning: Mapping[str, Any] | None
-) -> pl.Series | None:
-    """A fresh fit and forecast for delivery day `day` (used by the audit)."""
+) -> pl.DataFrame | None:
+    """A fresh fit and forecast for delivery day `day`, point and quantiles (used by the
+    audit, so a leak in the quantiles is caught as well as one in the point forecast)."""
     decision_day = day - timedelta(days=1)
     train = training_rows(data, recipe, decision_day, plan)
     if train.is_empty():
         return None
     model = recipe.fit(train, tuning)
-    return forecast_day(model, prediction_rows(data, decision_day, plan))
+    rows = prediction_rows(data, decision_day, plan)
+    point = forecast_day(model, rows).alias("prediction").to_frame()
+    quantiles = forecast_quantiles(model, rows)
+    return point if quantiles is None else pl.concat([point, quantiles], how="horizontal")
 
 
 def poison_future(data: BacktestData, decision_day: date, seed: int) -> BacktestData:
@@ -329,10 +360,10 @@ def poison_future(data: BacktestData, decision_day: date, seed: int) -> Backtest
     return replace(data, features=data.features.with_columns(**noise), history=history)
 
 
-def _same(a: pl.Series | None, b: pl.Series | None) -> bool:
+def _same(a: pl.DataFrame | None, b: pl.DataFrame | None) -> bool:
     if a is None or b is None:
         return a is None and b is None
-    return a.equals(b, check_names=False)
+    return a.equals(b, null_equal=True)
 
 
 def leak_audit(
@@ -437,9 +468,10 @@ def run(
         rows = prediction_rows(data, decision_day, plan)
         model = fitter.model_for(index)
         if model is None:
-            frame = _day_frame(rows, None, "no training data")
+            frame = _day_frame(rows, None, None, "no training data")
         else:
-            frame = _day_frame(rows, forecast_day(model, rows), None)
+            point = forecast_day(model, rows)
+            frame = _day_frame(rows, point, forecast_quantiles(model, rows), None)
         RawStore.write_safely(frame, path)
 
     seconds = time.perf_counter() - started
@@ -471,7 +503,10 @@ def run(
 
 def _scored(folder: Path, days: list[date], data: BacktestData) -> pl.DataFrame:
     frames = [pl.read_parquet(folder / "days" / f"{d.isoformat()}.parquet") for d in days]
-    predictions = pl.concat(frames, how="vertical")
+    predictions = pl.concat(frames, how="diagonal_relaxed")
+    if any(c in predictions.columns for c in probabilistic.COLUMNS):
+        missing = [c for c in probabilistic.COLUMNS if c not in predictions.columns]
+        predictions = predictions.with_columns(pl.lit(None, pl.Float64).alias(c) for c in missing)
     final = data.final_labels()
     scored = predictions.join(final, on="delivery_start", how="left")
     return scored.with_columns(error=pl.col("prediction") - pl.col(TARGET))

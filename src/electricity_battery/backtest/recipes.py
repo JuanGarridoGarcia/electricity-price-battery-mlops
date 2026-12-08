@@ -18,6 +18,8 @@ from typing import Any, Protocol
 
 import polars as pl
 
+from electricity_battery.backtest.probabilistic import COLUMNS, QUANTILES, column
+
 FIRST_FEATURE_DAY = date(2019, 1, 2)  # first delivery day of the feature table
 
 
@@ -125,4 +127,118 @@ class NaiveDaily:
         return _SameAsToday(tuning={})
 
 
-RECIPES: dict[str, Recipe] = {"naive_daily": NaiveDaily()}
+@dataclass(frozen=True)
+class _Column:
+    tuning: Mapping[str, Any]
+    expression: pl.Expr
+
+    def predict(self, rows: pl.DataFrame) -> pl.Series:
+        return rows.select(self.expression.alias("prediction")).to_series()
+
+
+@dataclass(frozen=True)
+class NaiveWeekly:
+    """The same period one week earlier (`price_lag7`, the same weekday as the delivery
+    day): it keeps the weekly pattern that the daily naive breaks on Mondays and weekends."""
+
+    name: str = "naive_weekly"
+    window: Window = Expanding(FIRST_FEATURE_DAY)
+    refit_every: int = 1
+    retune_every: int = 1
+
+    def params(self) -> dict[str, Any]:
+        return {"column": "price_lag7"}
+
+    def fit(self, train: pl.DataFrame, tuning: Mapping[str, Any] | None) -> Model:
+        return _Column({}, pl.col("price_lag7"))
+
+
+WEEKLY_DAYS = (1, 6, 7)  # Monday, Saturday, Sunday (polars: Monday is 1)
+
+
+@dataclass(frozen=True)
+class NaiveMixed:
+    """The classic naive of the literature: last week's price for Mondays, Saturdays and
+    Sundays, whose yesterday is a different kind of day, and yesterday's for the rest."""
+
+    name: str = "naive_mixed"
+    window: Window = Expanding(FIRST_FEATURE_DAY)
+    refit_every: int = 1
+    retune_every: int = 1
+
+    def params(self) -> dict[str, Any]:
+        return {"weekly_on": list(WEEKLY_DAYS), "otherwise": "price_lag1"}
+
+    def fit(self, train: pl.DataFrame, tuning: Mapping[str, Any] | None) -> Model:
+        weekly = pl.col("delivery_day").dt.weekday().is_in(list(WEEKLY_DAYS))
+        return _Column(
+            {}, pl.when(weekly).then(pl.col("price_lag7")).otherwise(pl.col("price_lag1"))
+        )
+
+
+ERROR_DAYS = 56  # eight weeks of past errors
+MIN_ERROR_DAYS = 28
+
+
+@dataclass(frozen=True)
+class _ErrorQuantiles:
+    tuning: Mapping[str, Any]
+    offsets: pl.DataFrame | None  # hour and one column per level
+
+    def predict(self, rows: pl.DataFrame) -> pl.Series:
+        return rows.get_column("price_lag1").alias("prediction")
+
+    def predict_quantiles(self, rows: pl.DataFrame) -> pl.DataFrame:
+        if self.offsets is None:
+            return pl.DataFrame(
+                {c: [None] * rows.height for c in COLUMNS},
+                schema=dict.fromkeys(COLUMNS, pl.Float64),
+            )
+        joined = (
+            rows.select("hour", "price_lag1")
+            .with_row_index("_row")
+            .join(self.offsets, on="hour", how="left")
+            .sort("_row")
+        )
+        return joined.select([(pl.col("price_lag1") + pl.col(c)).alias(c) for c in COLUMNS])
+
+
+@dataclass(frozen=True)
+class NaiveQuantiles:
+    """The probabilistic naive (guide 4.6, D-043): the daily naive plus the empirical
+    quantiles of its own errors (actual minus `price_lag1`) over the last 56 delivery days,
+    at the same Madrid hour. With fewer than 28 days of errors it gives no quantiles."""
+
+    name: str = "naive_quantiles"
+    window: Window = Rolling(ERROR_DAYS)
+    refit_every: int = 1
+    retune_every: int = 1
+
+    def params(self) -> dict[str, Any]:
+        return {
+            "point": "price_lag1",
+            "errors_days": ERROR_DAYS,
+            "min_days": MIN_ERROR_DAYS,
+            "by": "hour",
+            "interpolation": "linear",
+            "quantiles": list(QUANTILES),
+        }
+
+    def fit(self, train: pl.DataFrame, tuning: Mapping[str, Any] | None) -> Model:
+        errors = train.select(
+            "hour", "delivery_day", error=pl.col("target_price") - pl.col("price_lag1")
+        ).drop_nulls("error")
+        if errors.get_column("delivery_day").n_unique() < MIN_ERROR_DAYS:
+            return _ErrorQuantiles({}, None)
+        offsets = errors.group_by("hour").agg(
+            [
+                pl.col("error").quantile(q, interpolation="linear").alias(column(q))
+                for q in QUANTILES
+            ]
+        )
+        return _ErrorQuantiles({}, offsets)
+
+
+RECIPES: dict[str, Recipe] = {
+    r.name: r for r in (NaiveDaily(), NaiveWeekly(), NaiveMixed(), NaiveQuantiles())
+}

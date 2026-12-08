@@ -16,7 +16,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 APP_IMAGE = os.environ.get("APP_IMAGE", "electricity-battery:latest")
-SIZE_BUDGET_BYTES = 2_500_000_000  # T-26, approved 5 Dec 2026; measured 2.08 GB that day
+SIZE_BUDGET_BYTES = 3_000_000_000  # T-26: 2.5 GB on 5 Dec 2026 (2.08 GB measured); 3.0 GB from
+# 8 Dec 2026, approved by Juan when MLflow (D-042) took the image to 2.96 GB
 SECRET_WORDS = ("TOKEN", "SECRET", "PASSWORD", "KEY")
 TOKENS = ("ESIOS_API_TOKEN", "ENTSOE_API_TOKEN")
 
@@ -135,7 +136,7 @@ def test_image_size_within_budget() -> None:
     size = inspect(APP_IMAGE)["Size"]
 
     assert isinstance(size, int)
-    assert size <= SIZE_BUDGET_BYTES, f"image is {size / 1e9:.2f} GB, budget 2.5 GB"
+    assert size <= SIZE_BUDGET_BYTES, f"image is {size / 1e9:.2f} GB, budget 3.0 GB"
 
 
 # T-27

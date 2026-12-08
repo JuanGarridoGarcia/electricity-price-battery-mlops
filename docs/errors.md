@@ -32,6 +32,11 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-020](#e-020) | 2026-12-07 | 3.1 | An approved test asked for a 92-quarter clock-change day, which only exists in the locked test period | Fixed |
 | [E-021](#e-021) | 2026-12-07 | 3.1 | The first engine filtered knowledge times itself and imported the feature builder | Fixed before any commit |
 | [E-022](#e-022) | 2026-12-07 | 3.1 | pytest tried to collect the error class `TestLockedError` as a test | Fixed before any commit |
+| [E-023](#e-023) | 2026-12-08 | 3.2 | MLflow raises a SQLAlchemy 2.1 deprecation warning, which the strict test settings turned into failures | Worked around |
+| [E-024](#e-024) | 2026-12-08 | 3.2 | Two new tests computed their expected values with made-up data that did not hold what they assumed | Fixed before any commit |
+| [E-025](#e-025) | 2026-12-08 | 3.2 | The first MLflow logging could leave a half-logged run that was never completed | Fixed before any commit |
+| [E-026](#e-026) | 2026-12-08 | 3.2 | Docker could not build on the cloud machine: Docker Hub's pull limit, then a stale daemon file after the machine slept | Worked around |
+| [E-027](#e-027) | 2026-12-08 | 3.2 | An unchecked cause was given to Juan for the mixed naive's December 2024 error (holidays); the data shows wind spells | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -258,3 +263,53 @@ Date: 2026-12-07 · Step: 3.1 · Status: Fixed before any commit
 - **Cause**: pytest collects every class whose name starts with `Test`.
 - **Fix**: the class is `LockedPeriodError`.
 - **Prevention**: the strict pytest configuration (`--strict-markers`, warnings as errors) is what made it visible; names of code classes avoid the `Test` prefix.
+
+<a id="e-023"></a>
+## E-023. MLflow raises a SQLAlchemy 2.1 deprecation warning, which the strict test settings turned into failures
+
+Date: 2026-12-08 · Step: 3.2 · Status: Worked around
+
+- **Symptom**: every test that logged a run in MLflow failed with "The ``noload`` loader strategy is deprecated" from SQLAlchemy's mapper setup.
+- **Cause**: MLflow 3.18 still uses a loader strategy that SQLAlchemy 2.1 (2.1.10 in the lock) deprecates; the project turns every warning into an error in pytest.
+- **Fix**: pytest lets through only that exact warning (`pyproject.toml`, with a comment pointing here). Logging works: the warning says the option may go in a future SQLAlchemy.
+- **Prevention**: the filter names the message, not the whole category, so any other warning still fails. When Dependabot moves SQLAlchemy or MLflow, check whether the filter can go.
+
+<a id="e-024"></a>
+## E-024. Two new tests computed their expected values with made-up data that did not hold what they assumed
+
+Date: 2026-12-08 · Step: 3.2 · Status: Fixed before any commit
+
+- **Symptom**: T-104 expected 77.9 where the recipe gave 114.35; T-107 failed with a missing price a week before its first day.
+- **Cause**: in T-104 the made-up lags are 24 hours of UTC earlier, so across the spring clock change (31 March 2024) the "same hour yesterday" of the made-up data was a neighbouring hour, while the hand computation assumed the same Madrid hour. In T-107 the made-up prices started one day before the run, but the weekly lag reaches seven days back. The recipe was right both times.
+- **Fix**: T-104 uses summer-time days only (April to July 2024); T-107 makes prices from seven days before its first day.
+- **Prevention**: made-up data for a test that computes by hand stays clear of clock changes unless the clock change is what it tests, and covers every lag the feature table holds.
+
+<a id="e-025"></a>
+## E-025. The first MLflow logging could leave a half-logged run that was never completed
+
+Date: 2026-12-08 · Step: 3.2 · Status: Fixed before any commit
+
+- **Symptom**: the first `electricity-battery track` on the real runs failed (the number of fits is an integer, read as a list), and the second one reported the runs as already logged.
+- **Cause**: the run was created in MLflow before its metrics were computed, so the failure left a run with its tags and no metrics; the check "already logged" only looked for the tag.
+- **Fix**: metrics, parameters and tags are computed before anything is written; a run already in the store is kept only if it finished, otherwise it is deleted and logged again.
+- **Prevention**: T-109 checks that a logged run is finished and that its figures are those of `summary.json`.
+
+<a id="e-026"></a>
+## E-026. Docker could not build on the cloud machine: Docker Hub's pull limit, then a stale daemon file after the machine slept
+
+Date: 2026-12-08 · Step: 3.2 · Status: Worked around
+
+- **Symptom**: on 7 Dec 2026 at night, building the image to measure its size with MLflow failed with HTTP 429 from Docker Hub; the next morning `dockerd` would not start.
+- **Cause**: Docker Hub limits anonymous pulls per address, and the cloud machine shares its address; when the machine is suspended, `dockerd` dies and leaves `/var/run/docker.pid` behind, which stops the next start.
+- **Fix**: waited for the limit to reset; removed the stale pid file and started `dockerd` again. The image was then measured (2.96 GB).
+- **Prevention**: on the cloud machine, remove `/var/run/docker.pid` before starting `dockerd` after a pause. The CI is not affected (GitHub's runners pull with their own limits).
+
+<a id="e-027"></a>
+## E-027. An unchecked cause was given to Juan for the mixed naive's December 2024 error (holidays); the data shows wind spells
+
+Date: 2026-12-08 · Step: 3.2 · Status: Fixed
+
+- **Symptom**: the message that announced pull request #20, and the first version of `docs/backtest.md`, said the mixed naive lost in December 2024 "because of the holidays".
+- **Cause**: a plausible explanation written without looking at the days. Day by day, the big misses are not holidays: wind came and went in spells (REE's forecast 16.1 GW on Sunday 8 December, price 22 EUR/MWh; 1.3 GW on Sunday 29 December, 136 EUR/MWh), so last week's same weekday was often another regime.
+- **Fix**: the docs give the measured cause; Juan was told the same day.
+- **Prevention**: a cause given for a result is checked against the data first, or said to be a guess.

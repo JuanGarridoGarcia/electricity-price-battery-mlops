@@ -150,9 +150,37 @@ def _print_backtest(
             f"RMSE {overall['rmse']:.2f}, coverage {overall['coverage']:.2%}, "
             f"{result.fits} fits in {result.summary['seconds']} s; results in {result.folder}"
         )
+        if "pinball" in overall:
+            print(
+                f"  quantiles: pinball {overall['pinball']:.2f}, 80 % interval held "
+                f"{overall['interval_80']:.1%} of the time"
+            )
         for key in ("warning", "coverage_warning"):
             if key in result.summary:
                 print(f"warning: {result.summary[key]}", file=sys.stderr)
+        _track(result.folder, store.data_dir)
+    return 0
+
+
+def _track(folder: Path, data: Path) -> None:
+    """Log a finished run in MLflow (D-042). Imported here: MLflow takes seconds to load
+    and every other command does without it."""
+    from electricity_battery.backtest import tracking
+
+    mlflow_id = tracking.log_run(folder, data)
+    print(f"  logged in MLflow as {mlflow_id} ({tracking.tracking_uri(data)})")
+
+
+def _print_track(store: RawStore) -> int:
+    """Rebuild the MLflow store from the run folders (test T-110)."""
+    from electricity_battery.backtest import tracking
+
+    runs = store.data_dir / "backtests"
+    if not runs.is_dir():
+        print(f"no backtest runs in {runs}", file=sys.stderr)
+        return 1
+    logged = tracking.rebuild(runs, store.data_dir)
+    print(f"{len(logged)} runs in MLflow ({tracking.tracking_uri(store.data_dir)})")
     return 0
 
 
@@ -196,6 +224,8 @@ def _parser() -> argparse.ArgumentParser:
     test.add_argument("--period", choices=list(PERIODS), required=True)
     test.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
     test.add_argument("--final", action="store_true", help="the one run on the test period (D-039)")
+
+    commands.add_parser("track", help="log every backtest run folder in MLflow (D-042)")
 
     push = commands.add_parser("data-push", help="copy new landing files to a lasting folder")
     push.add_argument("--to", dest="copy", type=Path, required=True)
@@ -271,6 +301,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "backtest":
             plans = args.plan or sorted(query.PLANS)
             return _print_backtest(store, args.recipe, args.period, plans, args.final)
+        if args.command == "track":
+            return _print_track(store)
         if args.command == "data-push":
             return _print_copy(datacopy.push(store.landing.root, args.copy), "pushed")
         if args.command == "data-pull":
