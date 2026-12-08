@@ -4,6 +4,11 @@
 # test T-14)
 /data/
 
+# MLflow stores live in DATA_DIR (D-042); never commit one made by mistake in the repository
+mlruns/
+mlartifacts/
+mlflow.db
+
 # Secrets: only .env.example (no values) is versioned (test T-22)
 .env
 .env.*

@@ -24,6 +24,8 @@ dependencies = [
     "pandera[polars]>=0.36",
     "holidays>=0.110",
     "highspy>=1.16",
+    # Tracking of every backtest run, and later the model registry of step 3.7 (D-042).
+    "mlflow>=3.18",
 ]
 
 [project.scripts]
@@ -141,7 +143,12 @@ markers = [
     "network: downloads from the real sources (OMIE, ESIOS, MIBGAS); run with make test-network",
 ]
 xfail_strict = true
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # MLflow 3.18 still uses a loader strategy that SQLAlchemy 2.1 deprecates; harmless, and
+    # only this exact warning is let through (E-023).
+    "ignore:The ``noload`` loader strategy is deprecated:DeprecationWarning",
+]
 
 # ---------------------------------------------------------------- coverage
 [tool.coverage.run]

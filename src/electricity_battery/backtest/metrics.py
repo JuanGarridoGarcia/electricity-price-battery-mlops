@@ -5,16 +5,69 @@ minutes) as on a quarter-hour day (four rows of 15): validation mixes both (D-03
 period with no forecast or no actual price is not scored; it is counted, and the coverage
 says which share of the time was scored (test T-98). Euros and the share of the ceiling
 come in phase 4.
+
+A run with quantile forecasts (D-043) also gets the pinball loss of each level, its mean,
+and the share of the time that the 50, 80 and 90 % central intervals held the actual price
+(interval_50, interval_80, interval_90: honest ones are near 0.5, 0.8 and 0.9).
 """
 
 import math
 
 import polars as pl
 
+from electricity_battery.backtest import probabilistic
+
 COVERAGE_WARNING = 0.99
 
 
+def _quantile_scores(frame: pl.DataFrame) -> dict[str, float | None]:
+    """Pinball loss of each level and its mean, and how often each central interval held
+    the actual price (D-043), weighted by minutes like the point errors. Only periods with
+    the actual price and every level are scored."""
+    levels = probabilistic.QUANTILES
+    names = [f"pinball_{probabilistic.column(q)}" for q in levels]
+    intervals = probabilistic.INTERVALS
+    scored = frame.filter(
+        pl.col("target_price").is_not_null(),
+        *[pl.col(c).is_not_null() for c in probabilistic.COLUMNS],
+    )
+    weight = float(scored.get_column("resolution_min").sum() or 0)
+    out: dict[str, float | None] = {}
+    if weight == 0:
+        out.update(dict.fromkeys(names, None))
+        out["pinball"] = None
+        out.update({f"interval_{size}": None for size in intervals})
+        out["quantile_minutes"] = 0.0
+        return out
+    w = pl.col("resolution_min").cast(pl.Float64)
+    actual = pl.col("target_price")
+    sums = scored.select(
+        *[
+            (w * probabilistic.pinball(pl.col(probabilistic.column(q)), actual, q)).sum().alias(n)
+            for q, n in zip(levels, names, strict=True)
+        ],
+        *[
+            (
+                w
+                * (
+                    (actual >= pl.col(probabilistic.column(low)))
+                    & (actual <= pl.col(probabilistic.column(high)))
+                ).cast(pl.Float64)
+            )
+            .sum()
+            .alias(f"interval_{size}")
+            for size, (low, high) in intervals.items()
+        ],
+    ).row(0, named=True)
+    for key, value in sums.items():
+        out[key] = float(value) / weight
+    out["pinball"] = sum(out[n] or 0.0 for n in names) / len(names)
+    out["quantile_minutes"] = weight
+    return out
+
+
 def _weighted(frame: pl.DataFrame) -> dict[str, float | int | None]:
+    """Point errors (and quantile scores when the run has quantiles) of `frame`."""
     scored = frame.filter(pl.col("error").is_not_null())
     total = float(frame.get_column("resolution_min").sum() or 0)
     weight = float(scored.get_column("resolution_min").sum() or 0)
@@ -26,7 +79,7 @@ def _weighted(frame: pl.DataFrame) -> dict[str, float | int | None]:
         mae = float((w * e.abs()).sum()) / weight
         rmse = math.sqrt(float((w * e * e).sum()) / weight)
         bias = float((w * e).sum()) / weight
-    return {
+    out: dict[str, float | int | None] = {
         "mae": mae,
         "rmse": rmse,
         "bias": bias,
@@ -36,6 +89,9 @@ def _weighted(frame: pl.DataFrame) -> dict[str, float | int | None]:
         "missing_target": frame.filter(pl.col("target_price").is_null()).height,
         "days": frame.get_column("delivery_day").n_unique(),
     }
+    if all(c in frame.columns for c in probabilistic.COLUMNS):
+        out.update(_quantile_scores(frame))
+    return out
 
 
 def segments(frame: pl.DataFrame) -> pl.DataFrame:

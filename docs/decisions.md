@@ -54,6 +54,8 @@ Rules (tests T-36 to T-38):
 | [D-039](#d-039) | 2026-12-07 | 3.1 | Backtest periods by delivery day; the test is locked in the code; a diagnostic run over 2020 to 2024 (C-12, part 1) | Active |
 | [D-040](#d-040) | 2026-12-07 | 3.1 | The training window is part of the recipe: expanding or rolling (C-12, part 2) | Active |
 | [D-041](#d-041) | 2026-12-07 | 3.1 | Retraining frequency is part of the recipe, on a fixed calendar and within a time budget (C-12, part 3) | Active |
+| [D-042](#d-042) | 2026-12-08 | 3.2 | Every backtest run is tracked in MLflow, installed with the package, with its store in DATA_DIR (C-14, part 1) | Active |
+| [D-043](#d-043) | 2026-12-08 | 3.2 | Probabilistic forecasts: seven quantiles, scored with the pinball loss and interval coverage | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -508,3 +510,25 @@ Date: 2026-12-07 · Step: 3.1 · Status: Active
 - **Alternatives**: A, every day for every recipe (most faithful, but days of computing for the network and LightGBM); B, one fixed frequency for all, for example weekly (all compared alike, but it handicaps the LEAR, which the literature retrains daily and is cheap).
 - **Why**: it is the first impression of C-12 (the LEAR daily, the rest monthly), but measured instead of assumed, and a fixed calendar keeps runs reproducible.
 - **Consequences**: the run record stores k, m and the run time, and warns (without failing) when a validation run passes 2 hours. Tests T-95, T-96.
+
+<a id="d-042"></a>
+## D-042. Every backtest run is tracked in MLflow, installed with the package, with its store in DATA_DIR (C-14, part 1)
+
+Date: 2026-12-08 · Step: 3.2 · Status: Active
+
+- **Context**: tracking means keeping, for every run, what defines it (recipe, settings, window, plan, period, data version, commit) next to its scores, so dozens of runs can be compared side by side and any figure traced back to the code and data that made it. The engine of step 3.1 already writes that to a folder per run; what was missing was one place to compare them. C-14 also covers the orchestrator of the daily flow, decided in step 5.1. Measured on 8 Dec 2026: MLflow 3.18 works on Python 3.14; it changes no version of the 127 locked libraries and adds 60 (among them scipy, pandas, scikit-learn and matplotlib); the image grows from 2.17 to 2.96 GB. `mlflow-skinny` (72 MB) cannot write to SQLite without a server, and MLflow's plain-file store is in maintenance mode.
+- **Decision**: MLflow is a dependency of the package. Every run of `electricity-battery backtest` is logged in an SQLite store at `DATA_DIR/mlflow/mlflow.db` (artifacts beside it), never in the repository: parameters from the spec, tags (run id, data version, commit, use, leak audit), metrics overall and by segment, and `spec.json`, `summary.json` and `audit.json`. The run folders stay the source of truth: `electricity-battery track` (`make track`) rebuilds the store from them, and logging a run twice keeps one. `make mlflow-ui` shows it in the browser on the machine. The model registry of step 3.7 will use the same store. The image budget of T-26 goes from 2.5 to 3.0 GB (approved by Juan on 8 Dec 2026).
+- **Alternatives**: B, only our own record: the run folders plus a command that compares them (nothing new to install, but no interface and no model registry); C, the run folders as truth plus MLflow in a separate dependency group, only on the development machine, outside the image (the recommendation at the time: MLflow to compare and show without a bigger production image). A tracking server in compose was not considered: it needs a service always on, and live it is not free.
+- **Why**: Juan chose A as the most standard practice in the industry and the least complicated: one environment, the same everywhere.
+- **Consequences**: pandas reaches the image as a dependency of MLflow; D-016 still holds, and T-111 checks that no module of `src/` imports it. MLflow imports only inside the commands that need it, so the rest of the command line does not pay its load time. pytest lets one SQLAlchemy deprecation warning from MLflow through (E-023). Tests T-109, T-110, T-26.
+
+<a id="d-043"></a>
+## D-043. Probabilistic forecasts: seven quantiles, scored with the pinball loss and interval coverage
+
+Date: 2026-12-08 · Step: 3.2 · Status: Active
+
+- **Context**: a quantile q of a forecast is the price that the actual one stays below with probability q (the 0.9 quantile of 120 EUR/MWh means a 90 % chance of a price under 120). The battery needs the spread of possible prices, not only one number, to judge risk (phase 4). The pinball loss scores one quantile: below the actual price it costs q per euro, above it 1 - q per euro, so the value that loses least on average is the true quantile. Coverage checks honesty: the interval from the 0.10 to the 0.90 quantile should hold the actual price 80 % of the time.
+- **Decision**: every probabilistic recipe forecasts the same seven levels, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90 and 0.95, held in one constant (`backtest/probabilistic.py`). They are stored per period next to the point forecast; levels that cross, NaN or infinite values stop the run. Each run reports the pinball loss of each level, their mean, and the share of the time that the 50, 80 and 90 % central intervals held the actual price, weighted by minutes like every other score and by segment.
+- **Alternatives**: A, the nine deciles 0.1 to 0.9 (cheap and an 80 % interval, but nothing about the tails); C, the 99 percentiles, close to a full distribution, as in the GEFCom2014 competition (finest, but 99 LightGBM models per retraining).
+- **Why**: seven levels give the median and the 50, 80 and 90 % intervals at a cost the time budget of D-041 can take (LightGBM fits seven models per retraining); the tails (0.05 and 0.95) are what the risk of the battery depends on.
+- **Consequences**: the probabilistic naive baseline (step 3.2) adds to the daily naive the empirical quantiles of its own errors over the last 56 days at the same hour; calibration in earnest is step 3.5. Tests T-104 to T-107.

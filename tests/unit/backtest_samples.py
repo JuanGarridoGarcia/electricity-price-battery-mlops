@@ -2,8 +2,8 @@
 
 Every price says where it comes from: the actual price of a period is
 `100 * n + Madrid hour + quarter / 4`, where n counts the delivery days from `first`;
-`price_lag1` of a row is the actual price of the same period one day earlier, so the naive
-forecast can be checked by hand.
+`price_lag1` and `price_lag7` of a row are the actual price of the same period one day and
+one week earlier, so the naive forecasts can be checked by hand.
 """
 
 from collections.abc import Callable, Mapping
@@ -57,6 +57,7 @@ def synthetic(
         for start in periods(day):
             local = start.astimezone(MADRID)
             yesterday = start - timedelta(days=1)
+            last_week = start - timedelta(days=7)
             if start not in missing_target:
                 history_rows.append(
                     {
@@ -79,6 +80,7 @@ def synthetic(
                         "resolution_min": minutes,
                         "hour": local.hour,
                         "price_lag1": value(day - timedelta(days=1), yesterday),
+                        "price_lag7": value(day - timedelta(days=7), last_week),
                         "x": float((day - first).days % 7),
                         "quarter_hour_market": day >= QUARTER_HOUR_FROM,
                         "iberian_exception": IBERIAN[0] <= day <= IBERIAN[1],

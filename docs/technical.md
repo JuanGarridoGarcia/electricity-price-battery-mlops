@@ -10,8 +10,9 @@ Related documents: [problem and metrics](problem.md), [reference battery](batter
 2. [F0 Framing](#2-f0-framing) (steps 0.1 to 0.3)
 3. [F1 Foundations](#3-f1-foundations) (steps 1.1 to 1.4)
 4. [F2 Data](#4-f2-data) (steps 2.1 to 2.5)
+5. [F3 Forecasting](#5-f3-forecasting) (steps 3.1 to 3.7, in progress)
 
-Sections for F3 to F8 are added as each phase starts.
+Sections for F4 to F8 are added as each phase starts.
 
 ---
 
@@ -33,8 +34,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 2.3 Store with knowledge time | Done | #16, #18 | D-032 to D-034; E-017 (logged in #18); T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
 | 2.4 Features without leakage | Done | #17, #18 | D-035, D-036; E-018, E-019 (logged in #18); T-73 to T-86 |
 | 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
-| 3.1 Rolling-origin backtest | In progress | | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
-| 3.2 Baselines and tracking | Pending | | |
+| 3.1 Rolling-origin backtest | Done | #19 | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
+| 3.2 Baselines and tracking | In progress | | D-042, D-043; E-023 to E-026; T-103 to T-111 and the new T-26 budget. Weekly, mixed and probabilistic naive baselines, quantile scores, MLflow |
 | 3.3 Strong classical models | Pending | | |
 | 3.4 PyTorch model | Pending | | |
 | 3.5 Probabilistic calibration and scenarios | Pending | | |
@@ -207,3 +208,24 @@ The question of the phase: do the data arrive right every day, and do we know wh
 - Notebook: `analysis/f2/exploration.ipynb` (`make exploration`, uses the `notebooks` dependency group), kept with its outputs (aggregates only, T-14). Conclusions: [exploration.md](exploration.md).
 - Main facts: the ceiling went from 3 to 4 EUR/day (2018 to 2020) to 227 (2026); the spread is solar against gas; negative prices since 2024 (8.6 % of periods in 2026); Portugal adds nothing to a linear forecast on validation; the planned test period has a ceiling 38 % higher than validation and is all quarter-hours (D-038).
 - Tests: T-87 to T-89. The maximum matches the hand cases of step 0.3 to the cent and the 209.8 EUR/day that F0 found with other code.
+
+---
+
+## 5. F3 Forecasting
+
+The forecast of the price of every period of the next day, with its uncertainty, evaluated the way it will be used live. The method and the results are in [backtest.md](backtest.md).
+
+### Step 3.1 Rolling-origin backtest
+
+- Code: `src/electricity_battery/backtest/` (`periods.py`, `recipes.py`, `engine.py`, `metrics.py`); command `electricity-battery backtest` and `make backtest`.
+- Periods by delivery day (D-039): diagnostic 2020 to November 2024 (never to choose), validation December 2024 to November 2025, test December 2025 to November 2026, locked in the code (`--final`, committed code, a line in [test_runs.md](test_runs.md)). Window (D-040) and retraining calendar (D-041) are part of each recipe; budget 2 hours per validation run.
+- Leakage: training rows only up to the decision day with the target as known at the plan's hour; a leak audit in every run that poisons the future on 5 days.
+- Errors: E-020 to E-022. Tests: T-90 to T-102.
+- Check: the naive baseline on the real data, validation MAE 20.29 EUR/MWh in about 15 s per plan.
+
+### Step 3.2 Baselines and tracking
+
+- Code: `recipes.py` (`naive_weekly`, `naive_mixed`, `naive_quantiles`), `probabilistic.py` (the seven levels of D-043, the pinball loss, the checks), quantile scores in `metrics.py`, `tracking.py` (MLflow, D-042); commands `electricity-battery track`, `make track`, `make mlflow-ui`.
+- MLflow 3.18 is a dependency of the package with an SQLite store in `DATA_DIR/mlflow` (D-042); the image went from 2.17 to 2.96 GB and T-26's budget from 2.5 to 3.0 GB. pandas arrives as a dependency of MLflow; T-111 keeps it out of our code (D-016).
+- Results on validation: daily naive MAE 20.29, weekly 30.62, mixed 23.90 EUR/MWh; the probabilistic naive's 80 % interval held 77.7 % of the time (pinball 6.67). Details in [backtest.md](backtest.md#8-results).
+- Errors: E-023 (a SQLAlchemy warning from MLflow), E-024 (made-up data of two tests), E-025 (a half-logged MLflow run), E-026 (Docker on the cloud machine). Tests: T-103 to T-111, T-26.
