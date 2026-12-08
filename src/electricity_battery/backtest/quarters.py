@@ -16,6 +16,7 @@ of its Madrid hour.
 from dataclasses import dataclass
 from datetime import timedelta
 
+import numpy as np
 import polars as pl
 
 from electricity_battery.backtest.probabilistic import COLUMNS
@@ -26,28 +27,47 @@ PROFILE_MIN_DAYS = 14
 HOURS = 24
 
 
+def _groups(frame: pl.DataFrame, keys: list[str]) -> np.ndarray:
+    """Group number of each row of `frame`, sorted by `keys`: 0, 0, 1, 1, 1, 2..."""
+    changed = pl.any_horizontal([pl.col(k) != pl.col(k).shift(1) for k in keys]).fill_null(True)
+    out: np.ndarray = frame.select(changed.cast(pl.Int64).cum_sum() - 1).to_series().to_numpy()
+    return out
+
+
+def _sums(groups: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Sum of `values` by group, added in the order of the rows (numpy's bincount), so the
+    same data always gives the same bits. Polars' parallel group sums may add in another
+    order from one call to the next (E-029)."""
+    out: np.ndarray = np.bincount(groups, weights=values)
+    return out
+
+
 def to_hours(rows: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
     """One row per delivery day and Madrid hour: `columns` averaged over the periods of
     the hour, weighted by their minutes (an hourly day keeps its value; the two autumn
     02:00 periods are averaged). Keeps decision_day, delivery_day and hour; the
     calendar of the day (weekday and so on) is the same in every period of the hour."""
-    weight = pl.col("resolution_min").cast(pl.Float64)
     keys = [k for k in ("decision_day", "delivery_day", "hour") if k in rows.columns]
     present = [c for c in columns if c in rows.columns and c not in keys]
-    aggregations = []
+    order = [*keys, "delivery_start"] if "delivery_start" in rows.columns else keys
+    rows = rows.sort(order)
+    groups = _groups(rows, keys)
+    starts = np.flatnonzero(np.diff(groups, prepend=-1))
+    out = rows.select(keys)[starts]
+    weight = rows.get_column("resolution_min").cast(pl.Float64).to_numpy()
+    averaged = []
     for name in present:
-        dtype = rows.schema[name]
-        if dtype.is_float() or name == TARGET:
-            valid = weight.filter(pl.col(name).is_not_null())
-            aggregations.append(
-                pl.when(valid.sum() > 0)
-                .then((pl.col(name) * weight).sum() / valid.sum())
-                .otherwise(None)
-                .alias(name)
-            )
+        if rows.schema[name].is_float() or name == TARGET:
+            values = rows.get_column(name).cast(pl.Float64).to_numpy()
+            valid = ~np.isnan(values)
+            total = _sums(groups, np.where(valid, values * weight, 0.0))
+            minutes = _sums(groups, np.where(valid, weight, 0.0))
+            mean = np.full(minutes.shape, np.nan)
+            np.divide(total, minutes, out=mean, where=minutes > 0)
+            averaged.append(pl.Series(name, mean).fill_nan(None))
         else:
-            aggregations.append(pl.col(name).first().alias(name))
-    return rows.group_by(keys, maintain_order=True).agg(aggregations).sort(keys)
+            averaged.append(rows.get_column(name)[starts])
+    return out.with_columns(averaged)
 
 
 def fill_missing_hours(hourly: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
@@ -111,15 +131,33 @@ class QuarterProfile:
         n_days = recent.get_column("delivery_day").n_unique()
         if n_days < PROFILE_MIN_DAYS:
             return cls(None, n_days)
-        deviations = recent.with_columns(
-            deviation=pl.col(TARGET) - pl.col(TARGET).mean().over("delivery_day", "hour")
+        # Sums in a fixed order (numpy), so two fits on the same data agree to the bit
+        # (E-029); polars' parallel means did not.
+        recent = recent.sort("delivery_day", "hour", "quarter")
+        price = recent.get_column(TARGET).cast(pl.Float64).to_numpy()
+        day_hour = _groups(recent, ["delivery_day", "hour"])
+        ones = np.ones(price.shape)
+        deviation = price - (_sums(day_hour, price) / _sums(day_hour, ones))[day_hour]
+        hour = recent.get_column("hour").cast(pl.Int64).to_numpy()
+        quarter = recent.get_column("quarter").cast(pl.Int64).to_numpy()
+        cell = hour * 4 + quarter
+        counts = np.bincount(cell, minlength=HOURS * 4)
+        sums = np.bincount(cell, weights=deviation, minlength=HOURS * 4)
+        seen = counts > 0
+        mean = np.zeros(HOURS * 4)
+        np.divide(sums, counts, out=mean, where=seen)
+        by_hour = mean.reshape(HOURS, 4)
+        present = seen.reshape(HOURS, 4)
+        centre = np.array(
+            [by_hour[h][present[h]].mean() if present[h].any() else 0.0 for h in range(HOURS)]
         )
-        offsets = (
-            deviations.group_by("hour", "quarter")
-            .agg(offset=pl.col("deviation").mean())
-            .with_columns(offset=pl.col("offset") - pl.col("offset").mean().over("hour"))
-            .with_columns(pl.col("hour").cast(pl.Int8), pl.col("quarter").cast(pl.Int8))
-            .sort("hour", "quarter")
+        cells = np.flatnonzero(seen)
+        offsets = pl.DataFrame(
+            {
+                "hour": (cells // 4).astype(np.int8),
+                "quarter": (cells % 4).astype(np.int8),
+                "offset": mean[cells] - centre[cells // 4],
+            }
         )
         return cls(offsets, n_days)
 

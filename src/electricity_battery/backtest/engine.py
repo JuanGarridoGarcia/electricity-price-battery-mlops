@@ -502,6 +502,9 @@ def run(
         .n_unique(),
         use=PERIODS[spec.period].use if spec.period in PERIODS else "custom range",
     )
+    choices = tuning_choices(folder)
+    if choices:
+        summary["tuning_choices"] = choices
     if spec.period == VALIDATION.name and seconds > BUDGET_SECONDS:
         summary["warning"] = (
             f"the run took {seconds / 3600:.1f} h, over the 2 h budget of D-041: lower the "
@@ -513,6 +516,24 @@ def run(
     RawStore.write_safely(predictions, folder / "predictions.parquet")
     (folder / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True, default=str))
     return RunResult(run_id, folder, predictions, summary, fitter.fits, audit)
+
+
+def tuning_choices(folder: Path) -> list[dict[str, Any]]:
+    """The settings each re-tuning day of a run chose (D-047, test T-120), for recipes whose
+    tuning is a choice among candidate settings; empty for the others."""
+    out = []
+    for path in sorted((folder / "tuning").glob("*.json")):
+        stored = json.loads(path.read_text())
+        if "settings" in stored:
+            out.append(
+                {
+                    "day": path.stem,
+                    "settings": stored["settings"],
+                    "trees": stored.get("trees"),
+                    "inner_pinball": stored.get("inner_pinball"),
+                }
+            )
+    return out
 
 
 def _scored(folder: Path, days: list[date], data: BacktestData) -> pl.DataFrame:

@@ -133,6 +133,7 @@ def tune(hourly: pl.DataFrame, inputs: list[str], half_life: int | None) -> dict
         check_part.get_column(TARGET).to_numpy(),
         reference=train_set,
         free_raw_data=False,
+        params={"feature_pre_filter": False},  # as its reference, or LightGBM warns
     )
     tried: list[tuple[float, dict[str, Any], dict[str, int]]] = []
     for settings in candidates():
