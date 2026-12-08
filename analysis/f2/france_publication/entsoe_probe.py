@@ -4,7 +4,7 @@ ENTSO-E does not say when each value was published: `createdDateTime` in a
 response is the time of the response itself. So, as with REE in step 0.2, we
 ask several times a day and log what is already there.
 
-Each run asks, for delivery day D+1 and day D (Madrid calendar, D = today),
+Each run asks, for delivery days D+2, D+1 and D (Madrid calendar, D = today),
 for every series in SERIES and appends one row per (series, day) to
 `entsoe_publication_log.csv`: probe time, HTTP status, number of time series,
 points present, expected points, a hash of the values (a new hash on a later
@@ -222,7 +222,7 @@ def probe_once(out: Path) -> list[dict[str, str]]:
     today = now.date()
     jobs = []
     for name, (params, _art, _rule) in SERIES.items():
-        for offset in (1, 0):
+        for offset in (2, 1, 0):
             day = today + timedelta(days=offset)
             p0, p1 = day_bounds_utc(day)
             jobs.append((name, day, offset, dict(params, periodStart=p0, periodEnd=p1)))
