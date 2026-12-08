@@ -226,7 +226,7 @@ def probe_once(out: Path) -> list[dict[str, str]]:
             day = today + timedelta(days=offset)
             p0, p1 = day_bounds_utc(day)
             jobs.append((name, day, offset, dict(params, periodStart=p0, periodEnd=p1)))
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(lambda j: fetch(j[3]), jobs))
     seen = _known_hashes(out / "entsoe_publication_log.csv")
     rows = []
