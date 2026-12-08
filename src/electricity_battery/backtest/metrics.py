@@ -63,6 +63,8 @@ def _quantile_scores(frame: pl.DataFrame) -> dict[str, float | None]:
         out[key] = float(value) / weight
     out["pinball"] = sum(out[n] or 0.0 for n in names) / len(names)
     out["quantile_minutes"] = weight
+    if probabilistic.REORDERED in frame.columns:  # test T-119
+        out["reordered_periods"] = float(frame.get_column(probabilistic.REORDERED).sum())
     return out
 
 

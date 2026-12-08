@@ -143,12 +143,22 @@ def forecast_quantiles(model: Model, rows: pl.DataFrame) -> pl.DataFrame | None:
     if predict is None:
         return None
     frame: pl.DataFrame = predict(rows)
-    if frame.height != rows.height or set(frame.columns) != set(probabilistic.COLUMNS):
+    allowed = {*probabilistic.COLUMNS, probabilistic.REORDERED}
+    if (
+        frame.height != rows.height
+        or not set(probabilistic.COLUMNS) <= set(frame.columns)
+        or not set(frame.columns) <= allowed
+    ):
         raise BacktestError(
             f"the model gave {frame.height} quantile rows with columns {frame.columns} for "
             f"{rows.height} rows; expected {list(probabilistic.COLUMNS)}"
         )
-    frame = frame.select([pl.col(c).cast(pl.Float64) for c in probabilistic.COLUMNS])
+    flags = (
+        [pl.col(probabilistic.REORDERED).cast(pl.Boolean)]
+        if probabilistic.REORDERED in frame.columns
+        else []
+    )
+    frame = frame.select(*[pl.col(c).cast(pl.Float64) for c in probabilistic.COLUMNS], *flags)
     problem = probabilistic.check(frame)
     if problem:
         raise BacktestError(f"the model gave {problem}")
@@ -374,17 +384,21 @@ def leak_audit(
     forecasts when only the future changed: a leak (test T-92)."""
     pick = random.Random(AUDIT_SEED)  # noqa: S311 (a fixed sample of days, not a secret)
     chosen = sorted(pick.sample(days, min(n, len(days))))
+    # A recipe that tunes for minutes may give fixed settings for the audit: the audit checks
+    # where the data comes from, and tuning only sees the training rows given here.
+    audit_tuning = getattr(recipe, "audit_tuning", None)
+    tuning = audit_tuning() if audit_tuning is not None else None
     for day in chosen:
         decision_day = day - timedelta(days=1)
-        first = _one_day(recipe, data, plan, day, None)
-        again = _one_day(recipe, data, plan, day, None)
+        first = _one_day(recipe, data, plan, day, tuning)
+        again = _one_day(recipe, data, plan, day, tuning)
         if not _same(first, again):
             raise NotReproducibleError(
                 f"{recipe.name} gave two different forecasts for {day} with the same data: "
                 "fix its random seeds before the backtest can audit it"
             )
         poisoned = poison_future(data, decision_day, seed=AUDIT_SEED + day.toordinal())
-        if not _same(first, _one_day(recipe, poisoned, plan, day, None)):
+        if not _same(first, _one_day(recipe, poisoned, plan, day, tuning)):
             raise LeakError(
                 f"{recipe.name}: the forecast for {day} changed when only data after "
                 f"{decision_day} changed: it uses the future"
@@ -506,6 +520,8 @@ def _scored(folder: Path, days: list[date], data: BacktestData) -> pl.DataFrame:
     predictions = pl.concat(frames, how="diagonal_relaxed")
     if any(c in predictions.columns for c in probabilistic.COLUMNS):
         missing = [c for c in probabilistic.COLUMNS if c not in predictions.columns]
+        if probabilistic.REORDERED in predictions.columns:
+            predictions = predictions.with_columns(pl.col(probabilistic.REORDERED).fill_null(False))
         predictions = predictions.with_columns(pl.lit(None, pl.Float64).alias(c) for c in missing)
     final = data.final_labels()
     scored = predictions.join(final, on="delivery_start", how="left")

@@ -10,8 +10,8 @@ from pathlib import Path
 
 from electricity_battery import __version__
 from electricity_battery.backtest import engine as backtest
+from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
-from electricity_battery.backtest.recipes import RECIPES
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.features.store import build_features

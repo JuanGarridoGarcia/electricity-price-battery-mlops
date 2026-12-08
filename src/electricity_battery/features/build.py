@@ -6,11 +6,11 @@ The backtest asks for many days at once and the daily run for one: it is the sam
 (`features`), so both compute the same thing (tests T-74, T-86).
 
 Lags are counted from the delivery day: `lag1` is day D (the decision day), `lag2` is
-D - 1 and `lag7` is D - 6, the same weekday as the delivery day one week earlier. "The
-same period" of an earlier day is looked up by Madrid clock time: an hourly day (before
-1 Oct 2025) gives its hour to the four quarters; 02:00 to 03:00, missing on the spring
-clock-change day, takes 01:00 to 02:00; the autumn day's two 02:00 to 03:00 are averaged
-(test T-76).
+D - 1, `lag3` is D - 2 and `lag7` is D - 6, the same weekday as the delivery day one week
+earlier. "The same period" of an earlier day is looked up by Madrid clock time: an hourly
+day (before 1 Oct 2025) gives its hour to the four quarters; 02:00 to 03:00, missing on
+the spring clock-change day, takes 01:00 to 02:00; the autumn day's two 02:00 to 03:00 are
+averaged (test T-76).
 
 The target (the price of the period) is never here: `labels.py` adds it for training and
 evaluation only (test T-81).
@@ -77,6 +77,7 @@ FEATURES = (
     # prices of Spain: OMIE, ESIOS when OMIE is missing (D-014)
     Feature("price_lag1", "prices_es", "price of the same period on D", "15:30 on D - 1"),
     Feature("price_lag2", "prices_es", "price of the same period on D - 1", "15:30 on D - 2"),
+    Feature("price_lag3", "prices_es", "price of the same period on D - 2", "15:30 on D - 3"),
     Feature("price_lag7", "prices_es", "price of the same period on D - 6", "15:30 on D - 7"),
     Feature("price_lag1_mean", "prices_es", "time-weighted mean price of D", "15:30 on D - 1"),
     Feature("price_lag1_min", "prices_es", "lowest price of D", "15:30 on D - 1"),
@@ -155,6 +156,20 @@ FEATURES = (
         "ree_forecasts",
         "REE solar PV forecast for D, same clock hour",
         "11:00 on D - 1",
+    ),
+    # REE's forecasts for D - 6, the same weekday as the delivery day a week earlier: inputs
+    # of LEAR as published (D-045)
+    Feature(
+        "demand_fc_lag7",
+        "ree_forecasts",
+        "REE demand forecast for D - 6, same clock hour",
+        "11:00 on D - 7",
+    ),
+    Feature(
+        "wind_solar_fc_lag7",
+        "ree_forecasts",
+        "REE wind + PV forecast for D - 6, same clock hour",
+        "11:00 on D - 7",
     ),
     # gas (D-030, D-032)
     Feature(
@@ -371,6 +386,7 @@ def features(
     )
     targets = _same_period(targets, window, 1, {"price": "price_lag1", "price_pt": "price_pt_lag1"})
     targets = _same_period(targets, window, 2, {"price": "price_lag2"})
+    targets = _same_period(targets, window, 3, {"price": "price_lag3"})
     targets = _same_period(targets, window, 7, {"price": "price_lag7"})
 
     today = window.filter(pl.col("day") == pl.col("decision_day"))
@@ -432,6 +448,21 @@ def features(
             REE_WIND.name: "wind_fc_lag1",
             REE_SOLAR.name: "solar_fc_lag1",
         },
+    )
+
+    # REE's forecasts for D - 6 (LEAR's exogenous inputs one week before, D-045).
+    week_ago = _around(decisions, range(-(WEEK - 1), -(WEEK - 2))).join(
+        _periods(days(first - timedelta(days=WEEK - 1), last - timedelta(days=WEEK - 1)), "hour"),
+        on="day",
+    )
+    week_ago = _known(table, week_ago, [REE_DEMAND.name, REE_WIND_SOLAR.name]).with_columns(
+        *_clock()
+    )
+    targets = _same_period(
+        targets,
+        week_ago,
+        7,
+        {REE_DEMAND.name: "demand_fc_lag7", REE_WIND_SOLAR.name: "wind_solar_fc_lag7"},
     )
 
     # Gas: the last price known with a delivery day up to D, and 7 delivery days before.

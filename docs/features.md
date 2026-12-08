@@ -6,7 +6,7 @@ How it is built:
 
 - **One row per decision day D, plan and period of the delivery day D+1** (D-035). The plans are those of D-031: the fallback at 10:00 on D and the official one at 11:00 on D. A delivery day has 96 rows per plan (92 or 100 on clock-change days), or 24 (23 or 25) before the quarter-hour market of 1 October 2025.
 - **Every input is read as known at the plan's hour**, through the one query of step 2.3 (`clean.query.as_of_many`, the same rule as `as_of`, test T-74). A value published after the plan's hour cannot reach a row: test T-73 replaces everything known after that hour with nonsense and checks that no feature changes.
-- **Lags count from the delivery day**: `lag1` is day D, `lag2` is D - 1 and `lag7` is D - 6, the same weekday as the delivery day one week earlier. The price of D is published at 15:30 on D - 1, so it is the newest price either plan can know.
+- **Lags count from the delivery day**: `lag1` is day D, `lag2` is D - 1, `lag3` is D - 2 and `lag7` is D - 6, the same weekday as the delivery day one week earlier. The price of D is published at 15:30 on D - 1, so it is the newest price either plan can know.
 - **"The same period" of an earlier day is looked up by Madrid clock time** (test T-76): an hourly day gives its hour to the four quarters; 02:00 to 03:00, which does not exist on the spring clock-change day, takes 01:00 to 02:00; the two 02:00 to 03:00 of the autumn day are averaged. Means over days of different resolution weigh each period by its length (test T-77).
 - **The backtest and the daily run are the same function** (`features`), asked for many days or one (tests T-74, T-86). `make features FROM=... TO=...` (or `electricity-battery features`) writes `data/features/features.parquet` with the data version of the clean table (D-034) in its metadata.
 - **The target is not in this table.** `features/labels.py` joins OMIE's final price of each period for training and evaluation only (test T-81).
@@ -28,6 +28,7 @@ Groups are switched on and off together, to measure in euros what each one adds 
 | `holiday_share` | calendar | fallback, official | share of peninsular demand on holiday on the delivery day, REE 2025 weights (D-036) | official gazettes, autumn of the year before |
 | `price_lag1` | prices_es | fallback, official | price of the same period on D | 15:30 on D - 1 |
 | `price_lag2` | prices_es | fallback, official | price of the same period on D - 1 | 15:30 on D - 2 |
+| `price_lag3` | prices_es | fallback, official | price of the same period on D - 2 | 15:30 on D - 3 |
 | `price_lag7` | prices_es | fallback, official | price of the same period on D - 6 | 15:30 on D - 7 |
 | `price_lag1_mean` | prices_es | fallback, official | time-weighted mean price of D | 15:30 on D - 1 |
 | `price_lag1_min` | prices_es | fallback, official | lowest price of D | 15:30 on D - 1 |
@@ -44,6 +45,8 @@ Groups are switched on and off together, to measure in euros what each one adds 
 | `demand_fc_lag1` | ree_forecasts | fallback, official | REE demand forecast for D, same clock hour | 11:00 on D - 1 |
 | `wind_fc_lag1` | ree_forecasts | fallback, official | REE wind forecast for D, same clock hour | 11:00 on D - 1 |
 | `solar_fc_lag1` | ree_forecasts | fallback, official | REE solar PV forecast for D, same clock hour | 11:00 on D - 1 |
+| `demand_fc_lag7` | ree_forecasts | fallback, official | REE demand forecast for D - 6, same clock hour | 11:00 on D - 7 |
+| `wind_solar_fc_lag7` | ree_forecasts | fallback, official | REE wind + PV forecast for D - 6, same clock hour | 11:00 on D - 7 |
 | `gas_price` | gas | fallback, official | last MIBGAS closing price known (delivery day <= D) | 09:45 on its delivery day |
 | `gas_age_days` | gas | fallback, official | D minus the delivery day of that price | 09:45 on its delivery day |
 | `gas_change_7d` | gas | fallback, official | that price minus the one 7 delivery days before it | 09:45 on its delivery day |
