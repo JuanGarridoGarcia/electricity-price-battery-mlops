@@ -51,6 +51,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-039](#e-039) | 2026-12-09 | 3.4 | Four bugs of step 3.4 caught by its own tests before the commit | Fixed |
 | [E-040](#e-040) | 2026-12-09 | 3.4 | The validation runs stopped when the cloud session went idle, after I had told Juan when they would end | Worked around |
 | [E-041](#e-041) | 2026-12-09 | 3.4 | LightGBM started next to a network run oversubscribed the 4 cores and both crawled | Fixed |
+| [E-042](#e-042) | 2026-12-09 | 3.4 | The network with extended inputs gave no forecast on the spring clock-change day | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -468,3 +469,13 @@ Date: 2026-12-09 · Step: 3.4 · Status: Fixed
 - **Cause**: LightGBM asks for 4 threads (`gbm.THREADS`) and the network run still going asked for 2, on a 4-core machine. OpenMP threads that wait for each other spin, so with more threads than cores both runs slowed far more than in proportion. I had measured the threads of the network alone, not next to LightGBM.
 - **Fix**: the ablation was stopped (it had written nothing) and runs after the networks, alone. The network's official run with extended inputs shared the machine for those 35 minutes, so its measured time is higher than it would be alone; `docs/backtest.md` says so.
 - **Prevention**: runs go side by side only when their threads add up to the cores at most (two networks at 2 threads each); LightGBM runs alone.
+
+<a id="e-042"></a>
+## E-042. The network with extended inputs gave no forecast on the spring clock-change day
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: the validation run of `mlp_extended_from_2019`, official plan, scored 99.74 % of the time: the 23 hours of 30 March 2025, the spring clock-change day, had no forecast. Its fallback run and the network with LEAR's inputs had none missing.
+- **Cause**: the extended inputs of the official plan add the wind and solar forecasts hour by hour. LEAR's inputs fill the missing 02:00 of that day with the mean of the hours around it (`quarters.fill_missing_hours`, step 3.3), but the extra hourly inputs were pivoted without it, so the day had an empty input: it got no forecast and the same days of earlier years were left out of training.
+- **Fix**: the extra hourly inputs are filled the same way; the official run of `mlp_extended_from_2019` was made again with the fix. The other network runs, the combinations and the fallback run do not use those inputs and were not affected.
+- **Prevention**: T-130 gains a 23-hour day with the extended inputs (proposed to Juan for approval); the coverage check of T-141 (at least 99.5 %) let one day through, so the per-day notes of every run are looked at, not only the share.

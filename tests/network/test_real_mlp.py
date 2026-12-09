@@ -154,6 +154,7 @@ def _pairs(plan: str) -> list[tuple[str, str]]:
     pairs += [
         ("combination_with_mlp", "combination_classics"),  # does the network add something?
         ("combination_classics", gbm),  # is combining worth it without the network?
+        ("combination_with_mlp", gbm),  # does anything beat the best single model?
         (ABLATION, "lightgbm_from_2023"),  # what LightGBM loses with LEAR's information
         (ABLATION, "lear_from_2023"),  # the algorithm alone, same information and window
     ]

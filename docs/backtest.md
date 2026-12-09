@@ -90,7 +90,7 @@ Two strong models from the literature, both forecasting hours and giving quarter
 
 ## 8. Results
 
-Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 days, both plans, every day scored, leak audit passed). The naive baselines take about 13 s per run and T-108 checks their rows against a new run; the classical models are described below and T-123 checks their rows.
+Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 days, both plans, every day scored, leak audit passed). The naive baselines take about 13 s per run and T-108 checks their rows against a new run; the classical models are described below and T-123 checks their rows; the network, the ablation and the combinations of step 3.4 were run on 9 December 2026 (commit `91fca93`; `mlp_extended_from_2019`, official, again with the fix of E-042) and T-141 checks their rows.
 
 | Recipe | Plan | MAE (EUR/MWh) | RMSE | Pinball | 80 % interval held |
 |---|---|---|---|---|---|
@@ -116,6 +116,16 @@ Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 day
 | `lightgbm_from_2019_weighted` | official | 11.74 | 16.72 | 3.58 | 66.3% |
 | `lightgbm_from_2023` | fallback | 17.24 | 23.87 | 5.08 | 68.0% |
 | `lightgbm_from_2023` | official | 11.69 | 16.63 | 3.68 | 67.2% |
+| `lightgbm_from_2023_lear_information` | fallback | 18.17 | 25.65 | 5.45 | 72.3% |
+| `lightgbm_from_2023_lear_information` | official | 12.13 | 17.26 | 3.78 | 66.3% |
+| `mlp_lear_inputs_from_2019` | fallback | 16.61 | 22.27 | 4.72 | 81.7% |
+| `mlp_lear_inputs_from_2019` | official | 12.26 | 16.33 | 3.50 | 79.8% |
+| `mlp_extended_from_2019` | fallback | 16.30 | 21.97 | 4.68 | 81.0% |
+| `mlp_extended_from_2019` | official | 12.47 | 16.56 | 3.55 | 81.9% |
+| `combination_classics` | fallback | 16.10 | 22.08 | 4.68 | 76.8% |
+| `combination_classics` | official | 12.02 | 16.51 | 3.70 | 78.1% |
+| `combination_with_mlp` | fallback | 15.67 | 21.49 | 4.48 | 80.4% |
+| `combination_with_mlp` | official | 11.54 | 15.73 | 3.39 | 82.3% |
 
 - Both plans give the same naive forecasts: they only use prices known before both plans.
 - Yesterday beats last week: in a market set by the sun and the wind, yesterday's weather is closer than last week's. The mixed naive only wins on quarter-hour days (22.80 against 23.07); it loses heavily in December 2024 (44.32 against 22.33), when wind came and went in spells of days: REE's wind forecast averaged 16.1 GW on Sunday 8 December (price 22 EUR/MWh) and 1.3 GW on Sunday 29 December (136 EUR/MWh), so the same weekday a week earlier was often another regime. The daily naive is therefore the point reference to beat.
@@ -148,6 +158,16 @@ Diebold-Mariano, one-sided, on daily losses over the 365 days (T-124): the MAE o
 | `lightgbm_from_2019_weighted` | official | 0.0000 | yes | 0.0000 | yes |
 | `lightgbm_from_2023` | fallback | 0.0000 | yes | 0.0000 | yes |
 | `lightgbm_from_2023` | official | 0.0000 | yes | 0.0000 | yes |
+| `lightgbm_from_2023_lear_information` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `lightgbm_from_2023_lear_information` | official | 0.0000 | yes | 0.0000 | yes |
+| `mlp_lear_inputs_from_2019` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `mlp_lear_inputs_from_2019` | official | 0.0000 | yes | 0.0000 | yes |
+| `mlp_extended_from_2019` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `mlp_extended_from_2019` | official | 0.0000 | yes | 0.0000 | yes |
+| `combination_classics` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `combination_classics` | official | 0.0000 | yes | 0.0000 | yes |
+| `combination_with_mlp` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `combination_with_mlp` | official | 0.0000 | yes | 0.0000 | yes |
 
 - **Every recipe beats the naive forecasts by far more than noise**, in both plans and on both losses (statistics between -5.7 and -16.9; p below 0.0001).
 - **REE's forecasts for the delivery day are worth most of the gain.** With them (official plan), LightGBM reaches 11.69 to 11.86 EUR/MWh and LEAR 13.65 to 14.85; without them (fallback plan), every recipe lands between 16.69 and 17.36. In the official plan LightGBM beats LEAR clearly (`lightgbm_from_2023` against `lear_from_2023`: 11.69 against 14.11, statistic -8.1; pinball 3.68 against 4.09, -3.9). This compares recipes, not algorithms: both start from the same table, days and knowledge at decision time, but LightGBM also sees gas, holidays and wind and solar apart, so its lead mixes being non-linear with seeing more. The ablation of step 3.4 separates the two (below). In the fallback plan they are level (`lightgbm_from_2023` 17.24 against `lear_from_2023` 16.69, not significant either way), and LightGBM is worse on quarter-hour days (19.41 against 16.70).
@@ -156,3 +176,21 @@ Diebold-Mariano, one-sided, on daily losses over the 365 days (T-124): the MAE o
 - **The quarter-hour profile helps a little, every time (D-044).** On the 61 quarter-hour days, the profile against giving each quarter its hour's forecast: LEAR from 2023, official, 11.62 against 12.04; LightGBM from 2023, official, 10.14 against 10.47; between 0.17 and 0.42 EUR/MWh better in all 14 runs.
 - **Tuning (D-047) changes often.** In the five tunings of each LightGBM run (every 91 days), the chosen settings changed 3 or 4 times; small trees win most often (15 or 31 leaves, learning rate 0.05 or 0.1, 50 to 100 rows per leaf, L2 penalty 10). The settings of each run are in its `summary.json` (`tuning_choices`).
 - By half year the models follow the naive's pattern: the first half of 2025 is the hardest (LightGBM official 13.7, LEAR 15.6 to 16.6), the second half the easiest (9.4 to 11.4).
+
+### What the network adds (step 3.4)
+
+Diebold-Mariano, one-sided, on daily losses over the 365 days (T-142): is the first recipe better than the second? A negative statistic favours the first; p is the chance of a gap this size if the first were not better, so a p near 1 means the second is the better one. "Best" is the recipe of each family with the lowest validation MAE in that plan: LEAR `lear_ensemble` (official) and `lear_from_2023` (fallback); LightGBM `lightgbm_from_2023` (official) and `lightgbm_from_2019_weighted` (fallback).
+
+| Recipe | Against | Plan | Statistic (MAE) | p (MAE) | Better | Statistic (pinball) | p (pinball) | Better |
+|---|---|---|---|---|---|---|---|---|
+PAIRS_ROWS
+
+- **The network adds information the classical models lack.** The mean of LEAR, LightGBM and the network beats the mean of LEAR and LightGBM in both plans and on both losses (official MAE 11.54 against 12.02, pinball 3.39 against 3.70; fallback 15.67 against 16.10; p below 0.0001). This is the test of D-053 (E-037): the network errs on other days than the classical models.
+- **Alone, the network sits between the two classical families in the official plan.** With LEAR's inputs it beats the best LEAR clearly (12.26 against 13.65) but loses to LightGBM on MAE (11.69; the reverse test gives p 0.013). On the pinball loss it beats LightGBM (3.50 against 3.68, p 0.016), because its ranges are honest without any calibration. In the fallback plan the network is the best single family (extended inputs 16.30, against 16.69 for LEAR and 17.05 for LightGBM; better than LightGBM by more than noise, not than LEAR on MAE).
+- **The network's ranges are honest.** Its 50, 80 and 90 % intervals held the actual price 51 to 53 %, 80 to 82 % and 89 to 90 % of the time, against 66 to 69 % for LightGBM's 80 % interval. Why the trees are narrower and the network is not was not measured here; it is a question for the calibration of step 3.5.
+- **Extended inputs help a little without the day's forecasts and not with them.** Fallback: 16.30 against 16.61 (p 0.06 against LEAR for the extended, 0.37 for LEAR's inputs). Official: EXTENDED_OFFICIAL. Gas, holidays and the month matter more when the network lacks REE's forecasts for the day.
+- **LightGBM's lead over LEAR is mostly the algorithm (ablation).** In the official plan, with LEAR's information only, LightGBM gives 12.13: better than LEAR with the same window (`lear_from_2023`, 14.10; statistic -6.3) and close to the full LightGBM (11.69; the full one is better at p 0.04). So about 2.0 of the 2.4 EUR/MWh between `lear_from_2023` and `lightgbm_from_2023` come from being non-linear, and 0.4 from the extra information. In the fallback plan it is the other way round: without the day's forecasts, LightGBM with LEAR's information is the worst model (18.17) and needs gas, holidays and the separate wind and solar to reach 17.24.
+- **Combining the two classical models alone helps only in the fallback plan** (16.10 against 17.05 for LightGBM; in the official plan 12.02, worse than LightGBM alone). With the network, the combination is the best recipe in both plans; in the official plan it beats LightGBM clearly on the pinball loss (3.39 against 3.68, p below 0.0001), not on MAE (11.54 against 11.69, p 0.15). Its 80 % interval held 82 %, slightly wide.
+- **Seeds (D-052).** Each seed's median scored alone: official, LEAR's inputs, 12.52 to 12.79 (standard deviation 0.11); extended 12.69 to 13.02; fallback 16.84 to 17.33 and 16.45 to 17.03. The mean of the five beats every seed (12.26 official), so averaging seeds is worth more than the spread between them.
+- **Tuning.** In the official plan the tuning picked three layers of 512 units, learning rate 3e-4 and dropout 0.3 in most of the five tunings; in the fallback plan smaller networks (two layers of 128) more often. The settings of each run are in its `summary.json` (`tuning_choices`).
+- **Time.** A network run took 60 to 105 minutes with 2 threads, within the 2 h of D-041 (official, LEAR's inputs: 6,270 s); two ran side by side. The ablation took 3 and 7 minutes alone; the combinations seconds.
