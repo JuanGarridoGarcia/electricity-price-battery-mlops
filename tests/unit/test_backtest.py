@@ -467,6 +467,27 @@ def test_t96_a_stopped_run_goes_on_and_gives_the_same_result(
     assert _spy_run(tmp_path / "cut", data, Spy(refit_every=3, retune_every=6)).fits == 0
 
 
+# T-96
+def test_t96_a_resumed_run_reports_the_time_and_fits_of_every_part(tmp_path: Path) -> None:
+    """E-033: the summary of a run stopped and resumed counts both parts."""
+    data = synthetic(date(2024, 11, 1), date(2024, 12, 10))
+    days = days_between(FIRST, date(2024, 12, 10))
+    with pytest.raises(RuntimeError, match="stopped"):
+        _spy_run(tmp_path, data, Spy(refit_every=3, retune_every=6, fail_on=days[7]))
+    (folder,) = tmp_path.iterdir()
+    first_part = json.loads((folder / "progress.json").read_text())
+    assert first_part["fits"] == 3  # days 0, 3 and 6
+    assert first_part["seconds"] > 0
+    resumed = _spy_run(tmp_path, data, Spy(refit_every=3, retune_every=6))
+    assert resumed.fits == 2  # day 6 again, and day 9
+    assert resumed.summary["fits"] == 3 + 2
+    assert resumed.summary["seconds"] >= round(first_part["seconds"], 1)
+    # A finished run launched again keeps the totals.
+    again = _spy_run(tmp_path, data, Spy(refit_every=3, retune_every=6))
+    assert again.fits == 0
+    assert again.summary["fits"] == 5
+
+
 # ---------------------------------------------------------------- T-97 the run record
 
 

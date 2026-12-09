@@ -6,17 +6,16 @@ The backtest asks for many days at once and the daily run for one: it is the sam
 (`features`), so both compute the same thing (tests T-74, T-86).
 
 Lags are counted from the delivery day: `lag1` is day D (the decision day), `lag2` is
-D - 1 and `lag7` is D - 6, the same weekday as the delivery day one week earlier. "The
-same period" of an earlier day is looked up by Madrid clock time: an hourly day (before
-1 Oct 2025) gives its hour to the four quarters; 02:00 to 03:00, missing on the spring
-clock-change day, takes 01:00 to 02:00; the autumn day's two 02:00 to 03:00 are averaged
-(test T-76).
+D - 1, `lag3` is D - 2 and `lag7` is D - 6, the same weekday as the delivery day one week
+earlier. "The same period" of an earlier day is looked up by Madrid clock time: an hourly
+day (before 1 Oct 2025) gives its hour to the four quarters; 02:00 to 03:00, missing on
+the spring clock-change day, takes 01:00 to 02:00; the autumn day's two 02:00 to 03:00 are
+averaged (test T-76).
 
 The target (the price of the period) is never here: `labels.py` adds it for training and
 evaluation only (test T-81).
 """
 
-from dataclasses import dataclass
 from datetime import date, timedelta
 
 import polars as pl
@@ -32,6 +31,11 @@ from electricity_battery.clean.calendar import (
     REE_WIND_SOLAR,
 )
 from electricity_battery.clean.query import PLANS, as_of_many, decision_time
+from electricity_battery.features.catalogue import (  # re-exported: the builder's own list
+    CONTROLS,
+    FEATURES,
+    KEYS,
+)
 from electricity_battery.features.holidays_es import holiday_frame
 from electricity_battery.ingest.timeutil import QUARTER_HOUR_START, days
 
@@ -40,176 +44,6 @@ MADRID = "Europe/Madrid"
 IBERIAN_EXCEPTION = (date(2022, 6, 15), date(2023, 12, 31))  # Royal Decree-law 10/2022
 WEEK = 7
 GAS_WINDOW = 17  # days of gas looked at: the last price and the one 7 days before it
-
-
-@dataclass(frozen=True)
-class Feature:
-    """A feature, its group (D-012: groups are switched on and off for ablations), the plans
-    that have it, how it is computed and from when it is known (D-032)."""
-
-    name: str
-    group: str
-    formula: str
-    known: str
-    plans: tuple[str, ...] = ("fallback", "official")
-
-
-_BOTH = ("fallback", "official")
-FEATURES = (
-    # calendar: known in advance
-    Feature("hour", "calendar", "Madrid hour of the period (0-23)", "always"),
-    Feature("quarter", "calendar", "quarter within the hour (0-3; 0 for hourly days)", "always"),
-    Feature("weekday", "calendar", "weekday of the delivery day (1 Monday to 7 Sunday)", "always"),
-    Feature("month", "calendar", "month of the delivery day", "always"),
-    Feature("weekend", "calendar", "delivery day is Saturday or Sunday", "always"),
-    Feature(
-        "holiday_national",
-        "calendar",
-        "delivery day is a national holiday (D-036)",
-        "official gazette, autumn of the year before",
-    ),
-    Feature(
-        "holiday_share",
-        "calendar",
-        "share of peninsular demand on holiday on the delivery day, REE 2025 weights (D-036)",
-        "official gazettes, autumn of the year before",
-    ),
-    # prices of Spain: OMIE, ESIOS when OMIE is missing (D-014)
-    Feature("price_lag1", "prices_es", "price of the same period on D", "15:30 on D - 1"),
-    Feature("price_lag2", "prices_es", "price of the same period on D - 1", "15:30 on D - 2"),
-    Feature("price_lag7", "prices_es", "price of the same period on D - 6", "15:30 on D - 7"),
-    Feature("price_lag1_mean", "prices_es", "time-weighted mean price of D", "15:30 on D - 1"),
-    Feature("price_lag1_min", "prices_es", "lowest price of D", "15:30 on D - 1"),
-    Feature("price_lag1_max", "prices_es", "highest price of D", "15:30 on D - 1"),
-    Feature(
-        "price_lag1_std", "prices_es", "standard deviation of the prices of D", "15:30 on D - 1"
-    ),
-    Feature(
-        "price_week_mean", "prices_es", "time-weighted mean price of D - 6 to D", "15:30 on D - 1"
-    ),
-    # REE's forecasts for the delivery day: the official plan only (D-031)
-    Feature(
-        "demand_fc",
-        "ree_forecasts",
-        "REE demand forecast, hour of the period",
-        "11:00 on D",
-        ("official",),
-    ),
-    Feature(
-        "wind_fc",
-        "ree_forecasts",
-        "REE wind forecast, hour of the period",
-        "11:00 on D",
-        ("official",),
-    ),
-    Feature(
-        "solar_fc",
-        "ree_forecasts",
-        "REE solar PV forecast, hour of the period",
-        "11:00 on D",
-        ("official",),
-    ),
-    Feature(
-        "wind_solar_fc",
-        "ree_forecasts",
-        "REE wind + PV forecast, hour of the period",
-        "11:00 on D",
-        ("official",),
-    ),
-    Feature(
-        "residual_fc",
-        "ree_forecasts",
-        "demand_fc - wind_fc - solar_fc",
-        "11:00 on D",
-        ("official",),
-    ),
-    Feature(
-        "residual_fc_mean",
-        "ree_forecasts",
-        "mean residual demand forecast of the delivery day",
-        "11:00 on D",
-        ("official",),
-    ),
-    Feature(
-        "residual_fc_max",
-        "ree_forecasts",
-        "highest residual demand forecast of the delivery day",
-        "11:00 on D",
-        ("official",),
-    ),
-    # REE's forecasts for D, both plans
-    Feature(
-        "demand_fc_lag1",
-        "ree_forecasts",
-        "REE demand forecast for D, same clock hour",
-        "11:00 on D - 1",
-    ),
-    Feature(
-        "wind_fc_lag1",
-        "ree_forecasts",
-        "REE wind forecast for D, same clock hour",
-        "11:00 on D - 1",
-    ),
-    Feature(
-        "solar_fc_lag1",
-        "ree_forecasts",
-        "REE solar PV forecast for D, same clock hour",
-        "11:00 on D - 1",
-    ),
-    # gas (D-030, D-032)
-    Feature(
-        "gas_price",
-        "gas",
-        "last MIBGAS closing price known (delivery day <= D)",
-        "09:45 on its delivery day",
-    ),
-    Feature(
-        "gas_age_days", "gas", "D minus the delivery day of that price", "09:45 on its delivery day"
-    ),
-    Feature(
-        "gas_change_7d",
-        "gas",
-        "that price minus the one 7 delivery days before it",
-        "09:45 on its delivery day",
-    ),
-    # regimes known in advance (the gas crisis and the blackout are not features: their
-    # dates were set after the fact; they are for evaluation and weights only, test T-82)
-    Feature("quarter_hour_market", "regime", "delivery day from 1 Oct 2025", "always"),
-    Feature(
-        "iberian_exception",
-        "regime",
-        "delivery day from 15 Jun 2022 to 31 Dec 2023",
-        "Royal Decree-law 10/2022, before it started",
-    ),
-    # Portugal: off in the base model, for the ablation (D-012)
-    Feature(
-        "price_pt_lag1", "portugal", "Portuguese price of the same period on D", "15:30 on D - 1"
-    ),
-    Feature(
-        "spread_es_pt_lag1_mean",
-        "portugal",
-        "mean of Spain minus Portugal over D",
-        "15:30 on D - 1",
-    ),
-    Feature(
-        "spread_es_pt_lag1_periods",
-        "portugal",
-        "periods of D where Spain and Portugal differ",
-        "15:30 on D - 1",
-    ),
-)
-GROUPS = ("calendar", "prices_es", "ree_forecasts", "gas", "regime", "portugal")
-BASE_GROUPS = ("calendar", "prices_es", "ree_forecasts", "gas", "regime")
-KEYS = ("decision_day", "plan", "decision_at", "delivery_day", "delivery_start", "resolution_min")
-CONTROLS = ("price_source_lag1",)  # omie, esios (the fallback) or null: not a feature
-
-
-def columns(plan: str, groups: tuple[str, ...] = BASE_GROUPS) -> list[str]:
-    """The feature columns a model of `plan` uses, for the given groups (test T-84)."""
-    unknown = set(groups) - set(GROUPS)
-    if unknown:
-        raise ValueError(f"unknown feature groups {sorted(unknown)}")
-    return [f.name for f in FEATURES if f.group in groups and plan in f.plans]
 
 
 # ---------------------------------------------------------------- periods
@@ -371,6 +205,7 @@ def features(
     )
     targets = _same_period(targets, window, 1, {"price": "price_lag1", "price_pt": "price_pt_lag1"})
     targets = _same_period(targets, window, 2, {"price": "price_lag2"})
+    targets = _same_period(targets, window, 3, {"price": "price_lag3"})
     targets = _same_period(targets, window, 7, {"price": "price_lag7"})
 
     today = window.filter(pl.col("day") == pl.col("decision_day"))
@@ -432,6 +267,21 @@ def features(
             REE_WIND.name: "wind_fc_lag1",
             REE_SOLAR.name: "solar_fc_lag1",
         },
+    )
+
+    # REE's forecasts for D - 6 (LEAR's exogenous inputs one week before, D-045).
+    week_ago = _around(decisions, range(-(WEEK - 1), -(WEEK - 2))).join(
+        _periods(days(first - timedelta(days=WEEK - 1), last - timedelta(days=WEEK - 1)), "hour"),
+        on="day",
+    )
+    week_ago = _known(table, week_ago, [REE_DEMAND.name, REE_WIND_SOLAR.name]).with_columns(
+        *_clock()
+    )
+    targets = _same_period(
+        targets,
+        week_ago,
+        7,
+        {REE_DEMAND.name: "demand_fc_lag7", REE_WIND_SOLAR.name: "wind_solar_fc_lag7"},
     )
 
     # Gas: the last price known with a delivery day up to D, and 7 delivery days before.

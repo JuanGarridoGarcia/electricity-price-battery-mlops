@@ -143,12 +143,22 @@ def forecast_quantiles(model: Model, rows: pl.DataFrame) -> pl.DataFrame | None:
     if predict is None:
         return None
     frame: pl.DataFrame = predict(rows)
-    if frame.height != rows.height or set(frame.columns) != set(probabilistic.COLUMNS):
+    allowed = {*probabilistic.COLUMNS, probabilistic.REORDERED}
+    if (
+        frame.height != rows.height
+        or not set(probabilistic.COLUMNS) <= set(frame.columns)
+        or not set(frame.columns) <= allowed
+    ):
         raise BacktestError(
             f"the model gave {frame.height} quantile rows with columns {frame.columns} for "
             f"{rows.height} rows; expected {list(probabilistic.COLUMNS)}"
         )
-    frame = frame.select([pl.col(c).cast(pl.Float64) for c in probabilistic.COLUMNS])
+    flags = (
+        [pl.col(probabilistic.REORDERED).cast(pl.Boolean)]
+        if probabilistic.REORDERED in frame.columns
+        else []
+    )
+    frame = frame.select(*[pl.col(c).cast(pl.Float64) for c in probabilistic.COLUMNS], *flags)
     problem = probabilistic.check(frame)
     if problem:
         raise BacktestError(f"the model gave {problem}")
@@ -374,17 +384,21 @@ def leak_audit(
     forecasts when only the future changed: a leak (test T-92)."""
     pick = random.Random(AUDIT_SEED)  # noqa: S311 (a fixed sample of days, not a secret)
     chosen = sorted(pick.sample(days, min(n, len(days))))
+    # A recipe that tunes for minutes may give fixed settings for the audit: the audit checks
+    # where the data comes from, and tuning only sees the training rows given here.
+    audit_tuning = getattr(recipe, "audit_tuning", None)
+    tuning = audit_tuning() if audit_tuning is not None else None
     for day in chosen:
         decision_day = day - timedelta(days=1)
-        first = _one_day(recipe, data, plan, day, None)
-        again = _one_day(recipe, data, plan, day, None)
+        first = _one_day(recipe, data, plan, day, tuning)
+        again = _one_day(recipe, data, plan, day, tuning)
         if not _same(first, again):
             raise NotReproducibleError(
                 f"{recipe.name} gave two different forecasts for {day} with the same data: "
                 "fix its random seeds before the backtest can audit it"
             )
         poisoned = poison_future(data, decision_day, seed=AUDIT_SEED + day.toordinal())
-        if not _same(first, _one_day(recipe, poisoned, plan, day, None)):
+        if not _same(first, _one_day(recipe, poisoned, plan, day, tuning)):
             raise LeakError(
                 f"{recipe.name}: the forecast for {day} changed when only data after "
                 f"{decision_day} changed: it uses the future"
@@ -446,6 +460,7 @@ def run(
     folder = out_root / run_id
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     started = time.perf_counter()
+    part_started = time.monotonic()  # for progress.json only (E-033)
 
     # The audit runs once per run id: a resumed run keeps the result it already has.
     audit_path = folder / "audit.json"
@@ -460,6 +475,15 @@ def run(
     audit_path.write_text(json.dumps(audit, sort_keys=True))
     (folder / "spec.json").write_text(json.dumps(spec.as_dict(), indent=2, sort_keys=True))
     fitter = _Fitter(recipe, data, plan, days, folder)
+    # Time and fits of earlier, stopped parts of this run (E-033): kept in the folder after
+    # every day, so a resumed run reports its whole cost. Its own clock (monotonic) only
+    # counts this part for that file; the summary adds this part's perf_counter time.
+    progress_path = folder / "progress.json"
+    before = (
+        json.loads(progress_path.read_text())
+        if progress_path.exists()
+        else {"seconds": 0.0, "fits": 0}
+    )
     for index, day in enumerate(days):
         path = folder / "days" / f"{day.isoformat()}.parquet"
         if path.exists():
@@ -473,14 +497,19 @@ def run(
             point = forecast_day(model, rows)
             frame = _day_frame(rows, point, forecast_quantiles(model, rows), None)
         RawStore.write_safely(frame, path)
+        progress = {
+            "seconds": before["seconds"] + time.monotonic() - part_started,
+            "fits": before["fits"] + fitter.fits,
+        }
+        progress_path.write_text(json.dumps(progress))
 
-    seconds = time.perf_counter() - started
+    seconds = before["seconds"] + time.perf_counter() - started
     predictions = _scored(folder, days, data)
     summary = metrics.summary(predictions)
     summary.update(
         run_id=run_id,
         spec=spec.as_dict(),
-        fits=fitter.fits,
+        fits=before["fits"] + fitter.fits,
         seconds=round(seconds, 1),
         leak_audit=audit,
         days_without_training=predictions.filter(pl.col("note") == "no training data")
@@ -488,6 +517,9 @@ def run(
         .n_unique(),
         use=PERIODS[spec.period].use if spec.period in PERIODS else "custom range",
     )
+    choices = tuning_choices(folder)
+    if choices:
+        summary["tuning_choices"] = choices
     if spec.period == VALIDATION.name and seconds > BUDGET_SECONDS:
         summary["warning"] = (
             f"the run took {seconds / 3600:.1f} h, over the 2 h budget of D-041: lower the "
@@ -501,11 +533,31 @@ def run(
     return RunResult(run_id, folder, predictions, summary, fitter.fits, audit)
 
 
+def tuning_choices(folder: Path) -> list[dict[str, Any]]:
+    """The settings each re-tuning day of a run chose (D-047, test T-120), for recipes whose
+    tuning is a choice among candidate settings; empty for the others."""
+    out = []
+    for path in sorted((folder / "tuning").glob("*.json")):
+        stored = json.loads(path.read_text())
+        if "settings" in stored:
+            out.append(
+                {
+                    "day": path.stem,
+                    "settings": stored["settings"],
+                    "trees": stored.get("trees"),
+                    "inner_pinball": stored.get("inner_pinball"),
+                }
+            )
+    return out
+
+
 def _scored(folder: Path, days: list[date], data: BacktestData) -> pl.DataFrame:
     frames = [pl.read_parquet(folder / "days" / f"{d.isoformat()}.parquet") for d in days]
     predictions = pl.concat(frames, how="diagonal_relaxed")
     if any(c in predictions.columns for c in probabilistic.COLUMNS):
         missing = [c for c in probabilistic.COLUMNS if c not in predictions.columns]
+        if probabilistic.REORDERED in predictions.columns:
+            predictions = predictions.with_columns(pl.col(probabilistic.REORDERED).fill_null(False))
         predictions = predictions.with_columns(pl.lit(None, pl.Float64).alias(c) for c in missing)
     final = data.final_labels()
     scored = predictions.join(final, on="delivery_start", how="left")

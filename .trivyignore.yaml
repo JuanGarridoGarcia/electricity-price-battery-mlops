@@ -48,3 +48,6 @@ vulnerabilities:
   - id: CVE-2026-124851
     statement: "libzstd1 uninitialised buffer. Fixed in Debian 1.5.7+dfsg-1+deb13u1, not yet in python:3.14-slim. pyarrow and polars carry their own zstd"
     expired_at: 2026-12-19
+  - id: CVE-2026-136270
+    statement: "glibc OUTPUT_CHARSET not sanitized (libc-bin, libc6). Fixed in Debian 2.41-12+deb13u6, not yet in python:3.14-slim. The system never sets OUTPUT_CHARSET. Dependabot proposes the new image digest"
+    expired_at: 2026-12-23

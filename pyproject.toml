@@ -26,6 +26,13 @@ dependencies = [
     "highspy>=1.16",
     # Tracking of every backtest run, and later the model registry of step 3.7 (D-042).
     "mlflow>=3.18",
+    # The classical models of step 3.3: LEAR (LASSO, D-045) and quantile LightGBM (D-046);
+    # joblib fits LEAR's 24 hours on the machine's cores; scipy gives the t distribution of
+    # the Diebold-Mariano test. scikit-learn, scipy and joblib already came with MLflow.
+    "scikit-learn>=1.9",
+    "lightgbm>=4.7",
+    "joblib>=1.6",
+    "scipy>=1.18",
 ]
 
 [project.scripts]

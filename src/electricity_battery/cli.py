@@ -9,9 +9,10 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from electricity_battery import __version__
+from electricity_battery.backtest import compare
 from electricity_battery.backtest import engine as backtest
+from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
-from electricity_battery.backtest.recipes import RECIPES
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.features.store import build_features
@@ -162,6 +163,31 @@ def _print_backtest(
     return 0
 
 
+def _print_compare(
+    store: RawStore, recipe: str, against: str, period: str, plans: list[str], losses: list[str]
+) -> int:
+    """Diebold-Mariano test of the newest runs of two recipes (test T-122)."""
+    root = store.data_dir / "backtests"
+    for plan in plans:
+        candidate = compare.latest_run(root, recipe, plan, period)
+        reference = compare.latest_run(root, against, plan, period)
+        print(f"{plan}: {candidate.name} against {reference.name}")
+        for loss in losses:
+            if loss == "pinball" and not (
+                compare.has_quantiles(candidate) and compare.has_quantiles(reference)
+            ):
+                print("  pinball: skipped, a run has no quantile forecasts")
+                continue
+            result = compare.compare_runs(candidate, reference, loss)
+            verdict = "better" if result.better else "not shown better"
+            print(
+                f"  {loss}: {result.candidate_loss:.2f} vs {result.reference_loss:.2f} over "
+                f"{result.days} days, DM {result.statistic:.2f}, p {result.p_value:.4f}: "
+                f"{verdict} at {compare.SIGNIFICANCE:.0%}"
+            )
+    return 0
+
+
 def _track(folder: Path, data: Path) -> None:
     """Log a finished run in MLflow (D-042). Imported here: MLflow takes seconds to load
     and every other command does without it."""
@@ -224,6 +250,17 @@ def _parser() -> argparse.ArgumentParser:
     test.add_argument("--period", choices=list(PERIODS), required=True)
     test.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
     test.add_argument("--final", action="store_true", help="the one run on the test period (D-039)")
+
+    versus = commands.add_parser(
+        "compare", help="Diebold-Mariano test of a recipe against another (step 3.3)"
+    )
+    versus.add_argument("--recipe", choices=sorted(RECIPES), required=True)
+    versus.add_argument("--against", choices=sorted(RECIPES), default="naive_daily")
+    versus.add_argument("--period", choices=list(PERIODS), default="validation")
+    versus.add_argument(
+        "--plan", choices=sorted(query.PLANS), action="append", help="default: both"
+    )
+    versus.add_argument("--loss", choices=compare.LOSSES, action="append", help="default: mae")
 
     commands.add_parser("track", help="log every backtest run folder in MLflow (D-042)")
 
@@ -301,6 +338,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "backtest":
             plans = args.plan or sorted(query.PLANS)
             return _print_backtest(store, args.recipe, args.period, plans, args.final)
+        if args.command == "compare":
+            plans = args.plan or sorted(query.PLANS)
+            losses = args.loss or ["mae"]
+            return _print_compare(store, args.recipe, args.against, args.period, plans, losses)
         if args.command == "track":
             return _print_track(store)
         if args.command == "data-push":
@@ -315,6 +356,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         CleanError,
         LockedPeriodError,
         backtest.BacktestError,
+        compare.CompareError,
     ) as error:
         print(f"{args.command} failed: {error}", file=sys.stderr)
         return 1

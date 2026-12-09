@@ -4,7 +4,7 @@ documented feature exists in the code, in the same order."""
 
 from pathlib import Path
 
-from electricity_battery.features.build import FEATURES
+from electricity_battery.features.catalogue import FEATURES
 
 DOC = Path(__file__).resolve().parents[2] / "docs" / "features.md"
 

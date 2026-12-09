@@ -53,15 +53,18 @@ Errors are weighted by the length of each period, so an hour weighs the same on 
 ```
 make features FROM=2019-01-01 TO=2026-12-06   # the feature table, from the clean table
 make backtest RECIPE=naive_daily PERIOD=validation [PLAN=official]
+make compare RECIPE=lear_1092 [AGAINST=naive_daily] [LOSS=pinball]   # Diebold-Mariano
 make mlflow-ui                                 # compare runs in the browser, http://127.0.0.1:5000
 make track                                     # rebuild the MLflow store from the run folders
 ```
 
-Results go to `DATA_DIR/backtests/<run id>/`: `spec.json` (recipe, parameters, window, k, m, plan, period, data version, commit), `days/` (one file per delivery day, which is what lets a stopped run go on where it was), `tuning/`, `predictions.parquet` (forecast, actual, error) and `summary.json`. The run id is a hash of the spec, so a new recipe, plan, period, data version or commit gives a new run and results never mix.
+Results go to `DATA_DIR/backtests/<run id>/`: `spec.json` (recipe, parameters, window, k, m, plan, period, data version, commit), `days/` (one file per delivery day, which is what lets a stopped run go on where it was), `tuning/`, `progress.json` (time and fits so far, so a resumed run reports its whole cost, E-033), `predictions.parquet` (forecast, actual, error) and `summary.json`. The run id is a hash of the spec, so a new recipe, plan, period, data version or commit gives a new run and results never mix.
 
 **Tracking (D-042).** Every run of the command is also logged in MLflow: an SQLite store in `DATA_DIR/mlflow/`, never in the repository, with the spec as parameters, the run id, data version, commit, use and leak audit as tags, every score (overall and `by_half.2025-H1.mae`, `by_regime.iberian_exception.pinball` and so on) as metrics, and `spec.json`, `summary.json` and `audit.json` as files. The folders stay the source of truth: logging a run twice keeps one, and `make track` remakes a lost store from them. `MLFLOW_TRACKING_URI` points the logging elsewhere if needed.
 
-## 7. Baselines (step 3.2)
+## 7. Recipes
+
+### Baselines (step 3.2)
 
 The minimum reference every model must beat, as recipes of the engine:
 
@@ -70,9 +73,18 @@ The minimum reference every model must beat, as recipes of the engine:
 - `naive_mixed`: the classic naive of the literature: last week's price on Mondays, Saturdays and Sundays, whose yesterday is a different kind of day, and yesterday's on the rest.
 - `naive_quantiles`: the probabilistic naive. Its point forecast is the daily naive; its quantiles add to it the empirical quantiles (linear interpolation) of its own errors (actual minus `price_lag1`) over the last 56 delivery days, at the same Madrid hour. With fewer than 28 days of errors it gives no quantiles. On quarter-hour days each quarter is one error, so an hour of the quarter-hour market weighs four times an hourly one in the sample; fine for a baseline.
 
+### Classical models (step 3.3)
+
+Two strong models from the literature, both forecasting hours and giving quarters back with a shared profile (D-044): the target of an hour is the mean of its periods; the forecast of an hour goes to each of its periods plus the usual distance of that quarter from its hour over the last 56 quarter-hour days (zero before October 2025, and with fewer than 14 such days). It moves the seven levels alike, so they do not cross. Subject to review in step 3.4 and in F6, because the shape of the quarters has a yearly pattern.
+
+- **LEAR** (D-045), the open benchmark of Lago, Marcjasz, De Schutter and Weron (Applied Energy, 2021), written again from `epftoolbox` (Apache 2.0): one LASSO per hour of the delivery day fed the whole day (the 24 prices of T-1, T-2, T-3 and T-7, REE's demand and wind plus solar forecasts for T, T-1 and T-7, and the weekday: 247 inputs, 199 in the fallback plan), scaled with the asinh-median transform, penalty by LARS and Akaike's criterion, recalibrated daily. Its quantiles (D-048) add to the forecast the quantiles of the out-of-sample errors, by hour, of a second LEAR trained without the last 56 days. Recipes: `lear_1092` (the published window), `lear_ensemble` (mean of 56, 84, 1,092 and 1,456 days), `lear_from_2019`, `lear_from_2023`.
+- **LightGBM** (D-046, D-047): seven models with the quantile loss, one per level, over every hour, with the base feature groups of step 2.4 (no Portugal). Crossing levels are sorted and counted (`reordered_periods`). The point forecast is the median. Tuned inside the recipe every 91 days (12 settings drawn with a fixed seed, scored on the last 56 days of its past, trees by early stopping) and refitted weekly with the settings stored; the summary lists the settings chosen at each tuning (`tuning_choices`). Recipes for D-013's windows: `lightgbm_from_2019`, `lightgbm_from_2023`, `lightgbm_from_2019_weighted` (weights halving every year back).
+
+**Better than noise: Diebold-Mariano.** Two recipes over the same days give two daily losses (the minute-weighted MAE of a day, or the mean pinball loss of its seven levels): one number per day, so a day counts once (as in Lago et al.). The test asks whether the mean of their difference is below zero by more than its day-to-day spread allows, with the Harvey-Leybourne-Newbold small-sample correction and a Student t; one-sided, at 5 %. `make compare` runs it on the newest runs of two recipes.
+
 ## 8. Results
 
-Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 days, both plans, every day scored, leak audit passed; about 13 s per run). T-108 checks this table against a new run.
+Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 days, both plans, every day scored, leak audit passed). The naive baselines take about 13 s per run and T-108 checks their rows against a new run; the classical models are described below and T-123 checks their rows.
 
 | Recipe | Plan | MAE (EUR/MWh) | RMSE | Pinball | 80 % interval held |
 |---|---|---|---|---|---|
@@ -84,6 +96,20 @@ Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 day
 | `naive_mixed` | official | 23.90 | 35.79 | - | - |
 | `naive_quantiles` | fallback | 20.29 | 29.59 | 6.67 | 77.7% |
 | `naive_quantiles` | official | 20.29 | 29.59 | 6.67 | 77.7% |
+| `lear_1092` | fallback | 16.98 | 22.93 | 4.92 | 76.8% |
+| `lear_1092` | official | 14.13 | 18.76 | 4.10 | 76.3% |
+| `lear_ensemble` | fallback | 16.73 | 22.79 | 5.56 | 73.8% |
+| `lear_ensemble` | official | 13.65 | 18.27 | 4.56 | 75.8% |
+| `lear_from_2019` | fallback | 17.14 | 22.91 | 4.97 | 77.3% |
+| `lear_from_2019` | official | 14.85 | 19.70 | 4.33 | 77.1% |
+| `lear_from_2023` | fallback | 16.69 | 22.39 | 4.87 | 77.1% |
+| `lear_from_2023` | official | 14.10 | 18.41 | 4.08 | 76.9% |
+| `lightgbm_from_2019` | fallback | 17.36 | 24.11 | 5.14 | 68.8% |
+| `lightgbm_from_2019` | official | 11.86 | 16.90 | 3.58 | 69.0% |
+| `lightgbm_from_2019_weighted` | fallback | 17.05 | 23.82 | 5.06 | 66.6% |
+| `lightgbm_from_2019_weighted` | official | 11.74 | 16.72 | 3.58 | 66.3% |
+| `lightgbm_from_2023` | fallback | 17.24 | 23.87 | 5.08 | 68.0% |
+| `lightgbm_from_2023` | official | 11.69 | 16.63 | 3.68 | 67.2% |
 
 - Both plans give the same naive forecasts: they only use prices known before both plans.
 - Yesterday beats last week: in a market set by the sun and the wind, yesterday's weather is closer than last week's. The mixed naive only wins on quarter-hour days (22.80 against 23.07); it loses heavily in December 2024 (44.32 against 22.33), when wind came and went in spells of days: REE's wind forecast averaged 16.1 GW on Sunday 8 December (price 22 EUR/MWh) and 1.3 GW on Sunday 29 December (136 EUR/MWh), so the same weekday a week earlier was often another regime. The daily naive is therefore the point reference to beat.
@@ -91,3 +117,36 @@ Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 day
 - The probabilistic naive is nearly honest: its 50, 80 and 90 % intervals held the actual price 48.2 %, 77.7 % and 87.9 % of the time, slightly narrow. That is the reference for the calibration of step 3.5.
 
 Diagnostic (official plan, step 3.1): `naive_daily` MAE 17.50, RMSE 28.57. By half year: 2020 4.8 and 5.9; 2021 10.9 and 21.1; 2022 29.0 and 26.4; 2023 21.8 and 19.4; 2024 14.6 and 21.9 EUR/MWh. The error follows the level and volatility of the market, which is why D-038 compares periods through the share of the ceiling and not through raw errors.
+
+### What the classical models show (step 3.3)
+
+The rows of `lear_*` and `lightgbm_*` above were run on 8 and 9 December 2026, same data, commit `5bcbff2`; every day scored and the leak audit passed in all 14 runs. Each run took 6 to 53 minutes (measured from its day files, E-033), within the 2 h of D-041; LEAR's ensemble is the slowest LEAR (24 and 33 min) and the weighted LightGBM the slowest of all (28 and 53 min).
+
+### Against the naive forecasts
+
+Diebold-Mariano, one-sided, on daily losses over the 365 days (T-124): the MAE of each recipe against `naive_daily`, and its mean pinball loss against `naive_quantiles`. "Better" means p below 0.05.
+
+| Recipe | Plan | p (MAE) | Better | p (pinball) | Better |
+|---|---|---|---|---|---|
+| `lear_1092` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `lear_1092` | official | 0.0000 | yes | 0.0000 | yes |
+| `lear_ensemble` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `lear_ensemble` | official | 0.0000 | yes | 0.0000 | yes |
+| `lear_from_2019` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `lear_from_2019` | official | 0.0000 | yes | 0.0000 | yes |
+| `lear_from_2023` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `lear_from_2023` | official | 0.0000 | yes | 0.0000 | yes |
+| `lightgbm_from_2019` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `lightgbm_from_2019` | official | 0.0000 | yes | 0.0000 | yes |
+| `lightgbm_from_2019_weighted` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `lightgbm_from_2019_weighted` | official | 0.0000 | yes | 0.0000 | yes |
+| `lightgbm_from_2023` | fallback | 0.0000 | yes | 0.0000 | yes |
+| `lightgbm_from_2023` | official | 0.0000 | yes | 0.0000 | yes |
+
+- **Every recipe beats the naive forecasts by far more than noise**, in both plans and on both losses (statistics between -5.7 and -16.9; p below 0.0001).
+- **REE's forecasts for the delivery day are worth most of the gain.** With them (official plan), LightGBM reaches 11.69 to 11.86 EUR/MWh and LEAR 13.65 to 14.85; without them (fallback plan), every recipe lands between 16.69 and 17.36. In the official plan LightGBM beats LEAR clearly (`lightgbm_from_2023` against `lear_from_2023`: 11.69 against 14.11, statistic -8.1; pinball 3.68 against 4.09, -3.9). In the fallback plan they are level (`lightgbm_from_2023` 17.24 against `lear_from_2023` 16.69, not significant either way), and LightGBM is worse on quarter-hour days (19.41 against 16.70).
+- **The window matters little.** For LightGBM, from 2019, from 2023 and weighted differ by 0.3 EUR/MWh at most and the differences are not significant (2023 against 2019: p 0.14). For LEAR, from 2023 beats the published 1,092 days in the fallback plan (p 0.0006) and ties in the official one; the ensemble has the best LEAR MAE in the official plan (13.65) but the worst pinball loss (its 56-day model makes the errors of D-048 noisier).
+- **LightGBM's ranges are too narrow.** Its 80 % interval held 66 to 69 % of the time (50 % interval 37 to 41 %; 90 % interval 80 to 83 %); LEAR's held 74 to 77 %, close to the probabilistic naive's 77.7 %. LightGBM's levels also crossed often and were put in order (4,534 to 7,619 periods per run, of about 13,150). Calibration is step 3.5.
+- **The quarter-hour profile helps a little, every time (D-044).** On the 61 quarter-hour days, the profile against giving each quarter its hour's forecast: LEAR from 2023, official, 11.62 against 12.04; LightGBM from 2023, official, 10.14 against 10.47; between 0.17 and 0.42 EUR/MWh better in all 14 runs.
+- **Tuning (D-047) changes often.** In the five tunings of each LightGBM run (every 91 days), the chosen settings changed 3 or 4 times; small trees win most often (15 or 31 leaves, learning rate 0.05 or 0.1, 50 to 100 rows per leaf, L2 penalty 10). The settings of each run are in its `summary.json` (`tuning_choices`).
+- By half year the models follow the naive's pattern: the first half of 2025 is the hardest (LightGBM official 13.7, LEAR 15.6 to 16.6), the second half the easiest (9.4 to 11.4).

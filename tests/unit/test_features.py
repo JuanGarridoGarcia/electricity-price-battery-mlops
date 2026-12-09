@@ -19,15 +19,14 @@ from electricity_battery.clean.calendar import ESIOS_PRICE, OMIE_ES, OMIE_PT
 from electricity_battery.clean.query import PLANS, as_of, as_of_many, decision_time
 from electricity_battery.clean.table import VERSION_KEY, build_table, read_clean
 from electricity_battery.features import build, store
-from electricity_battery.features.build import (
+from electricity_battery.features.build import IBERIAN_EXCEPTION, features
+from electricity_battery.features.catalogue import (
     BASE_GROUPS,
     CONTROLS,
     FEATURES,
     GROUPS,
-    IBERIAN_EXCEPTION,
     KEYS,
     columns,
-    features,
 )
 from electricity_battery.features.holidays_es import WEIGHTS, holiday, holiday_frame
 from electricity_battery.features.labels import TARGET, labels, with_labels
@@ -315,6 +314,26 @@ def test_t75_portugal_apart_from_spain_by_hand() -> None:
 
 
 # ---------------------------------------------------------------- T-76: clock changes
+
+
+# T-117
+def test_t117_the_columns_of_lear_come_from_the_right_day_in_both_plans(
+    spring: pl.DataFrame,
+) -> None:
+    """The price of T-3 and REE's forecasts for T-7 (D-045), by hand. The forecasts for
+    D-6 were published on D-7, so both plans know them; T-73 poisons every column of the
+    table, these included, and T-80 checks their rows in features.md."""
+    first = SPRING[0]
+    d, tomorrow = date(2026, 3, 17), date(2026, 3, 18)
+    week_ago = tomorrow - timedelta(days=7)
+    frame = one_day(spring, tomorrow, tuple(PLANS))
+    for plan in sorted(PLANS):
+        got = row(frame, tomorrow, 18, 30, plan)
+        assert got["price_lag3"] == pytest.approx(code(first, d - timedelta(days=2), 18, 2))
+        assert got["demand_fc_lag7"] == pytest.approx(forecast(first, DEMAND, week_ago, 18))
+        both = forecast(first, WIND, week_ago, 18) + forecast(first, SOLAR, week_ago, 18)
+        assert got["wind_solar_fc_lag7"] == pytest.approx(both)
+    assert {"price_lag3", "demand_fc_lag7", "wind_solar_fc_lag7"} <= set(columns("fallback"))
 
 
 # T-76

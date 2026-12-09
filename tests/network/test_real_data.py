@@ -19,7 +19,8 @@ from electricity_battery.battery.perfect import daily_maximum
 from electricity_battery.clean.calendar import calendar_frame
 from electricity_battery.clean.query import PLANS, decision_time, inputs
 from electricity_battery.clean.table import build_clean
-from electricity_battery.features.build import FEATURES, features
+from electricity_battery.features.build import features
+from electricity_battery.features.catalogue import FEATURES
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.ingest.timeutil import (
     MADRID,
@@ -67,9 +68,10 @@ def test_t07_the_real_history_never_shows_a_value_before_its_hour(tmp_path: Path
     prices = table.filter(
         pl.col("series").str.contains("price") & ~pl.col("series").eq("gas_price")
     )
-    latest_plan = pl.col("delivery_day").dt.offset_by("-1d").cast(pl.Datetime("us")) + pl.duration(
+    eve_11 = pl.col("delivery_day").dt.offset_by("-1d").cast(pl.Datetime("us")) + pl.duration(
         hours=11
-    ).dt.replace_time_zone("Europe/Madrid").dt.convert_time_zone("UTC")
+    )
+    latest_plan = eve_11.dt.replace_time_zone("Europe/Madrid").dt.convert_time_zone("UTC")
     eve = prices.select("known_at", latest_plan=latest_plan)
     assert (eve["known_at"] > eve["latest_plan"]).all()
 

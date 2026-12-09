@@ -21,6 +21,8 @@ def column(level: float) -> str:
 
 
 COLUMNS = tuple(column(q) for q in QUANTILES)
+# Optional flag a model may add: its levels crossed and were put in order (test T-119).
+REORDERED = "quantiles_reordered"
 
 
 def pinball(forecast: pl.Expr, actual: pl.Expr, level: float) -> pl.Expr:

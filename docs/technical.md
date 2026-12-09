@@ -35,8 +35,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 2.4 Features without leakage | Done | #17, #18 | D-035, D-036; E-018, E-019 (logged in #18); T-73 to T-86 |
 | 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
 | 3.1 Rolling-origin backtest | Done | #19 | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
-| 3.2 Baselines and tracking | In progress | | D-042, D-043; E-023 to E-027; T-103 to T-111 and the new T-26 budget. Weekly, mixed and probabilistic naive baselines, quantile scores, MLflow |
-| 3.3 Strong classical models | Pending | | |
+| 3.2 Baselines and tracking | Done | #20 | D-042, D-043; E-023 to E-027; T-103 to T-111 and the new T-26 budget. Weekly, mixed and probabilistic naive baselines, quantile scores, MLflow |
+| 3.3 Strong classical models | In progress | | D-044 to D-048; E-028 to E-034; T-112 to T-124 and T-96 extended. LEAR, quantile LightGBM, quarter-hour profile, Diebold-Mariano |
 | 3.4 PyTorch model | Pending | | |
 | 3.5 Probabilistic calibration and scenarios | Pending | | |
 | 3.6 Model tests and explainability | Pending | | |
@@ -229,3 +229,11 @@ The forecast of the price of every period of the next day, with its uncertainty,
 - MLflow 3.18 is a dependency of the package with an SQLite store in `DATA_DIR/mlflow` (D-042); the image went from 2.17 to 2.96 GB and T-26's budget from 2.5 to 3.0 GB. pandas arrives as a dependency of MLflow; T-111 keeps it out of our code (D-016).
 - Results on validation: daily naive MAE 20.29, weekly 30.62, mixed 23.90 EUR/MWh; the probabilistic naive's 80 % interval held 77.7 % of the time (pinball 6.67). Details in [backtest.md](backtest.md#8-results).
 - Errors: E-023 (a SQLAlchemy warning from MLflow), E-024 (made-up data of two tests), E-025 (a half-logged MLflow run), E-026 (Docker on the cloud machine), E-027 (an unchecked cause told to Juan). Tests: T-103 to T-111, T-26.
+
+### Step 3.3 Strong classical models
+
+- Code: `features/catalogue.py` (the list of features, moved out of `build.py` so that LightGBM can ask for its columns without reaching the builder, T-86), `backtest/quarters.py` (periods to hours and back, the quarter-hour profile of D-044), `backtest/lear.py` (D-045, D-048), `backtest/gbm.py` (D-046, D-047), `backtest/compare.py` (Diebold-Mariano), `backtest/catalogue.py` (every recipe); commands `electricity-battery compare`, `make compare`. Three feature columns for LEAR: `price_lag3`, `demand_fc_lag7`, `wind_solar_fc_lag7`.
+- New dependencies: scikit-learn, LightGBM (with `libgomp1` in the image), joblib and SciPy.
+- The test period stays locked (D-039): the playbook's "results on test" are given on validation; the test is run once at the end of the phase.
+- Results on validation: every recipe beats the naive forecasts by more than noise (Diebold-Mariano, p below 0.0001). Official plan: LightGBM 11.69 to 11.86 EUR/MWh, LEAR 13.65 to 14.85 (daily naive 20.29); fallback plan: all between 16.69 and 17.36. LightGBM's ranges are too narrow (80 % interval held 66 to 69 %), LEAR's close (74 to 77 %): calibration in 3.5. Details in [backtest.md](backtest.md#8-results).
+- Errors: E-028 (an example of a decision told to Juan), E-029 (a quarter profile that was not the same twice, caught by the leak audit), E-030 (two expected values in tests), E-031 (bugs found while writing), E-032 (an import that T-86 forbids), E-033 (time and fits of a resumed run, fixed with T-96 extended), E-034 (a network test of step 2.3). Tests: T-112 to T-124.
