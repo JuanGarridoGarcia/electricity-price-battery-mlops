@@ -36,8 +36,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
 | 3.1 Rolling-origin backtest | Done | #19 | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
 | 3.2 Baselines and tracking | Done | #20 | D-042, D-043; E-023 to E-027; T-103 to T-111 and the new T-26 budget. Weekly, mixed and probabilistic naive baselines, quantile scores, MLflow |
-| 3.3 Strong classical models | In progress | | D-044 to D-048; E-028 to E-034; T-112 to T-124 and T-96 extended. LEAR, quantile LightGBM, quarter-hour profile, Diebold-Mariano |
-| 3.4 PyTorch model | Pending | | |
+| 3.3 Strong classical models | Done | #21 | D-044 to D-048; E-028 to E-034; T-112 to T-124 and T-96 extended. LEAR, quantile LightGBM, quarter-hour profile, Diebold-Mariano |
+| 3.4 PyTorch model | In progress | | Before the network, in its own pull request: test coverage in every pull request (D-049; E-035, E-036; T-125 to T-129 and T-30 changed) |
 | 3.5 Probabilistic calibration and scenarios | Pending | | |
 | 3.6 Model tests and explainability | Pending | | |
 | 3.7 Forecast model registry | Pending | | |
@@ -95,7 +95,7 @@ The question of the phase: on which technical base. Every later step relies on i
 ### Step 1.1 Repository, environment and code quality
 
 - uv with a lock file and Python 3.14 (D-015); package `electricity_battery` in `src/`; PyTorch CPU from its own index. polars in system code (D-016). What was reused from `credit-risk-mlops` and how (D-017).
-- Quality: ruff, strict mypy, strict pytest (a warning is an error), branch coverage; pre-commit with gitleaks, nbstripout and no commits to `main`. `analysis/f0` stays as it was run, outside lint and type checks.
+- Quality: ruff, strict mypy, strict pytest (a warning is an error), branch coverage with two floors of 90 % (the total, and the lines each pull request changes, by `diff-cover`; D-049); pre-commit with gitleaks, nbstripout and no commits to `main`. `analysis/f0` stays as it was run, outside lint and type checks.
 - Errors: E-006 (PyTorch files on a second host), E-007 (the ruff hooks rewrote the F0 evidence), E-008 (pip-audit and the `+cpu` label).
 - Tests: T-14, T-16 to T-22.
 - Check on a clean clone: `make install` 11 s, `make check` 39 s.

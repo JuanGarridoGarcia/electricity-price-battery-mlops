@@ -61,6 +61,7 @@ Rules (tests T-36 to T-38):
 | [D-046](#d-046) | 2026-12-08 | 3.3 | LightGBM: seven quantile models over every hour, with the base features and levels put in order when they cross | Active |
 | [D-047](#d-047) | 2026-12-08 | 3.3 | LightGBM is tuned inside the recipe every 91 days on its last 8 weeks, and refitted weekly | Active |
 | [D-048](#d-048) | 2026-12-08 | 3.3 | LEAR's quantiles come from its own out-of-sample errors of the last 56 days (historical simulation) | Active |
+| [D-049](#d-049) | 2026-12-09 | 3.4 | Test coverage: two floors of 90 %, the total with branches and the lines each pull request changes | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -592,3 +593,14 @@ Date: 2026-12-08 · Step: 3.3 · Status: Active
 - **Alternatives**: A, point forecast only (LEAR compared by MAE alone); C, LASSO quantile regression (168 regressions per refit, a range that depends on the situation, hours of computing, and no longer the published LEAR).
 - **Why**: out-of-sample errors are what the forecast will meet; it is the probabilistic naive's method applied to LEAR, so the two are comparable.
 - **Consequences**: LEAR's time doubles (two fits per day); calibration in earnest is step 3.5. Test T-121.
+
+<a id="d-049"></a>
+## D-049. Test coverage: two floors of 90 %, the total with branches and the lines each pull request changes
+
+Date: 2026-12-09 · Step: 3.4 · Status: Active
+
+- **Context**: coverage is the share of the code the tests run. Counting branches is stricter than counting lines: both sides of every `if` must have run. Since step 1.1 `make test` and the CI measured it (with branches), but nothing acted on it: no floor failed the CI and nobody read the figure in the log. On 9 December 2026 the total was 93.0 % (94.7 % of the lines, 84.4 % of the branches) and the lines added by the pull request of step 3.3 were 94 % covered. Juan asked for it in every pull request, as in `credit-risk-mlops`.
+- **Decision**: two floors, both 90 %, as in `credit-risk-mlops` (there 85 % total and 90 % of the changed lines). The total, branches included (`fail_under` in `pyproject.toml`), fails `make test` and the CI if it drops under 90 %. The lines each pull request changes against `origin/main`, measured by `diff-cover` (`make coverage-new`), must be 90 % covered. Both figures go to the summary of the CI's tests job and to the description of each pull request. Every `# pragma: no cover` gives its reason; interface stubs are excluded by configuration. Parallel work (joblib) runs in the test's own process during the unit tests, so it is measured. Each test suite runs once per pull request: the test image only runs the tests marked `image` (every module imports and one test per compiled or system library), not the whole unit suite again.
+- **Alternatives**: A, only the total floor (one line of configuration, but a pull request of a few hundred untested lines barely moves a total over 2,700 statements); the total at 85 % as in `credit-risk-mlops` (here the unit tests alone give 93 %, so 85 % would let eight points go unnoticed); C, an external service such as Codecov (comments and a badge, but a token and write permissions that D-020 rules out). The integration coverage is not merged as in `credit-risk-mlops`, where SQL could only be tested against a real Postgres: here the Docker tests run the code inside containers, measuring them would mean instrumenting the image, and the logic (DuckDB, polars, models) is already tested by the unit tests without mocks.
+- **Why**: the total protects what exists; the floor on changed lines makes each change bring its tests even when the total is comfortable. Not 100 %: it pushes towards tests that run lines without checking anything, and the defensive branches are the hardest to reach.
+- **Consequences**: `diff-cover` joins the development tools; the tests job already checks out the whole history (T-38). Measuring the parallel work in the test's process found a warning that had been lost in the worker processes (E-035). Running the unit tests twice per pull request (in the tests job and in the image) is gone: the image runs about 12 s of tests instead of all of them, the same lesson as D-174 and E-070 of `credit-risk-mlops`. Lowering either floor is reviewed with Juan. Tests T-125 to T-129 and T-30 (changed).

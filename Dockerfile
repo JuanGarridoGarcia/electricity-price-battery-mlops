@@ -82,7 +82,9 @@ CMD ["version"]
 
 # ---------------------------------------------------------------- test
 # The tests against the project installed as a regular package, not the editable install
-# used for development (test T-30): catches files missing from the package. There is no
+# used for development (test T-30): catches files missing from the package or a missing
+# system library. Only the tests marked `image` run here (D-049): every module imports and
+# one test per compiled library; the rest run once, in the CI's tests job. There is no
 # src/ here. The hooks tests need git and pre-commit and run outside the image. Built only
 # on demand (`make test-image`, CI); never shipped.
 FROM python-base AS test
@@ -98,4 +100,4 @@ COPY .trivyignore.yaml ./
 COPY tests ./tests
 USER nobody
 ENTRYPOINT []
-CMD ["pytest", "tests/unit", "-p", "no:cacheprovider"]
+CMD ["pytest", "tests/unit", "-m", "image", "-p", "no:cacheprovider"]

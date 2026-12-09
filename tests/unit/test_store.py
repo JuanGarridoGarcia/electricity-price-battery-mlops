@@ -11,6 +11,7 @@ from electricity_battery.store import StoreError, check_store
 
 
 # T-27
+@pytest.mark.image
 def test_store_writes_and_reads_back(tmp_path: Path) -> None:
     folder = tmp_path / "data"
 

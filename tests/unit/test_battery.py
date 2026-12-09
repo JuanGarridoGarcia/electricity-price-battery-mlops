@@ -91,6 +91,7 @@ def test_t88_plans_of_200_random_days_respect_the_battery() -> None:
 
 
 # T-88
+@pytest.mark.image
 def test_t88_every_day_of_a_table_is_solved_on_its_own() -> None:
     pick = random.Random(880)  # noqa: S311 (a fixed sample of days, not a secret)
     days = [random_day(pick) for _ in range(5)]

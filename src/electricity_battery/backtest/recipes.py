@@ -62,40 +62,40 @@ class Model(Protocol):
     @property
     def tuning(self) -> Mapping[str, Any]:
         """The settings it chose (on a re-tuning day) or was given."""
-        ...  # pragma: no cover
+        ...
 
     def predict(self, rows: pl.DataFrame) -> pl.Series:
         """One forecast per row of `rows` (EUR/MWh), in the same order; null when the
         model cannot forecast a row."""
-        ...  # pragma: no cover
+        ...
 
 
 class Recipe(Protocol):
     @property
-    def name(self) -> str: ...  # pragma: no cover
+    def name(self) -> str: ...
 
     @property
-    def window(self) -> Window: ...  # pragma: no cover
+    def window(self) -> Window: ...
 
     @property
     def refit_every(self) -> int:
         """Retrain every k days of the period (D-041)."""
-        ...  # pragma: no cover
+        ...
 
     @property
     def retune_every(self) -> int:
         """Re-tune every m days; a multiple of refit_every (D-041)."""
-        ...  # pragma: no cover
+        ...
 
     def params(self) -> dict[str, Any]:
         """Everything that defines the recipe beyond the fields above (for the run id)."""
-        ...  # pragma: no cover
+        ...
 
     def fit(self, train: pl.DataFrame, tuning: Mapping[str, Any] | None) -> Model:
         """A model from `train` (features plus `target_price`). `tuning` is None on a
         re-tuning day (the recipe chooses its settings with its own past and returns them
         in `Model.tuning`); otherwise it is the last tuning, to be reused as it is."""
-        ...  # pragma: no cover
+        ...
 
 
 # ---------------------------------------------------------------- the naive baseline

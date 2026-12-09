@@ -391,6 +391,7 @@ def test_t109_a_run_is_logged_with_every_mandatory_field(store: Path) -> None:
 
 
 # T-109
+@pytest.mark.image
 def test_t109_the_figures_in_mlflow_are_those_of_summary_json(store: Path) -> None:
     result = _probabilistic_run(store)
     tracking.log_run(result.folder, store)
