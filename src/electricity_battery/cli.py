@@ -149,7 +149,8 @@ def _print_backtest(
         print(
             f"{result.run_id}: {chosen.name} ({chosen.use}), MAE {overall['mae']:.2f} EUR/MWh, "
             f"RMSE {overall['rmse']:.2f}, coverage {overall['coverage']:.2%}, "
-            f"{result.fits} fits in {result.summary['seconds']} s; results in {result.folder}"
+            f"{result.summary['fits']} fits in {result.summary['seconds']} s (this part: "
+            f"{result.fits} fits); results in {result.folder}"
         )
         if "pinball" in overall:
             print(

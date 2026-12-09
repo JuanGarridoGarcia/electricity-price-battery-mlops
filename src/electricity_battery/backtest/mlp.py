@@ -122,7 +122,10 @@ def input_frame(rows: pl.DataFrame, plan_has_forecasts: bool, extended: bool) ->
         month_sin=angle.sin(), month_cos=angle.cos()
     )
     if plan_has_forecasts:
-        hourly = quarters.to_hours(rows, list(HOURLY_EXTRAS))
+        # The spring clock-change day misses 02:00: filled like LEAR's inputs (E-042).
+        hourly = quarters.fill_missing_hours(
+            quarters.to_hours(rows, list(HOURLY_EXTRAS)), list(HOURLY_EXTRAS)
+        )
         for series in HOURLY_EXTRAS:
             matrix = matrix.join(lear.pivot(hourly, series, series), on="delivery_day",
                                  how="left")  # fmt: skip

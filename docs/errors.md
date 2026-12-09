@@ -49,6 +49,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-037](#e-037) | 2026-12-09 | 3.4 | I told Juan the mean of three models beating LightGBM would show the network adds something | Fixed |
 | [E-038](#e-038) | 2026-12-09 | 3.4 | The network's running time was estimated from the prototype's small network, and was about twice too low | Fixed |
 | [E-039](#e-039) | 2026-12-09 | 3.4 | Four bugs of step 3.4 caught by its own tests before the commit | Fixed |
+| [E-040](#e-040) | 2026-12-09 | 3.4 | The validation runs stopped when the cloud session went idle, after I had told Juan when they would end | Worked around |
+| [E-041](#e-041) | 2026-12-09 | 3.4 | LightGBM started next to a network run oversubscribed the 4 cores and both crawled | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -385,6 +387,7 @@ Date: 2026-12-09 · Step: 3.3 · Status: Fixed
 - **Cause**: since step 3.1 the engine measures time and counts fits within one call of `run`; nothing carries them over a stop.
 - **Fix**: approved by Juan on 9 December 2026. The run folder keeps `progress.json`, the running total of time and fits, written after every day; a resumed run adds its own part to it, so its summary gives the whole cost. T-96 checks it. The validation runs of step 3.3 were made before the fix, so their times in `docs/backtest.md` are measured from the times the day files were written (gaps over 10 minutes, the stops, left out), and T-123 checks the 2 h budget of D-041 that way as well as with the summary.
 - **Prevention**: T-96 checks that a resumed run reports the time and fits of every part. Long runs go on a machine that stays up when one is available.
+- 2026-12-09 (step 3.4): the command line still printed the fits of the last part next to the total seconds ("46 fits in 6270.2 s" for a resumed run of 53 fits). It now prints the run's total and this part's fits; `summary.json` was already right.
 
 <a id="e-034"></a>
 ## E-034. A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts
@@ -445,3 +448,23 @@ Date: 2026-12-09 · Step: 3.4 · Status: Fixed
 - **Cause**: (1) the pinball loss built its quantile levels in float32 even for float64 levels (0.1 became 0.10000000149), off by 1e-7 from the hand computation (T-131); (2) the combination module imported the backtest engine, which T-101 forbids for model modules; (3) T-139's LEAR member had a 60-day window, too short to hold 40 days of training and 56 days of out-of-sample errors, so its quantiles were all missing; (4) T-133 compared predictions computed with gradients on, which PyTorch refuses to turn into numbers.
 - **Fix**: (1) the levels take the dtype of the forecast; (2) the combination runs from `engine.run_combination`, and `combine.py` stays pure; (3) T-139 uses a 120-day window; (4) predictions in the test run under `torch.no_grad()`.
 - **Prevention**: the tests did their job; the pinball loss is compared with the scoring metric on the same numbers (T-131) and the combination with a hand computation (T-139).
+
+<a id="e-040"></a>
+## E-040. The validation runs stopped when the cloud session went idle, after I had told Juan when they would end
+
+Date: 2026-12-09 · Step: 3.4 · Status: Worked around
+
+- **Symptom**: the network's validation runs, started in the background at 12:14 Madrid, stopped at about 12:33; an hour later the machine had just restarted (uptime 0 minutes) and the day files had not moved. I had told Juan they would end around 16:00.
+- **Cause**: the cloud machine that runs this work is suspended when the conversation goes quiet, and background processes stop with it. I knew it (the same happened during step 3.3, at night) and still gave an end time as if the runs would go on alone.
+- **Fix**: nothing was lost: a run resumes where it stopped (the fix of E-033), in the same folder, and its time counts only the parts that ran. The runs were started again at 13:22 and the session kept active, watching them in 10-minute steps, until they ended.
+- **Prevention**: a long run on the cloud machine goes with an active session that watches it to the end; an end time told to Juan accounts for that.
+
+<a id="e-041"></a>
+## E-041. LightGBM started next to a network run oversubscribed the 4 cores and both crawled
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: the ablation `lightgbm_from_2023_lear_information`, started when one lane of network runs finished, spent 35 minutes in its leak audit without finishing it (15 small fits that take about a minute alone). One fit measured meanwhile took 142 s.
+- **Cause**: LightGBM asks for 4 threads (`gbm.THREADS`) and the network run still going asked for 2, on a 4-core machine. OpenMP threads that wait for each other spin, so with more threads than cores both runs slowed far more than in proportion. I had measured the threads of the network alone, not next to LightGBM.
+- **Fix**: the ablation was stopped (it had written nothing) and runs after the networks, alone. The network's official run with extended inputs shared the machine for those 35 minutes, so its measured time is higher than it would be alone; `docs/backtest.md` says so.
+- **Prevention**: runs go side by side only when their threads add up to the cores at most (two networks at 2 threads each); LightGBM runs alone.
