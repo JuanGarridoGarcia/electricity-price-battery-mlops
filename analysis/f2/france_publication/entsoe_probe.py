@@ -109,7 +109,20 @@ SERIES: dict[str, tuple[dict[str, str], str, str]] = {
         "12.1.D",
         "1 h after day-ahead gate closure (~13:00 Madrid on D)",
     ),
+    "fr_load_actual": (
+        {"documentType": "A65", "processType": "A16", "outBiddingZone_Domain": FR},
+        "6.1.A",
+        "1 h after the operating period",
+    ),
+    "fr_generation_actual": (
+        {"documentType": "A75", "processType": "A16", "in_Domain": FR},
+        "16.1.B",
+        "1 h after the operating period",
+    ),
 }
+
+# Realised data is asked for yesterday and today, forecasts for today and ahead.
+ACTUALS = {"fr_load_actual", "fr_generation_actual"}
 
 FIELDS = [
     "probe_madrid",
@@ -222,7 +235,7 @@ def probe_once(out: Path) -> list[dict[str, str]]:
     today = now.date()
     jobs = []
     for name, (params, _art, _rule) in SERIES.items():
-        for offset in (2, 1, 0):
+        for offset in (0, -1) if name in ACTUALS else (2, 1, 0):
             day = today + timedelta(days=offset)
             p0, p1 = day_bounds_utc(day)
             jobs.append((name, day, offset, dict(params, periodStart=p0, periodEnd=p1)))
@@ -243,7 +256,7 @@ def probe_once(out: Path) -> list[dict[str, str]]:
                 "probe_madrid": now.isoformat(timespec="seconds"),
                 "series": name,
                 "delivery_day": str(day),
-                "day_offset": f"D+{offset}",
+                "day_offset": f"D{offset:+d}",
                 "http": str(code),
                 "n_timeseries": str(n_ts),
                 "points": str(pts),
