@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from electricity_battery import __version__
-from electricity_battery.backtest import compare
+from electricity_battery.backtest import combine, compare
 from electricity_battery.backtest import engine as backtest
 from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
@@ -149,7 +149,8 @@ def _print_backtest(
         print(
             f"{result.run_id}: {chosen.name} ({chosen.use}), MAE {overall['mae']:.2f} EUR/MWh, "
             f"RMSE {overall['rmse']:.2f}, coverage {overall['coverage']:.2%}, "
-            f"{result.fits} fits in {result.summary['seconds']} s; results in {result.folder}"
+            f"{result.summary['fits']} fits in {result.summary['seconds']} s (this part: "
+            f"{result.fits} fits); results in {result.folder}"
         )
         if "pinball" in overall:
             print(
@@ -185,6 +186,26 @@ def _print_compare(
                 f"{result.days} days, DM {result.statistic:.2f}, p {result.p_value:.4f}: "
                 f"{verdict} at {compare.SIGNIFICANCE:.0%}"
             )
+    return 0
+
+
+def _print_combine(
+    store: RawStore, name: str, members: list[str], period: str, plans: list[str]
+) -> int:
+    """Combine the newest runs of `members` (D-053) and print the errors of each plan."""
+    root = store.data_dir / "backtests"
+    data = backtest.load_data(store)
+    for plan in plans:
+        folders = [compare.latest_run(root, recipe, plan, period) for recipe in members]
+        result = backtest.run_combination(name, folders, data, root)
+        overall = result.summary["overall"]
+        print(
+            f"{result.run_id}: mean of {', '.join(f.name for f in folders)}: MAE "
+            f"{overall['mae']:.2f} EUR/MWh, coverage {overall['coverage']:.2%}"
+        )
+        if "pinball" in overall:
+            print(f"  quantiles: pinball {overall['pinball']:.2f}")
+        _track(result.folder, store.data_dir)
     return 0
 
 
@@ -254,13 +275,22 @@ def _parser() -> argparse.ArgumentParser:
     versus = commands.add_parser(
         "compare", help="Diebold-Mariano test of a recipe against another (step 3.3)"
     )
-    versus.add_argument("--recipe", choices=sorted(RECIPES), required=True)
-    versus.add_argument("--against", choices=sorted(RECIPES), default="naive_daily")
+    runs = sorted([*RECIPES, *combine.COMBINATIONS])
+    versus.add_argument("--recipe", choices=runs, required=True)
+    versus.add_argument("--against", choices=runs, default="naive_daily")
     versus.add_argument("--period", choices=list(PERIODS), default="validation")
     versus.add_argument(
         "--plan", choices=sorted(query.PLANS), action="append", help="default: both"
     )
     versus.add_argument("--loss", choices=compare.LOSSES, action="append", help="default: mae")
+
+    mean = commands.add_parser(
+        "combine", help="mean of the newest runs of some recipes, level by level (D-053)"
+    )
+    mean.add_argument("--name", choices=combine.COMBINATIONS, required=True)
+    mean.add_argument("--members", choices=sorted(RECIPES), nargs="+", required=True)
+    mean.add_argument("--period", choices=list(PERIODS), default="validation")
+    mean.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
 
     commands.add_parser("track", help="log every backtest run folder in MLflow (D-042)")
 
@@ -342,6 +372,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             plans = args.plan or sorted(query.PLANS)
             losses = args.loss or ["mae"]
             return _print_compare(store, args.recipe, args.against, args.period, plans, losses)
+        if args.command == "combine":
+            plans = args.plan or sorted(query.PLANS)
+            return _print_combine(store, args.name, args.members, args.period, plans)
         if args.command == "track":
             return _print_track(store)
         if args.command == "data-push":
@@ -357,6 +390,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         LockedPeriodError,
         backtest.BacktestError,
         compare.CompareError,
+        combine.CombineError,
     ) as error:
         print(f"{args.command} failed: {error}", file=sys.stderr)
         return 1

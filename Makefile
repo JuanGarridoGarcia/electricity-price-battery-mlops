@@ -95,6 +95,9 @@ backtest: ## Replay a recipe day by day (step 3.1): make backtest RECIPE=naive_d
 compare: ## Diebold-Mariano test of a recipe against another (step 3.3): make compare RECIPE=lear_1092 [AGAINST=naive_daily] [LOSS=pinball]
 	$(UV) electricity-battery compare --recipe $(RECIPE) $(if $(AGAINST),--against $(AGAINST),) $(if $(PERIOD),--period $(PERIOD),) $(if $(LOSS),--loss $(LOSS),)
 
+combine: ## Mean of the newest runs of some recipes (D-053): make combine NAME=combination_classics MEMBERS="lear_ensemble lightgbm_from_2023" [PLAN=official]
+	$(UV) electricity-battery combine --name $(NAME) --members $(MEMBERS) $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
+
 track: ## Log every backtest run folder of DATA_DIR in MLflow (D-042); rebuilds a lost store
 	$(UV) electricity-battery track
 

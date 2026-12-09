@@ -86,23 +86,23 @@ def daily_matrix(rows: pl.DataFrame, plan_has_forecasts: bool) -> pl.DataFrame:
     hourly = _hourly_inputs(rows)
     wide = hourly.select("delivery_day").unique().sort("delivery_day")
     for lag in PRICE_LAGS:
-        wide = wide.join(_pivot(hourly, lag, lag), on="delivery_day", how="left")
+        wide = wide.join(pivot(hourly, lag, lag), on="delivery_day", how="left")
     for series, days in EXOGENOUS.items():
         for when, source in days.items():
             if when == "T" and not plan_has_forecasts:
                 continue
-            wide = wide.join(_pivot(hourly, source, f"{series}_{when}"), on="delivery_day",
+            wide = wide.join(pivot(hourly, source, f"{series}_{when}"), on="delivery_day",
                              how="left")  # fmt: skip
     weekday = pl.col("delivery_day").dt.weekday()
     wide = wide.with_columns(
         [(weekday == d).cast(pl.Float64).alias(f"weekday_{d}") for d in range(1, 8)]
     )
     if TARGET in hourly.columns:
-        wide = wide.join(_pivot(hourly, TARGET, "target"), on="delivery_day", how="left")
+        wide = wide.join(pivot(hourly, TARGET, "target"), on="delivery_day", how="left")
     return wide
 
 
-def _pivot(hourly: pl.DataFrame, source: str, prefix: str) -> pl.DataFrame:
+def pivot(hourly: pl.DataFrame, source: str, prefix: str) -> pl.DataFrame:
     if source not in hourly.columns:
         frame = hourly.select("delivery_day").unique()
         return frame.with_columns(

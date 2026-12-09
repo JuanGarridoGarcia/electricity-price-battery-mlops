@@ -14,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phases F0 (framing), F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) and F2 (data: daily ingestion, validation, knowledge times, features and exploration) are done. Phase F3 (forecasting) is under way: step 3.1, the rolling-origin backtest that replays each day with only what was known at decision time, with the test period locked in the code ([backtest.md](docs/backtest.md)), is done; step 3.2, the baselines (daily, weekly, mixed and probabilistic naive) with every run tracked in MLflow, is done; step 3.3, the strong classical models (LEAR as published, and quantile LightGBM tuned inside the recipe) compared with the naive by a Diebold-Mariano test, is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phases F0 (framing), F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) and F2 (data: daily ingestion, validation, knowledge times, features and exploration) are done. Phase F3 (forecasting) is under way: step 3.1, the rolling-origin backtest that replays each day with only what was known at decision time, with the test period locked in the code ([backtest.md](docs/backtest.md)), is done; step 3.2, the baselines (daily, weekly, mixed and probabilistic naive) with every run tracked in MLflow, is done; step 3.3, the strong classical models (LEAR as published, and quantile LightGBM tuned inside the recipe) compared with the naive by a Diebold-Mariano test, is done; step 3.4, a quantile neural network written by hand in PyTorch, compared with them and combined with them, is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
@@ -50,6 +50,7 @@ make exploration                              # run the step 2.5 notebook on DAT
 make backtest RECIPE=naive_daily PERIOD=validation   # replay a recipe day by day (step 3.1)
 make mlflow-ui                                       # compare the logged runs (step 3.2)
 make compare RECIPE=lear_1092                        # better than the naive by more than noise? (step 3.3)
+make combine NAME=combination_classics MEMBERS="lear_ensemble lightgbm_from_2023" PLAN=official  # mean of runs (step 3.4)
 make raw                                      # rebuild the tables from the downloaded files
 ```
 

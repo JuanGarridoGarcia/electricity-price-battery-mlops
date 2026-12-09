@@ -46,6 +46,12 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-034](#e-034) | 2026-12-09 | 3.3 | A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts | Fixed |
 | [E-035](#e-035) | 2026-12-09 | 3.4 | A warning inside LEAR's parallel fits was lost, and it hid a degenerate test sample | Fixed |
 | [E-036](#e-036) | 2026-12-09 | 3.4 | A trial overwrote the unit tests' `conftest.py` (the guard against the network) | Fixed |
+| [E-037](#e-037) | 2026-12-09 | 3.4 | I told Juan the mean of three models beating LightGBM would show the network adds something | Fixed |
+| [E-038](#e-038) | 2026-12-09 | 3.4 | The network's running time was estimated from the prototype's small network, and was about twice too low | Fixed |
+| [E-039](#e-039) | 2026-12-09 | 3.4 | Four bugs of step 3.4 caught by its own tests before the commit | Fixed |
+| [E-040](#e-040) | 2026-12-09 | 3.4 | The validation runs stopped when the cloud session went idle, after I had told Juan when they would end | Worked around |
+| [E-041](#e-041) | 2026-12-09 | 3.4 | LightGBM started next to a network run oversubscribed the 4 cores and both crawled | Fixed |
+| [E-042](#e-042) | 2026-12-09 | 3.4 | The network with extended inputs gave no forecast on the spring clock-change day | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -382,6 +388,7 @@ Date: 2026-12-09 · Step: 3.3 · Status: Fixed
 - **Cause**: since step 3.1 the engine measures time and counts fits within one call of `run`; nothing carries them over a stop.
 - **Fix**: approved by Juan on 9 December 2026. The run folder keeps `progress.json`, the running total of time and fits, written after every day; a resumed run adds its own part to it, so its summary gives the whole cost. T-96 checks it. The validation runs of step 3.3 were made before the fix, so their times in `docs/backtest.md` are measured from the times the day files were written (gaps over 10 minutes, the stops, left out), and T-123 checks the 2 h budget of D-041 that way as well as with the summary.
 - **Prevention**: T-96 checks that a resumed run reports the time and fits of every part. Long runs go on a machine that stays up when one is available.
+- 2026-12-09 (step 3.4): the command line still printed the fits of the last part next to the total seconds ("46 fits in 6270.2 s" for a resumed run of 53 fits). It now prints the run's total and this part's fits; `summary.json` was already right.
 
 <a id="e-034"></a>
 ## E-034. A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts
@@ -412,3 +419,63 @@ Date: 2026-12-09 · Step: 3.4 · Status: Fixed
 - **Cause**: to try joblib in threads, a throwaway fixture was copied onto `tests/unit/conftest.py`, thought to be absent (only `tests/conftest.py` had been checked), and then deleted, removing the file that keeps unit tests off the network (T-55).
 - **Fix**: the file was restored from git before any commit; nothing was lost. The fixture was then added to it for good.
 - **Prevention**: trials go in a folder outside the repository, and `git status` is checked after each one.
+
+<a id="e-037"></a>
+## E-037. I told Juan the mean of three models beating LightGBM would show the network adds something
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: explaining D-053, I wrote that if the mean of LEAR, LightGBM and the network beat LightGBM alone, the network brings information the classical models lack. Juan pointed out that the right test is the mean of the three against the mean of the two classical models.
+- **Cause**: the mean of the three can beat LightGBM only because LEAR and LightGBM already offset each other, with no help from the network. I compared against the wrong reference.
+- **Fix**: D-053 has two combinations, `combination_classics` and `combination_with_mlp`; the network adds something if the second beats the first by Diebold-Mariano (T-142).
+- **Prevention**: a claim that a component adds something is tested against the same system without that component (an ablation), never against a different single model.
+
+<a id="e-038"></a>
+## E-038. The network's running time was estimated from the prototype's small network, and was about twice too low
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: I told Juan the four network runs (two recipes, two plans) would take about 2 h of machine time in all; they took about 4 h.
+- **Cause**: the estimate used the prototype's network (two layers of 256, about 30 s per refit of five seeds). The tuning of D-052 picks larger networks (three layers of 512 with a low learning rate, so more epochs), and a refit of five seeds takes 45 to 90 s with 4 threads.
+- **Fix**: measured one refit with 1, 2 and 4 threads (139, 107 and 89 s): two runs side by side with 2 threads each finish sooner than one after another with 4. The four runs went in two lanes, one per plan, and Juan was told the new time before the results.
+- **Prevention**: time estimates for a tuned recipe are measured on the largest settings the tuning can pick, not on a fixed prototype; T-141 records each run's training time and warns above the 2 h budget of D-041.
+
+<a id="e-039"></a>
+## E-039. Four bugs of step 3.4 caught by its own tests before the commit
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: while writing T-130 to T-140, four tests failed on the first run.
+- **Cause**: (1) the pinball loss built its quantile levels in float32 even for float64 levels (0.1 became 0.10000000149), off by 1e-7 from the hand computation (T-131); (2) the combination module imported the backtest engine, which T-101 forbids for model modules; (3) T-139's LEAR member had a 60-day window, too short to hold 40 days of training and 56 days of out-of-sample errors, so its quantiles were all missing; (4) T-133 compared predictions computed with gradients on, which PyTorch refuses to turn into numbers.
+- **Fix**: (1) the levels take the dtype of the forecast; (2) the combination runs from `engine.run_combination`, and `combine.py` stays pure; (3) T-139 uses a 120-day window; (4) predictions in the test run under `torch.no_grad()`.
+- **Prevention**: the tests did their job; the pinball loss is compared with the scoring metric on the same numbers (T-131) and the combination with a hand computation (T-139).
+
+<a id="e-040"></a>
+## E-040. The validation runs stopped when the cloud session went idle, after I had told Juan when they would end
+
+Date: 2026-12-09 · Step: 3.4 · Status: Worked around
+
+- **Symptom**: the network's validation runs, started in the background at 12:14 Madrid, stopped at about 12:33; an hour later the machine had just restarted (uptime 0 minutes) and the day files had not moved. I had told Juan they would end around 16:00.
+- **Cause**: the cloud machine that runs this work is suspended when the conversation goes quiet, and background processes stop with it. I knew it (the same happened during step 3.3, at night) and still gave an end time as if the runs would go on alone.
+- **Fix**: nothing was lost: a run resumes where it stopped (the fix of E-033), in the same folder, and its time counts only the parts that ran. The runs were started again at 13:22 and the session kept active, watching them in 10-minute steps, until they ended.
+- **Prevention**: a long run on the cloud machine goes with an active session that watches it to the end; an end time told to Juan accounts for that.
+
+<a id="e-041"></a>
+## E-041. LightGBM started next to a network run oversubscribed the 4 cores and both crawled
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: the ablation `lightgbm_from_2023_lear_information`, started when one lane of network runs finished, spent 35 minutes in its leak audit without finishing it (15 small fits that take about a minute alone). One fit measured meanwhile took 142 s.
+- **Cause**: LightGBM asks for 4 threads (`gbm.THREADS`) and the network run still going asked for 2, on a 4-core machine. OpenMP threads that wait for each other spin, so with more threads than cores both runs slowed far more than in proportion. I had measured the threads of the network alone, not next to LightGBM.
+- **Fix**: the ablation was stopped (it had written nothing) and runs after the networks, alone. The network's official run with extended inputs shared the machine for those 35 minutes, so its measured time is higher than it would be alone; `docs/backtest.md` says so.
+- **Prevention**: runs go side by side only when their threads add up to the cores at most (two networks at 2 threads each); LightGBM runs alone.
+
+<a id="e-042"></a>
+## E-042. The network with extended inputs gave no forecast on the spring clock-change day
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: the validation run of `mlp_extended_from_2019`, official plan, scored 99.74 % of the time: the 23 hours of 30 March 2025, the spring clock-change day, had no forecast. Its fallback run and the network with LEAR's inputs had none missing.
+- **Cause**: the extended inputs of the official plan add the wind and solar forecasts hour by hour. LEAR's inputs fill the missing 02:00 of that day with the mean of the hours around it (`quarters.fill_missing_hours`, step 3.3), but the extra hourly inputs were pivoted without it, so the day had an empty input: it got no forecast and the same days of earlier years were left out of training.
+- **Fix**: the extra hourly inputs are filled the same way; the official run of `mlp_extended_from_2019` was made again with the fix. The other network runs, the combinations and the fallback run do not use those inputs and were not affected.
+- **Prevention**: T-130 gains a 23-hour day with the extended inputs (approved by Juan on 9 December 2026); the coverage check of T-141 (at least 99.5 %) let one day through, so the per-day notes of every run are looked at, not only the share.
