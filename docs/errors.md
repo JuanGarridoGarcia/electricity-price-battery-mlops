@@ -52,6 +52,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-040](#e-040) | 2026-12-09 | 3.4 | The validation runs stopped when the cloud session went idle, after I had told Juan when they would end | Worked around |
 | [E-041](#e-041) | 2026-12-09 | 3.4 | LightGBM started next to a network run oversubscribed the 4 cores and both crawled | Fixed |
 | [E-042](#e-042) | 2026-12-09 | 3.4 | The network with extended inputs gave no forecast on the spring clock-change day | Fixed |
+| [E-043](#e-043) | 2026-12-09 | 3.5 | The prototype's empirical copula carried the bias of the past weeks into the scenarios | Fixed |
+| [E-044](#e-044) | 2026-12-09 | 3.5 | Two expected values of new step 3.5 tests were wrong on their first run | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -479,3 +481,23 @@ Date: 2026-12-09 · Step: 3.4 · Status: Fixed
 - **Cause**: the extended inputs of the official plan add the wind and solar forecasts hour by hour. LEAR's inputs fill the missing 02:00 of that day with the mean of the hours around it (`quarters.fill_missing_hours`, step 3.3), but the extra hourly inputs were pivoted without it, so the day had an empty input: it got no forecast and the same days of earlier years were left out of training.
 - **Fix**: the extra hourly inputs are filled the same way; the official run of `mlp_extended_from_2019` was made again with the fix. The other network runs, the combinations and the fallback run do not use those inputs and were not affected.
 - **Prevention**: T-130 gains a 23-hour day with the extended inputs (approved by Juan on 9 December 2026); the coverage check of T-141 (at least 99.5 %) let one day through, so the per-day notes of every run are looked at, not only the share.
+
+<a id="e-043"></a>
+## E-043. The prototype's empirical copula carried the bias of the past weeks into the scenarios
+
+Date: 2026-12-09 · Step: 3.5 · Status: Fixed
+
+- **Symptom**: the prototype that supported D-055 was measured on the hourly days only. On the whole validation period, the first run of the code (the mean of the three models, 56 days) scored worse than independent scenarios on the energy score on the quarter-hour days (97.05 against 94.39, October and November 2025; 4.89 worse per day in November, about 2.9 standard errors). I had told Juan the copula was the best of the four overall.
+- **Cause**: the copula used the past days' PIT values as they were. In October 2025 the actual prices fell mostly above the median forecast and in November mostly below (60 % of the periods under the median), so November's scenarios inherited October's "high" and were shifted up and spread wider than the history (standard deviation of the scaled deviations 0.88 against 0.70). The copula should carry how the periods move together, not the level of past weeks.
+- **Fix**: within each period the pool's PIT values are replaced by their ranks, spread evenly in (0, 1), the usual empirical copula: the levels come only from tomorrow's calibrated quantiles. Energy score over the 337 days: 59.37 against 59.81 for independent scenarios (60.59 error days, 62.25 comonotone); variogram 2,290, the best of the four. Told to Juan the same evening.
+- **Prevention**: T-151 checks on made-up days that the scenarios below each quantile are its share (±3 points), and T-154 reports the copula against independent scenarios on the real data; a prototype is measured over the whole period, with its segments, before it supports a decision.
+
+<a id="e-044"></a>
+## E-044. Two expected values of new step 3.5 tests were wrong on their first run
+
+Date: 2026-12-09 · Step: 3.5 · Status: Fixed
+
+- **Symptom**: before the commit, two of the new unit tests failed on their first run while the code was right: T-145 expected 56 days in the window of 31 March 2024 although the two days without forecasts it had put on 20 and 21 February were inside that window, and T-148 expected more than 80 of 96 random prices inside the tails' reach where 73 were.
+- **Cause**: the expected values were written without counting the window by hand (T-145) and from a guess about random data (T-148).
+- **Fix**: the days without forecasts moved to 1 and 2 February, so the window of 10 March holds them (54 days) and that of 31 March does not (56); T-148 checks that both cases, inside and beyond the tails, occur.
+- **Prevention**: a test's expected value is worked out by hand from its own data before it is written, as in T-144.

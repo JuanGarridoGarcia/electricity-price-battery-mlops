@@ -54,6 +54,7 @@ Errors are weighted by the length of each period, so an hour weighs the same on 
 make features FROM=2019-01-01 TO=2026-12-06   # the feature table, from the clean table
 make backtest RECIPE=naive_daily PERIOD=validation [PLAN=official]
 make compare RECIPE=lear_1092 [AGAINST=naive_daily] [LOSS=pinball]   # Diebold-Mariano
+make calibrate RECIPE=combination_with_mlp [WINDOW=182] [PLAN=official]   # step 3.5
 make mlflow-ui                                 # compare runs in the browser, http://127.0.0.1:5000
 make track                                     # rebuild the MLflow store from the run folders
 ```
@@ -86,11 +87,17 @@ Two strong models from the literature, both forecasting hours and giving quarter
 - **The ablation** (D-051): `lightgbm_from_2023_lear_information`, LightGBM with LEAR's information only (prices of D-1, D-2, D-3 and D-7, demand and wind plus solar with their lags, weekday) plus the hour. Against `lightgbm_from_2023` it tells how much of LightGBM's lead over LEAR comes from the algorithm and how much from what it sees.
 - **The combinations** (D-053): the mean, period by period and level by level, of the saved daily forecasts of the best recipe of each family on validation MAE, with equal weights: `combination_classics` (LEAR and LightGBM) and `combination_with_mlp` (the same and the network). The network adds something if the second beats the first by Diebold-Mariano. Each member's forecast was made only with what was known that day, so the mean sees no future; picking the members on validation makes their figures slightly optimistic, as any winner chosen there (D-039). `make combine NAME=combination_classics MEMBERS="lear_ensemble lightgbm_from_2023" PLAN=official` reads the newest run of each member.
 
+### Calibration and scenarios (step 3.5)
+
+- **Calibration** (D-054): conformal recalibration of the central intervals (5-95, 10-90, 25-75), a step after the run, like a combination. For each delivery day, the score of every period of the days in the window is how far the actual price fell outside the interval (negative inside); the interval is widened, or narrowed, by the score that its share of the past time does not exceed, with the finite-sample correction of conformal prediction (every day weighs the same: a quarter weighs 1/4). One amount per day and interval, the same in every period; the median, and so the MAE, does not change. Window of 56 or 182 calendar days (both run); a day is calibrated when its window holds 28 days, so the first 28 days of the period stay as they were and the tables below score the other 337. Each past price is the version known at the day's decision time.
+- **Scenarios** (D-055): 100 whole days per day, for the battery of phase 4. Each past day of the window gives its PIT vector (where its actual price fell inside its calibrated quantiles, period by period); within each period the values are replaced by their ranks spread in (0, 1) (E-043), and a scenario is one past day's ranked vector put on tomorrow's calibrated quantiles: tomorrow's levels with a past day's shape. Linear between levels, tails in a straight line to 1.5 times the last gap, where they stop; days matched by local clock time; the seed comes from the date. Scored with the energy score (the multivariate version of the CRPS: mean distance from the scenarios to the actual day minus half the mean distance between scenarios) and the variogram score (p = 0.5: whether the scenarios jump between each pair of periods as the actual day did), against independent, comonotone and error-day scenarios.
+- `make calibrate RECIPE=... WINDOW=56|182 PLAN=...` reads the newest run of the recipe and writes `<recipe>_calibrated_w<window>`, with `adjustments.parquet` (each day's amounts), `scenarios/` and `scenario_scores.parquet`; half a minute per run with 56 days, a minute with 182. Calibrated: the best recipe of each family in each plan and both combinations.
+
 **Better than noise: Diebold-Mariano.** Two recipes over the same days give two daily losses (the minute-weighted MAE of a day, or the mean pinball loss of its seven levels): one number per day, so a day counts once (as in Lago et al.). The test asks whether the mean of their difference is below zero by more than its day-to-day spread allows, with the Harvey-Leybourne-Newbold small-sample correction and a Student t; one-sided, at 5 %. `make compare` runs it on the newest runs of two recipes.
 
 ## 8. Results
 
-Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 days, both plans, every day scored, leak audit passed). The naive baselines take about 13 s per run and T-108 checks their rows against a new run; the classical models are described below and T-123 checks their rows; the network, the ablation and the combinations of step 3.4 were run on 9 December 2026 (commit `91fca93`; `mlp_extended_from_2019`, official, made again on `c1ccf2f` with the fix of E-042) and T-141 checks their rows.
+Validation, run on 8 December 2026 with data `data-2026-12-07-c6a90843` (365 days, both plans, every day scored, leak audit passed). The naive baselines take about 13 s per run and T-108 checks their rows against a new run; the classical models are described below and T-123 checks their rows; the network, the ablation and the combinations of step 3.4 were run on 9 December 2026 (commit `91fca93`; `mlp_extended_from_2019`, official, made again on `c1ccf2f` with the fix of E-042) and T-141 checks their rows. The calibrated runs of step 3.5 have tables of their own at the end of this section.
 
 | Recipe | Plan | MAE (EUR/MWh) | RMSE | Pinball | 80 % interval held |
 |---|---|---|---|---|---|
@@ -211,3 +218,148 @@ Diebold-Mariano, one-sided, on daily losses over the 365 days (T-142): is the fi
 - **Seeds (D-052).** Each seed's median scored alone: official, LEAR's inputs, 12.52 to 12.79 (standard deviation 0.11); extended 12.78 to 13.01; fallback 16.84 to 17.33 and 16.45 to 17.03. The mean of the five beats every seed (12.26 official), so averaging seeds is worth more than the spread between them.
 - **Tuning.** In the official plan the tuning picked three layers of 512 units, learning rate 3e-4 and dropout 0.3 in most of the five tunings; in the fallback plan smaller networks (two layers of 128) more often. The settings of each run are in its `summary.json` (`tuning_choices`).
 - **Time.** A network run took 60 to 105 minutes with 2 threads, within the 2 h of D-041 (official: 6,270 s with LEAR's inputs, two runs side by side; 5,607 s with the extended inputs, alone). The ablation took 3 and 7 minutes alone; the combinations seconds. The first official run with extended inputs (missing the clock-change day, E-042, and slowed by E-041) was replaced; its folder stays in DATA_DIR and the newest run is the one read.
+
+### Calibration (step 3.5)
+
+Calibrated days (the 29th day on, 337 days); before = the source run on the same days.
+
+| Calibrated run | Source | Plan | 50 % before | 50 % after | 80 % before | 80 % after | 90 % before | 90 % after | Pinball before | Pinball after |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `lear_from_2023_calibrated_w56` | `lear_from_2023` | fallback | 48.8% | 50.1% | 77.2% | 79.2% | 87.0% | 89.3% | 4.79 | 4.79 |
+| `lear_from_2023_calibrated_w182` | `lear_from_2023` | fallback | 48.8% | 49.2% | 77.2% | 79.2% | 87.0% | 89.8% | 4.79 | 4.78 |
+| `lightgbm_from_2019_weighted_calibrated_w56` | `lightgbm_from_2019_weighted` | fallback | 36.2% | 48.7% | 66.0% | 79.0% | 80.9% | 89.4% | 4.99 | 4.91 |
+| `lightgbm_from_2019_weighted_calibrated_w182` | `lightgbm_from_2019_weighted` | fallback | 36.2% | 47.2% | 66.0% | 78.8% | 80.9% | 89.3% | 4.99 | 4.92 |
+| `mlp_extended_from_2019_calibrated_w56` | `mlp_extended_from_2019` | fallback | 52.1% | 49.2% | 81.2% | 78.4% | 89.3% | 88.4% | 4.60 | 4.61 |
+| `mlp_extended_from_2019_calibrated_w182` | `mlp_extended_from_2019` | fallback | 52.1% | 49.1% | 81.2% | 79.1% | 89.3% | 89.5% | 4.60 | 4.61 |
+| `combination_classics_calibrated_w56` | `combination_classics` | fallback | 47.3% | 48.5% | 76.8% | 78.7% | 87.7% | 88.8% | 4.60 | 4.60 |
+| `combination_classics_calibrated_w182` | `combination_classics` | fallback | 47.3% | 47.4% | 76.8% | 78.6% | 87.7% | 89.2% | 4.60 | 4.59 |
+| `combination_with_mlp_calibrated_w56` | `combination_with_mlp` | fallback | 51.8% | 48.6% | 80.2% | 78.3% | 89.8% | 88.5% | 4.40 | 4.42 |
+| `combination_with_mlp_calibrated_w182` | `combination_with_mlp` | fallback | 51.8% | 47.4% | 80.2% | 78.4% | 89.8% | 89.1% | 4.40 | 4.41 |
+| `lear_ensemble_calibrated_w56` | `lear_ensemble` | official | 47.2% | 50.3% | 75.9% | 79.9% | 85.2% | 89.8% | 4.52 | 4.51 |
+| `lear_ensemble_calibrated_w182` | `lear_ensemble` | official | 47.2% | 49.9% | 75.9% | 80.7% | 85.2% | 90.6% | 4.52 | 4.50 |
+| `lightgbm_from_2023_calibrated_w56` | `lightgbm_from_2023` | official | 37.6% | 50.7% | 67.3% | 79.7% | 81.4% | 90.2% | 3.69 | 3.62 |
+| `lightgbm_from_2023_calibrated_w182` | `lightgbm_from_2023` | official | 37.6% | 51.7% | 67.3% | 81.2% | 81.4% | 90.7% | 3.69 | 3.64 |
+| `mlp_lear_inputs_from_2019_calibrated_w56` | `mlp_lear_inputs_from_2019` | official | 51.2% | 49.9% | 79.6% | 79.4% | 88.4% | 89.3% | 3.48 | 3.48 |
+| `mlp_lear_inputs_from_2019_calibrated_w182` | `mlp_lear_inputs_from_2019` | official | 51.2% | 50.3% | 79.6% | 79.6% | 88.4% | 89.7% | 3.48 | 3.48 |
+| `combination_classics_calibrated_w56` | `combination_classics` | official | 47.5% | 49.9% | 78.5% | 79.3% | 89.3% | 89.0% | 3.69 | 3.70 |
+| `combination_classics_calibrated_w182` | `combination_classics` | official | 47.5% | 49.8% | 78.5% | 80.6% | 89.3% | 89.9% | 3.69 | 3.70 |
+| `combination_with_mlp_calibrated_w56` | `combination_with_mlp` | official | 52.6% | 49.4% | 82.3% | 79.4% | 90.8% | 88.8% | 3.38 | 3.39 |
+| `combination_with_mlp_calibrated_w182` | `combination_with_mlp` | official | 52.6% | 49.3% | 82.3% | 79.4% | 90.8% | 89.2% | 3.38 | 3.39 |
+
+### Coverage by segment (step 3.5)
+
+`combination_with_mlp_calibrated_w56`, official plan, calibrated days: the 80 % interval and the pinball loss, before and after.
+
+| Segment | 80 % before | 80 % after | Pinball before | Pinball after |
+|---|---|---|---|---|
+| all calibrated days | 82.3% | 79.4% | 3.38 | 3.39 |
+| solar hours (10:00 to 17:59) | 82.8% | 80.5% | 3.37 | 3.36 |
+| other hours | 82.1% | 78.9% | 3.39 | 3.41 |
+| price at or below 0 | 95.0% | 91.0% | 2.12 | 2.01 |
+| 2024-12 | 100.0% | 100.0% | 1.60 | 1.49 |
+| 2025-01 | 75.7% | 74.1% | 4.47 | 4.50 |
+| 2025-02 | 76.0% | 78.4% | 4.24 | 4.23 |
+| 2025-03 | 81.8% | 82.6% | 4.15 | 4.18 |
+| 2025-04 | 90.1% | 88.2% | 3.41 | 3.39 |
+| 2025-05 | 95.7% | 88.4% | 2.40 | 2.23 |
+| 2025-06 | 69.3% | 61.1% | 4.26 | 4.48 |
+| 2025-07 | 84.9% | 86.4% | 3.27 | 3.28 |
+| 2025-08 | 91.7% | 86.6% | 2.53 | 2.46 |
+| 2025-09 | 82.9% | 71.1% | 2.70 | 2.74 |
+| 2025-10 | 72.1% | 69.6% | 3.22 | 3.25 |
+| 2025-11 | 82.5% | 84.3% | 2.81 | 2.82 |
+
+### Scenarios (step 3.5)
+
+Mean over the days with scenarios (the 29th on) of the energy score and the variogram score (lower is better) of four ways to draw 100 scenarios; the last two columns are the gaps of the copula's correlation between hours to the history's (T-154: at most 0.10).
+
+| Calibrated run | Plan | Energy copula | Energy independent | Energy comonotone | Energy error days | Variogram copula | Variogram independent | Variogram comonotone | Variogram error days | Correlation gap (mean) | Correlation gap (consecutive) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `lear_from_2023_calibrated_w56` | fallback | 84.31 | 85.51 | 87.78 | 85.93 | 3594 | 4514 | 3678 | 3679 | 0.06 | 0.01 |
+| `lear_from_2023_calibrated_w182` | fallback | 83.03 | 85.42 | 87.74 | 84.65 | 3564 | 4457 | 3678 | 3688 | 0.07 | 0.00 |
+| `lightgbm_from_2019_weighted_calibrated_w56` | fallback | 88.66 | 91.10 | 91.62 | 91.17 | 3759 | 4725 | 4094 | 3973 | 0.05 | 0.03 |
+| `lightgbm_from_2019_weighted_calibrated_w182` | fallback | 88.03 | 91.07 | 91.70 | 90.84 | 3733 | 4498 | 4094 | 4001 | 0.04 | 0.00 |
+| `mlp_extended_from_2019_calibrated_w56` | fallback | 82.54 | 83.63 | 86.22 | 81.97 | 3798 | 4585 | 4074 | 3715 | 0.04 | 0.01 |
+| `mlp_extended_from_2019_calibrated_w182` | fallback | 82.11 | 83.55 | 86.27 | 82.25 | 3789 | 4418 | 4074 | 3791 | 0.06 | 0.00 |
+| `combination_classics_calibrated_w56` | fallback | 82.75 | 84.39 | 85.70 | 84.52 | 3484 | 4347 | 3641 | 3609 | 0.02 | 0.01 |
+| `combination_classics_calibrated_w182` | fallback | 81.80 | 84.31 | 85.72 | 83.60 | 3446 | 4192 | 3641 | 3615 | 0.04 | 0.00 |
+| `combination_with_mlp_calibrated_w56` | fallback | 79.84 | 81.07 | 82.93 | 81.34 | 3437 | 4216 | 3600 | 3525 | 0.03 | 0.01 |
+| `combination_with_mlp_calibrated_w182` | fallback | 79.04 | 80.96 | 82.94 | 80.60 | 3403 | 4047 | 3600 | 3525 | 0.05 | 0.00 |
+| `lear_ensemble_calibrated_w56` | official | 75.63 | 76.23 | 79.71 | 78.07 | 2913 | 3601 | 2929 | 2950 | 0.04 | 0.02 |
+| `lear_ensemble_calibrated_w182` | official | 74.94 | 76.17 | 79.60 | 78.59 | 2906 | 3618 | 2929 | 3042 | 0.06 | 0.01 |
+| `lightgbm_from_2023_calibrated_w56` | official | 63.82 | 67.69 | 64.71 | 61.83 | 2314 | 2747 | 2352 | 2424 | 0.09 | 0.09 |
+| `lightgbm_from_2023_calibrated_w182` | official | 62.73 | 67.95 | 64.75 | 62.02 | 2289 | 2687 | 2352 | 2455 | 0.05 | 0.03 |
+| `mlp_lear_inputs_from_2019_calibrated_w56` | official | 60.90 | 61.17 | 64.76 | 60.86 | 2641 | 3014 | 2744 | 2655 | 0.03 | 0.02 |
+| `mlp_lear_inputs_from_2019_calibrated_w182` | official | 60.65 | 61.13 | 64.77 | 62.42 | 2634 | 2982 | 2744 | 2684 | 0.05 | 0.01 |
+| `combination_classics_calibrated_w56` | official | 63.85 | 64.59 | 66.60 | 64.82 | 2360 | 2839 | 2387 | 2406 | 0.06 | 0.03 |
+| `combination_classics_calibrated_w182` | official | 63.17 | 64.79 | 66.59 | 63.61 | 2342 | 2763 | 2387 | 2426 | 0.06 | 0.00 |
+| `combination_with_mlp_calibrated_w56` | official | 59.37 | 59.81 | 62.25 | 60.59 | 2290 | 2671 | 2326 | 2349 | 0.04 | 0.03 |
+| `combination_with_mlp_calibrated_w182` | official | 58.84 | 59.89 | 62.24 | 59.38 | 2272 | 2603 | 2326 | 2340 | 0.07 | 0.00 |
+
+### Calibration and scenario comparisons (step 3.5)
+
+Diebold-Mariano, one-sided, on daily losses (T-155): is the first better than the second? Pinball: each calibrated run against its source and 182 against 56 days (365 days; the first 28 are the same in both). Energy: the copula against independent scenarios of the same run.
+
+| Recipe | Against | Plan | Loss | Statistic | p | Better |
+|---|---|---|---|---|---|---|
+| `lear_from_2023_calibrated_w56` | `lear_from_2023` | fallback | pinball | 0.94 | 0.8271 | no |
+| `lear_from_2023_calibrated_w182` | `lear_from_2023` | fallback | pinball | -0.26 | 0.3980 | no |
+| `lear_from_2023_calibrated_w182` | `lear_from_2023_calibrated_w56` | fallback | pinball | -1.53 | 0.0637 | no |
+| `lear_from_2023_calibrated_w56` | `independent` | fallback | energy | -3.99 | 0.0000 | yes |
+| `lear_from_2023_calibrated_w182` | `independent` | fallback | energy | -6.80 | 0.0000 | yes |
+| `lightgbm_from_2019_weighted_calibrated_w56` | `lightgbm_from_2019_weighted` | fallback | pinball | -4.31 | 0.0000 | yes |
+| `lightgbm_from_2019_weighted_calibrated_w182` | `lightgbm_from_2019_weighted` | fallback | pinball | -4.85 | 0.0000 | yes |
+| `lightgbm_from_2019_weighted_calibrated_w182` | `lightgbm_from_2019_weighted_calibrated_w56` | fallback | pinball | 1.42 | 0.9215 | no |
+| `lightgbm_from_2019_weighted_calibrated_w56` | `independent` | fallback | energy | -6.70 | 0.0000 | yes |
+| `lightgbm_from_2019_weighted_calibrated_w182` | `independent` | fallback | energy | -7.33 | 0.0000 | yes |
+| `mlp_extended_from_2019_calibrated_w56` | `mlp_extended_from_2019` | fallback | pinball | 1.01 | 0.8427 | no |
+| `mlp_extended_from_2019_calibrated_w182` | `mlp_extended_from_2019` | fallback | pinball | 2.31 | 0.9893 | no |
+| `mlp_extended_from_2019_calibrated_w182` | `mlp_extended_from_2019_calibrated_w56` | fallback | pinball | 0.20 | 0.5777 | no |
+| `mlp_extended_from_2019_calibrated_w56` | `independent` | fallback | energy | -4.04 | 0.0000 | yes |
+| `mlp_extended_from_2019_calibrated_w182` | `independent` | fallback | energy | -5.12 | 0.0000 | yes |
+| `combination_classics_calibrated_w56` | `combination_classics` | fallback | pinball | 0.11 | 0.5449 | no |
+| `combination_classics_calibrated_w182` | `combination_classics` | fallback | pinball | -0.78 | 0.2167 | no |
+| `combination_classics_calibrated_w182` | `combination_classics_calibrated_w56` | fallback | pinball | -0.69 | 0.2467 | no |
+| `combination_classics_calibrated_w56` | `independent` | fallback | energy | -5.33 | 0.0000 | yes |
+| `combination_classics_calibrated_w182` | `independent` | fallback | energy | -7.21 | 0.0000 | yes |
+| `combination_with_mlp_calibrated_w56` | `combination_with_mlp` | fallback | pinball | 1.43 | 0.9239 | no |
+| `combination_with_mlp_calibrated_w182` | `combination_with_mlp` | fallback | pinball | 1.16 | 0.8766 | no |
+| `combination_with_mlp_calibrated_w182` | `combination_with_mlp_calibrated_w56` | fallback | pinball | -1.19 | 0.1174 | no |
+| `combination_with_mlp_calibrated_w56` | `independent` | fallback | energy | -4.49 | 0.0000 | yes |
+| `combination_with_mlp_calibrated_w182` | `independent` | fallback | energy | -6.23 | 0.0000 | yes |
+| `lear_ensemble_calibrated_w56` | `lear_ensemble` | official | pinball | -0.47 | 0.3178 | no |
+| `lear_ensemble_calibrated_w182` | `lear_ensemble` | official | pinball | -1.42 | 0.0776 | no |
+| `lear_ensemble_calibrated_w182` | `lear_ensemble_calibrated_w56` | official | pinball | -1.38 | 0.0848 | no |
+| `lear_ensemble_calibrated_w56` | `independent` | official | energy | -2.47 | 0.0070 | yes |
+| `lear_ensemble_calibrated_w182` | `independent` | official | energy | -4.58 | 0.0000 | yes |
+| `lightgbm_from_2023_calibrated_w56` | `lightgbm_from_2023` | official | pinball | -3.75 | 0.0001 | yes |
+| `lightgbm_from_2023_calibrated_w182` | `lightgbm_from_2023` | official | pinball | -3.20 | 0.0007 | yes |
+| `lightgbm_from_2023_calibrated_w182` | `lightgbm_from_2023_calibrated_w56` | official | pinball | 2.84 | 0.9976 | no |
+| `lightgbm_from_2023_calibrated_w56` | `independent` | official | energy | -12.26 | 0.0000 | yes |
+| `lightgbm_from_2023_calibrated_w182` | `independent` | official | energy | -13.12 | 0.0000 | yes |
+| `mlp_lear_inputs_from_2019_calibrated_w56` | `mlp_lear_inputs_from_2019` | official | pinball | 0.91 | 0.8177 | no |
+| `mlp_lear_inputs_from_2019_calibrated_w182` | `mlp_lear_inputs_from_2019` | official | pinball | 0.93 | 0.8240 | no |
+| `mlp_lear_inputs_from_2019_calibrated_w182` | `mlp_lear_inputs_from_2019_calibrated_w56` | official | pinball | -0.60 | 0.2747 | no |
+| `mlp_lear_inputs_from_2019_calibrated_w56` | `independent` | official | energy | -1.62 | 0.0528 | no |
+| `mlp_lear_inputs_from_2019_calibrated_w182` | `independent` | official | energy | -3.02 | 0.0013 | yes |
+| `combination_classics_calibrated_w56` | `combination_classics` | official | pinball | 1.04 | 0.8500 | no |
+| `combination_classics_calibrated_w182` | `combination_classics` | official | pinball | 0.75 | 0.7722 | no |
+| `combination_classics_calibrated_w182` | `combination_classics_calibrated_w56` | official | pinball | -0.63 | 0.2635 | no |
+| `combination_classics_calibrated_w56` | `independent` | official | energy | -3.72 | 0.0001 | yes |
+| `combination_classics_calibrated_w182` | `independent` | official | energy | -6.88 | 0.0000 | yes |
+| `combination_with_mlp_calibrated_w56` | `combination_with_mlp` | official | pinball | 1.02 | 0.8458 | no |
+| `combination_with_mlp_calibrated_w182` | `combination_with_mlp` | official | pinball | 0.76 | 0.7757 | no |
+| `combination_with_mlp_calibrated_w182` | `combination_with_mlp_calibrated_w56` | official | pinball | -0.88 | 0.1888 | no |
+| `combination_with_mlp_calibrated_w56` | `independent` | official | energy | -2.59 | 0.0050 | yes |
+| `combination_with_mlp_calibrated_w182` | `independent` | official | energy | -5.55 | 0.0000 | yes |
+
+### What calibration and scenarios show (step 3.5)
+
+Run on 9 December 2026 (commit `3985c93`, data `data-2026-12-07-c6a90843`), from the validation runs of steps 3.3 and 3.4; T-153 to T-155 check the tables above.
+
+- **Every calibrated run is honest on average.** On the 337 calibrated days, the 50, 80 and 90 % intervals of the 20 runs held the price within 3 points of their size (official plan 49.3 to 51.7 %, 79.3 to 81.2 % and 88.8 to 90.7 %; the fallback plan within 2.8 points), the done-when of the playbook's step 3.5. The largest change is LightGBM's: its 80 % interval went from 67.3 % to 79.7 % in the official plan and from 66.0 % to 79.0 % in the fallback plan.
+- **Calibration helps the pinball loss only where the ranges were wrong.** LightGBM gains by more than noise in both plans (official 3.69 to 3.62, fallback 4.99 to 4.91; p at most 0.0007). LEAR, the networks and the combinations were already close to honest (the networks and the mean of three slightly wide: their 80 % interval held 79.6 to 82.3 %) and their pinball loss does not move by more than noise either way (within 0.02). So calibration does not change which recipe is best: the mean of the three stays first (pinball 3.39 calibrated, 3.38 before).
+- **Honest on average, not in every segment.** For the mean of the three (56 days, official), June held 61 % after calibration (69 % before) and September 71 % (83 %): the window learns from the weeks before, so when a month turns rougher than those weeks the ranges are short until it catches up, and after a calm spell they are short at the next turn. May and August, calmer than the weeks before, end wide. The solar hours (80.5 %) and the other hours (78.9 %) are both close; on days with prices at or below 0 the ranges stay wide (91 %). One amount for the whole day cannot fix a segment; measuring by segment and a window that knows the season are for phase 6 (D-055, Juan's reservation).
+- **56 or 182 days: no difference for calibration, a small one for scenarios.** On the pinball loss, 182 days beat 56 for no run by more than noise, and the statistic favours 56 days for LightGBM in both plans (2.84 official, 1.42 fallback). For the scenarios, 182 days gave a lower energy score in all 10 pairs (for example 58.84 against 59.37 for the mean of three), and against independent scenarios the copula wins with both windows in every run but one (the network with LEAR's inputs, 56 days, p 0.053). A longer pool of past days helps the copula more than it hurts the calibration; the choice between them is left for the battery of phase 4, which will say what each costs in euros.
+- **The scenarios keep the shape of the days.** The copula's correlation between hours is within 0.09 of the history's in every run, on the mean over the pairs of hours and on consecutive hours; for the mean of three (56 days, official) independent scenarios are 0.34 off on the mean and 0.80 on consecutive hours, comonotone ones 0.58 and 0.16. Its variogram score is the lowest of the four in 19 of the 20 runs. Whole past days of errors on tomorrow's median are close on the energy score (they win it for LightGBM official and, narrowly, for two network runs), but they ignore the calibrated ranges and lose on the variogram score in most runs.
+- **What the scenarios cannot do.** A spike beyond 1.5 gaps past the P5 or the P95 never appears in a scenario, and a scenario is always a past day's shape: a new kind of day (a new market rule, the switch to quarters in October 2025) only enters the pool as it happens.

@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from electricity_battery import __version__
-from electricity_battery.backtest import combine, compare
+from electricity_battery.backtest import calibrate, calibration_run, combine, compare
 from electricity_battery.backtest import engine as backtest
 from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
@@ -209,6 +209,40 @@ def _print_combine(
     return 0
 
 
+def _print_calibrate(
+    store: RawStore, recipe: str, window: int, period: str, plans: list[str], final: bool
+) -> int:
+    """Calibrate the newest run of `recipe` and draw its scenarios (step 3.5, D-054 and
+    D-055); print the share each interval held on the calibrated days."""
+    root = store.data_dir / "backtests"
+    data = backtest.load_data(store)
+    for plan in plans:
+        folder = compare.latest_run(root, recipe, plan, period)
+        result = backtest.run_calibration(folder, data, root, window, final=final)
+        calibration = result.summary["calibration"]
+        held = result.summary["calibrated_days"].get("overall", {})
+        shares = (
+            ", ".join(
+                f"{size} % held {100 * held[f'interval_{size}']:.1f} %" for size in (50, 80, 90)
+            )
+            if held
+            else "no calibrated day"
+        )
+        print(
+            f"{result.run_id}: from {folder.name}, {calibration['days_calibrated']} days "
+            f"calibrated ({calibration['days_not_calibrated']} not) in "
+            f"{result.summary['seconds']} s; {shares}"
+        )
+        scenario_scores = result.summary.get("scenarios", {})
+        if scenario_scores:
+            print(
+                "  scenarios, energy score: "
+                + ", ".join(f"{m} {v['energy']:.2f}" for m, v in sorted(scenario_scores.items()))
+            )
+        _track(result.folder, store.data_dir)
+    return 0
+
+
 def _track(folder: Path, data: Path) -> None:
     """Log a finished run in MLflow (D-042). Imported here: MLflow takes seconds to load
     and every other command does without it."""
@@ -275,7 +309,13 @@ def _parser() -> argparse.ArgumentParser:
     versus = commands.add_parser(
         "compare", help="Diebold-Mariano test of a recipe against another (step 3.3)"
     )
-    runs = sorted([*RECIPES, *combine.COMBINATIONS])
+    sources = sorted([*RECIPES, *combine.COMBINATIONS])
+    runs = sorted(
+        [
+            *sources,
+            *(calibration_run.name_of(r, w) for r in sources for w in calibrate.WINDOWS),
+        ]
+    )
     versus.add_argument("--recipe", choices=runs, required=True)
     versus.add_argument("--against", choices=runs, default="naive_daily")
     versus.add_argument("--period", choices=list(PERIODS), default="validation")
@@ -291,6 +331,16 @@ def _parser() -> argparse.ArgumentParser:
     mean.add_argument("--members", choices=sorted(RECIPES), nargs="+", required=True)
     mean.add_argument("--period", choices=list(PERIODS), default="validation")
     mean.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
+
+    calib = commands.add_parser(
+        "calibrate",
+        help="conformal recalibration and scenarios of the newest run of a recipe (D-054, D-055)",
+    )
+    calib.add_argument("--recipe", choices=sources, required=True)
+    calib.add_argument("--window", type=int, choices=calibrate.WINDOWS, default=56)
+    calib.add_argument("--period", choices=list(PERIODS), default="validation")
+    calib.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
+    calib.add_argument("--final", action="store_true", help="the test period (D-039)")
 
     commands.add_parser("track", help="log every backtest run folder in MLflow (D-042)")
 
@@ -375,6 +425,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "combine":
             plans = args.plan or sorted(query.PLANS)
             return _print_combine(store, args.name, args.members, args.period, plans)
+        if args.command == "calibrate":
+            plans = args.plan or sorted(query.PLANS)
+            return _print_calibrate(store, args.recipe, args.window, args.period, plans, args.final)
         if args.command == "track":
             return _print_track(store)
         if args.command == "data-push":
@@ -391,6 +444,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         backtest.BacktestError,
         compare.CompareError,
         combine.CombineError,
+        calibrate.CalibrationError,
     ) as error:
         print(f"{args.command} failed: {error}", file=sys.stderr)
         return 1
