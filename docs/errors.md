@@ -46,6 +46,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-034](#e-034) | 2026-12-09 | 3.3 | A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts | Fixed |
 | [E-035](#e-035) | 2026-12-09 | 3.4 | A warning inside LEAR's parallel fits was lost, and it hid a degenerate test sample | Fixed |
 | [E-036](#e-036) | 2026-12-09 | 3.4 | A trial overwrote the unit tests' `conftest.py` (the guard against the network) | Fixed |
+| [E-037](#e-037) | 2026-12-09 | 3.4 | I told Juan the mean of three models beating LightGBM would show the network adds something | Fixed |
+| [E-038](#e-038) | 2026-12-09 | 3.4 | The network's running time was estimated from the prototype's small network, and was about twice too low | Fixed |
+| [E-039](#e-039) | 2026-12-09 | 3.4 | Four bugs of step 3.4 caught by its own tests before the commit | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -412,3 +415,33 @@ Date: 2026-12-09 · Step: 3.4 · Status: Fixed
 - **Cause**: to try joblib in threads, a throwaway fixture was copied onto `tests/unit/conftest.py`, thought to be absent (only `tests/conftest.py` had been checked), and then deleted, removing the file that keeps unit tests off the network (T-55).
 - **Fix**: the file was restored from git before any commit; nothing was lost. The fixture was then added to it for good.
 - **Prevention**: trials go in a folder outside the repository, and `git status` is checked after each one.
+
+<a id="e-037"></a>
+## E-037. I told Juan the mean of three models beating LightGBM would show the network adds something
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: explaining D-053, I wrote that if the mean of LEAR, LightGBM and the network beat LightGBM alone, the network brings information the classical models lack. Juan pointed out that the right test is the mean of the three against the mean of the two classical models.
+- **Cause**: the mean of the three can beat LightGBM only because LEAR and LightGBM already offset each other, with no help from the network. I compared against the wrong reference.
+- **Fix**: D-053 has two combinations, `combination_classics` and `combination_with_mlp`; the network adds something if the second beats the first by Diebold-Mariano (T-142).
+- **Prevention**: a claim that a component adds something is tested against the same system without that component (an ablation), never against a different single model.
+
+<a id="e-038"></a>
+## E-038. The network's running time was estimated from the prototype's small network, and was about twice too low
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: I told Juan the four network runs (two recipes, two plans) would take about 2 h of machine time in all; they took about 4 h.
+- **Cause**: the estimate used the prototype's network (two layers of 256, about 30 s per refit of five seeds). The tuning of D-052 picks larger networks (three layers of 512 with a low learning rate, so more epochs), and a refit of five seeds takes 45 to 90 s with 4 threads.
+- **Fix**: measured one refit with 1, 2 and 4 threads (139, 107 and 89 s): two runs side by side with 2 threads each finish sooner than one after another with 4. The four runs went in two lanes, one per plan, and Juan was told the new time before the results.
+- **Prevention**: time estimates for a tuned recipe are measured on the largest settings the tuning can pick, not on a fixed prototype; T-141 records each run's training time and warns above the 2 h budget of D-041.
+
+<a id="e-039"></a>
+## E-039. Four bugs of step 3.4 caught by its own tests before the commit
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: while writing T-130 to T-140, four tests failed on the first run.
+- **Cause**: (1) the pinball loss built its quantile levels in float32 even for float64 levels (0.1 became 0.10000000149), off by 1e-7 from the hand computation (T-131); (2) the combination module imported the backtest engine, which T-101 forbids for model modules; (3) T-139's LEAR member had a 60-day window, too short to hold 40 days of training and 56 days of out-of-sample errors, so its quantiles were all missing; (4) T-133 compared predictions computed with gradients on, which PyTorch refuses to turn into numbers.
+- **Fix**: (1) the levels take the dtype of the forecast; (2) the combination runs from `engine.run_combination`, and `combine.py` stays pure; (3) T-139 uses a 120-day window; (4) predictions in the test run under `torch.no_grad()`.
+- **Prevention**: the tests did their job; the pinball loss is compared with the scoring metric on the same numbers (T-131) and the combination with a hand computation (T-139).

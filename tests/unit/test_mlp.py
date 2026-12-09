@@ -46,6 +46,7 @@ def _days(n: int, inputs: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
 # ---------------------------------------------------------------- T-130 shapes
 
 
+# T-130
 @pytest.mark.parametrize(("plan", "extended", "count"), [
     ("official", False, 247), ("fallback", False, 199),
     ("official", True, 303), ("fallback", True, 207),
@@ -104,6 +105,7 @@ def test_t130_a_day_with_a_missing_input_is_not_trained_on_and_gets_no_forecast(
 # ---------------------------------------------------------------- T-131 the pinball loss
 
 
+# T-131
 def test_t131_the_training_loss_is_the_pinball_loss_by_hand_and_the_scoring_one() -> None:
     rng = np.random.default_rng(131)
     actual = rng.normal(50, 20, size=(3, 24))
@@ -137,6 +139,7 @@ def test_t131_the_training_loss_is_the_pinball_loss_by_hand_and_the_scoring_one(
 # ---------------------------------------------------------------- T-132 no crossing
 
 
+# T-132
 def test_t132_levels_never_cross_whatever_the_weights_and_inputs() -> None:
     torch.manual_seed(132)
     for layers, width in ((1, 8), (2, 64), (3, 128)):
@@ -155,6 +158,7 @@ def test_t132_levels_never_cross_whatever_the_weights_and_inputs() -> None:
 # ---------------------------------------------------------------- T-133 it learns
 
 
+# T-133
 def test_t133_the_network_can_memorise_a_small_batch() -> None:
     x, y = _days(16, 10, 133)
     settings = {**SMALL, "width": 64, "dropout": 0.0, "weight_decay": 0.0, "learning_rate": 1e-2}
@@ -171,6 +175,7 @@ def test_t133_the_network_can_memorise_a_small_batch() -> None:
 # ---------------------------------------------------------------- T-134 seeds
 
 
+# T-134
 def test_t134_the_same_seed_gives_the_same_network_and_dropout_is_off_to_forecast() -> None:
     x, y = _days(120, 12, 134)
     a = mlp.train(x, y, SMALL, 7, epochs=15)
@@ -192,6 +197,7 @@ def test_t134_the_same_seed_gives_the_same_network_and_dropout_is_off_to_forecas
 # ---------------------------------------------------------------- T-135 early stopping
 
 
+# T-135
 def test_t135_early_stopping_keeps_the_best_epoch_and_stops_after_the_patience() -> None:
     x, y = _days(200, 12, 135)
     y = y + np.random.default_rng(1).normal(scale=3.0, size=y.shape)  # noisy: overfits early
@@ -228,6 +234,7 @@ def test_t135_the_final_network_learns_from_the_last_days_too(
 # ---------------------------------------------------------------- T-136 tuning
 
 
+# T-136
 def test_t136_twelve_candidates_drawn_with_a_fixed_seed_from_the_grid() -> None:
     drawn = mlp.candidates()
     assert len(drawn) == 12
@@ -288,6 +295,7 @@ def test_t136_retuning_every_91_days_and_weekly_refits_reuse_the_settings(
 # ---------------------------------------------------------------- T-137 seeds averaged
 
 
+# T-137
 def test_t137_the_forecast_is_the_mean_of_five_seeds_and_each_seed_is_scored(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -330,6 +338,7 @@ def test_t137_the_forecast_is_the_mean_of_five_seeds_and_each_seed_is_scored(
 # ---------------------------------------------------------------- T-138 no leak
 
 
+# T-138
 @pytest.mark.parametrize("extended", [False, True])
 def test_t138_both_network_recipes_pass_the_leak_audit(
     extended: bool, monkeypatch: pytest.MonkeyPatch
@@ -366,6 +375,7 @@ def _two_runs(tmp_path: Path) -> tuple[engine.BacktestData, Path, Path]:
     return data, naive.folder, other.folder
 
 
+# T-139
 def test_t139_the_combination_is_the_mean_of_the_saved_forecasts(tmp_path: Path) -> None:
     data, a, b = _two_runs(tmp_path)
     result = engine.run_combination("combination_classics", [a, b], data, tmp_path)
@@ -414,6 +424,7 @@ def test_t139_a_missing_member_forecast_is_missing_and_mixed_runs_are_refused(
 # ---------------------------------------------------------------- T-140 ablation
 
 
+# T-140
 @pytest.mark.parametrize("plan", ["official", "fallback"])
 def test_t140_the_ablation_uses_exactly_lears_information(plan: str) -> None:
     data = model_data(date(2024, 1, 1), date(2024, 2, 15), seed=140)
