@@ -188,6 +188,20 @@ def test_compose_gives_the_app_only_its_tokens() -> None:
     assert not [n for n in names - set(TOKENS) if any(w in n for w in SECRET_WORDS)]
 
 
+# T-170
+def test_the_shipped_image_has_no_uv_and_no_project_wheel() -> None:
+    """uv and the project's wheel are mounted only while the wheel is installed (D-059);
+    a COPY in their place would leave them in the shipped image."""
+    probe = (
+        "command -v uv; find / -xdev -name 'electricity_battery*.whl' 2>/dev/null; "
+        "ls -d /dist 2>/dev/null; true"
+    )
+    result = docker("run", "--rm", "--entrypoint", "sh", APP_IMAGE, "-c", probe)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == ""
+
+
 # T-30
 def test_installed_package_passes_the_image_tests_in_the_test_image() -> None:
     """Only the tests marked `image` run inside the image (D-049): every module imports

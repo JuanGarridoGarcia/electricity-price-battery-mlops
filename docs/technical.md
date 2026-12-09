@@ -39,8 +39,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 3.3 Strong classical models | Done | #21 | D-044 to D-048; E-028 to E-034; T-112 to T-124 and T-96 extended. LEAR, quantile LightGBM, quarter-hour profile, Diebold-Mariano |
 | 3.4 PyTorch model | Done | #22, #23 | Test coverage first, in its own pull request (#22: D-049; E-035, E-036; T-125 to T-129 and T-30 changed). The network: D-050 to D-053; E-037 to E-042; T-130 to T-142. Quantile MLP in PyTorch, LightGBM ablation, combinations |
 | 3.5 Probabilistic calibration and scenarios | Done | #24 | D-054, D-055; E-043, E-044; T-143 to T-155. Conformal recalibration of the intervals, empirical-copula scenarios of whole days, windows of 56 and 182 days |
-| 3.6 Model tests and explainability | In progress | | D-056 to D-058; E-045 to E-047; T-156 to T-168. Model tests by segment, behaviour tests, explanations (TreeSHAP, integrated gradients by hand), [model card](model_card.md) |
-| 3.7 Forecast model registry | Pending | | |
+| 3.6 Model tests and explainability | Done | #25 | D-056 to D-058; E-045 to E-047; T-156 to T-168. Model tests by segment, behaviour tests, explanations (TreeSHAP, integrated gradients by hand), [model card](model_card.md) |
+| 3.7 Forecast model registry | In progress | #26 | Faster Docker job first, in its own pull request (#26: D-059; E-048; T-169, T-170) |
 | 4.1 Battery model and optimiser | Pending | | |
 | 4.2 Baseline decision strategies | Pending | | |
 | 4.3 Decision backtest in euros | Pending | | |

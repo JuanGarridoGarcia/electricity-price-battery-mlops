@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1.7
 # Adapted from credit-risk-mlops (commit 78df326), Dockerfile: one application image and a
 # test stage (step 1.2, D-019).
-# The builder stage installs the locked dependencies with uv; the final stage copies only
-# the resulting environment, so uv, caches and build tools never reach the shipped image.
+# The deps stage installs the locked dependencies with uv; the final stage copies only
+# the resulting environment and installs the project's wheel, so uv, caches and build
+# tools never reach the shipped image.
 # Base images are pinned by version AND digest, each in a FROM line of its own: Dependabot
 # reads only FROM lines (lesson E-085 of credit-risk-mlops; test T-29). The Python version
 # must match .python-version (test T-18).
@@ -14,8 +15,12 @@ RUN apt-get update \
  && apt-get install --yes --no-install-recommends libgomp1 \
  && rm -rf /var/lib/apt/lists/*
 
-# ---------------------------------------------------------------- builder
-FROM python-base AS builder
+# ---------------------------------------------------------------- dependencies
+# The locked dependencies (about 2 GB, mostly PyTorch) live in a layer of their own that
+# changes only with pyproject.toml or uv.lock. The project's own code goes in a separate
+# small layer, so a change in src/ does not copy, export and cache the 2 GB again (D-059;
+# measured 7 to 14 min of CI with code changes against 3 min 52 s without them).
+FROM python-base AS deps
 
 COPY --from=uv /uv /usr/local/bin/uv
 
@@ -26,11 +31,11 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 WORKDIR /app
 
-# 1) Dependencies only: this layer is reused while pyproject.toml and uv.lock do not change.
-#    --no-default-groups: only the project's own dependencies, none of the groups.
-#    The optional "extra_ca" secret is for networks behind a TLS-inspecting proxy, like the
-#    cloud machine (`make build` passes it when DOCKER_BUILD_FLAGS says so); it is mounted
-#    only during this RUN and never stored in a layer (test T-24).
+# --no-default-groups: only the project's own dependencies, none of the groups.
+# --no-install-project: the dependencies only; the project comes as a wheel (below).
+# The optional "extra_ca" secret is for networks behind a TLS-inspecting proxy, like the
+# cloud machine (`make build` passes it when DOCKER_BUILD_FLAGS says so); it is mounted
+# only during this RUN and never stored in a layer (test T-24).
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
@@ -38,21 +43,24 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
     uv sync --frozen --no-default-groups --no-install-project
 
-# 2) The project itself, installed as a regular (non-editable) package, as in production.
+# The same plus the dev group, for the test image.
+FROM deps AS deps-test
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=secret,id=extra_ca \
+    if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
+    uv sync --frozen --no-default-groups --group dev --no-install-project
+
+# ---------------------------------------------------------------- wheel
+# The project itself, built as a regular (non-editable) wheel, as in production.
+FROM deps AS wheel
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=secret,id=extra_ca \
     if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
-    uv sync --frozen --no-default-groups --no-editable
-
-# ---------------------------------------------------------------- builder (test)
-FROM builder AS builder-test
-
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=secret,id=extra_ca \
-    if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
-    uv sync --frozen --no-default-groups --group dev --no-editable
+    uv build --wheel --out-dir /dist
 
 # ---------------------------------------------------------------- runtime
 FROM python-base AS runtime
@@ -75,7 +83,13 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     DATA_DIR=/app/data
 
 WORKDIR /app
-COPY --from=builder /opt/venv /opt/venv
+COPY --from=deps /opt/venv /opt/venv
+# The project's wheel on top, without dependencies (they are all in the layer above);
+# uv and the wheel are mounted only for this RUN and never reach the image.
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    --mount=from=wheel,source=/dist,target=/dist \
+    uv pip install --python /opt/venv/bin/python --no-deps --no-cache --compile-bytecode \
+    /dist/*.whl
 USER app
 ENTRYPOINT ["electricity-battery"]
 CMD ["version"]
@@ -88,7 +102,13 @@ CMD ["version"]
 # src/ here. The hooks tests need git and pre-commit and run outside the image. Built only
 # on demand (`make test-image`, CI); never shipped.
 FROM python-base AS test
-COPY --from=builder-test /opt/venv /opt/venv
+COPY --from=deps-test /opt/venv /opt/venv
+# The project's wheel on top, without dependencies (they are all in the layer above);
+# uv and the wheel are mounted only for this RUN and never reach the image.
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    --mount=from=wheel,source=/dist,target=/dist \
+    uv pip install --python /opt/venv/bin/python --no-deps --no-cache --compile-bytecode \
+    /dist/*.whl
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/tmp/data
