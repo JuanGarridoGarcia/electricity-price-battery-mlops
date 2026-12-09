@@ -218,7 +218,7 @@ def _print_calibrate(
     data = backtest.load_data(store)
     for plan in plans:
         folder = compare.latest_run(root, recipe, plan, period)
-        result = calibration_run.run_calibration(folder, data, root, window, final=final)
+        result = backtest.run_calibration(folder, data, root, window, final=final)
         calibration = result.summary["calibration"]
         held = result.summary["calibrated_days"].get("overall", {})
         shares = (

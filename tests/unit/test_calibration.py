@@ -9,13 +9,11 @@ import numpy as np
 import polars as pl
 import pytest
 
-from electricity_battery.backtest import calibrate, engine, scenarios
+from electricity_battery.backtest import calibrate, calibration_run, engine, scenarios
 from electricity_battery.backtest.calibration_run import (
     CORRELATION_GAP,
-    _Calibrator,
-    _source_days,
     correlation_check,
-    run_calibration,
+    source_days,
 )
 from electricity_battery.backtest.engine import BacktestData, poison_future
 from electricity_battery.backtest.periods import LockedPeriodError
@@ -28,10 +26,10 @@ PAIRS = {50: ("q25", "q75"), 80: ("q10", "q90"), 90: ("q05", "q95")}
 
 def _calibrate_all(
     folder: Path, data: BacktestData, first: date, last: date, window: int = 56, draw: bool = False
-) -> tuple[_Calibrator, dict[date, pl.DataFrame], list[dict[str, object]]]:
+) -> tuple[calibration_run.Calibrator, dict[date, pl.DataFrame], list[dict[str, object]]]:
     span = list(days(first, last))
-    worker = _Calibrator(
-        _source_days(folder, span), data.history, "official", window, draw_scenarios=draw
+    worker = engine.calibrator(
+        source_days(folder, span), data, "official", window, draw_scenarios=draw
     )
     out, records = {}, []
     for day in span:
@@ -154,12 +152,12 @@ def test_t145_the_future_does_not_change_a_day(tmp_path: Path) -> None:
     folder = fake_run(tmp_path, data, first, last, 1.0)
     span = list(days(first, last))
     target = date(2024, 3, 1)
-    clean = _Calibrator(_source_days(folder, span), data.history, "official", 56)
+    clean = engine.calibrator(source_days(folder, span), data, "official", 56)
     poisoned = poison_future(data, target - timedelta(days=1), seed=1450)
-    source = _source_days(folder, span)
+    source = source_days(folder, span)
     for later in days(target + timedelta(days=1), last):  # later forecasts changed too
         source[later] = source[later].with_columns(pl.col(c) * 7 + 3 for c in COLUMNS)
-    dirty = _Calibrator(source, poisoned.history, "official", 56)
+    dirty = engine.calibrator(source, poisoned, "official", 56)
     for day in days(first, target - timedelta(days=1)):
         clean.day(day)
         dirty.day(day)
@@ -249,7 +247,7 @@ def test_t147_a_calibrated_run_is_a_folder_of_its_own(tmp_path: Path) -> None:
     first, last = date(2024, 1, 1), date(2024, 3, 10)
     data, _ = gaussian(first, last, 2.0, seed=147)
     source = fake_run(tmp_path / "runs", data, first, last, 1.0)
-    result = run_calibration(source, data, tmp_path / "out", 56, audit_days=2)
+    result = engine.run_calibration(source, data, tmp_path / "out", 56, audit_days=2)
     assert result.folder.name.startswith("fake_calibrated_w56-official-custom-")
     spec = json.loads((result.folder / "spec.json").read_text())
     assert spec["params"]["source"] == source.name
@@ -263,7 +261,7 @@ def test_t147_a_calibrated_run_is_a_folder_of_its_own(tmp_path: Path) -> None:
     assert summary["calibration"]["days_not_calibrated"] == calibrate.MIN_DAYS
     assert summary["leak_audit"]["result"] == "passed"
     assert summary["calibrated_days"]["overall"]["days"] == (last - first).days + 1 - 28
-    again = run_calibration(source, data, tmp_path / "again", 56, audit_days=2)
+    again = engine.run_calibration(source, data, tmp_path / "again", 56, audit_days=2)
     assert again.run_id == result.run_id
     for day in days(first, last):
         name = f"days/{day.isoformat()}.parquet"
@@ -275,21 +273,21 @@ def test_t147_runs_that_cannot_be_calibrated_are_refused(tmp_path: Path) -> None
     data, _ = gaussian(first, last, 2.0, seed=1471)
     point = fake_run(tmp_path / "a", data, first, last, quantiles=False)
     with pytest.raises(calibrate.CalibrationError, match="no quantile"):
-        run_calibration(point, data, tmp_path / "out", 56)
+        engine.run_calibration(point, data, tmp_path / "out", 56)
     unaudited = fake_run(tmp_path / "b", data, first, last, audit="failed")
     with pytest.raises(calibrate.CalibrationError, match="audit"):
-        run_calibration(unaudited, data, tmp_path / "out", 56)
+        engine.run_calibration(unaudited, data, tmp_path / "out", 56)
     other = fake_run(tmp_path / "c", data, first, last)
     newer = BacktestData(data.features, data.history, "data-test-11111111")
     with pytest.raises(calibrate.CalibrationError, match="data"):
-        run_calibration(other, newer, tmp_path / "out", 56)
+        engine.run_calibration(other, newer, tmp_path / "out", 56)
     with pytest.raises(calibrate.CalibrationError, match="shorter"):
-        run_calibration(other, data, tmp_path / "out", 20)
+        engine.run_calibration(other, data, tmp_path / "out", 20)
     test_first, test_last = date(2025, 12, 1), date(2026, 1, 31)
     test_data, _ = gaussian(test_first, test_last, 2.0, seed=1472)
     locked = fake_run(tmp_path / "d", test_data, test_first, test_last)
     with pytest.raises(LockedPeriodError):
-        run_calibration(locked, test_data, tmp_path / "out", 56)
+        engine.run_calibration(locked, test_data, tmp_path / "out", 56)
 
 
 def test_t147_a_combination_is_calibrated_after_combining(tmp_path: Path) -> None:
@@ -299,8 +297,10 @@ def test_t147_a_combination_is_calibrated_after_combining(tmp_path: Path) -> Non
     b = fake_run(tmp_path / "b", data, first, last, 1.5, recipe="member_b")
     combined = engine.run_combination("combination_classics", [a, b], data, tmp_path / "c")
     mean = fake_run(tmp_path / "m", data, first, last, 1.0, recipe="by_hand")
-    from_combination = run_calibration(combined.folder, data, tmp_path / "out", 56, audit_days=1)
-    from_mean = run_calibration(mean, data, tmp_path / "out2", 56, audit_days=1)
+    from_combination = engine.run_calibration(
+        combined.folder, data, tmp_path / "out", 56, audit_days=1
+    )
+    from_mean = engine.run_calibration(mean, data, tmp_path / "out2", 56, audit_days=1)
     assert from_combination.folder.name.startswith("combination_classics_calibrated_w56-")
     for day in days(first, last):
         name = f"days/{day.isoformat()}.parquet"
@@ -390,7 +390,7 @@ def test_t149_every_day_gets_100_whole_scenarios(
     data, _ = gaussian(first, last, 2.0, rho=0.8, seed=149)
     folder = fake_run(tmp_path, data, first, last, 1.0)
     span = list(days(first, last))
-    worker = _Calibrator(_source_days(folder, span), data.history, "official", 56)
+    worker = engine.calibrator(source_days(folder, span), data, "official", 56)
     results = {d: worker.day(d) for d in span}
     for day, count in checks.items():
         draws = results[day][2]
@@ -413,14 +413,14 @@ def test_t150_scenarios_are_reproducible_and_start_on_day_29(tmp_path: Path) -> 
     first, last = date(2024, 1, 1), date(2024, 3, 5)
     data, _ = gaussian(first, last, 2.0, rho=0.8, seed=150)
     source = fake_run(tmp_path / "runs", data, first, last, 1.0)
-    result = run_calibration(source, data, tmp_path / "out", 56, audit_days=1)
+    result = engine.run_calibration(source, data, tmp_path / "out", 56, audit_days=1)
     files = sorted((result.folder / "scenarios").glob("*.parquet"))
     assert files[0].stem == (first + timedelta(days=calibrate.MIN_DAYS)).isoformat()
     assert len(files) == (last - first).days + 1 - calibrate.MIN_DAYS
     # one day again, alone, from the saved calibrated days before it
     day = date(2024, 2, 20)
     span = list(days(first, last))
-    worker = _Calibrator(_source_days(source, span), data.history, "official", 56)
+    worker = engine.calibrator(source_days(source, span), data, "official", 56)
     worker.calibrated = {
         d: pl.read_parquet(result.folder / "days" / f"{d.isoformat()}.parquet")
         for d in span if d < day
@@ -449,7 +449,7 @@ def test_t151_scenarios_keep_the_correlation_and_the_levels(tmp_path: Path) -> N
     data, _ = gaussian(first, last, 1.0, rho=0.9, seed=151)
     folder = fake_run(tmp_path, data, first, last, 1.0)  # honest quantiles
     span = list(days(first, last))
-    worker = _Calibrator(_source_days(folder, span), data.history, "official", 56)
+    worker = engine.calibrator(source_days(folder, span), data, "official", 56)
     deviations: list[np.ndarray] = []
     below: dict[float, list[float]] = {q: [] for q in QUANTILES}
     for day in span:
@@ -491,8 +491,8 @@ def test_t154_the_correlation_check_tells_good_scenarios_from_bad(tmp_path: Path
     first, last = date(2024, 1, 1), date(2024, 5, 31)
     data, _ = gaussian(first, last, 1.0, rho=0.8, seed=1520)
     source = fake_run(tmp_path / "runs", data, first, last, 1.0)
-    result = run_calibration(source, data, tmp_path / "out", 56, audit_days=1)
-    gaps = correlation_check(result.folder, data)
+    result = engine.run_calibration(source, data, tmp_path / "out", 56, audit_days=1)
+    gaps = correlation_check(result.folder)
     assert gaps["empirical_copula"]["mean_gap"] <= CORRELATION_GAP
     assert gaps["empirical_copula"]["consecutive_gap"] <= CORRELATION_GAP
     for bad in ("independent", "comonotone"):

@@ -16,7 +16,7 @@ import logging
 import random
 import subprocess
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -24,7 +24,15 @@ from typing import Any
 
 import polars as pl
 
-from electricity_battery.backtest import combine, metrics, probabilistic
+from electricity_battery.backtest import (
+    calibrate,
+    calibration_run,
+    combine,
+    compare,
+    metrics,
+    probabilistic,
+    scenarios,
+)
 from electricity_battery.backtest.periods import PERIODS, VALIDATION, check_lock, touches_test
 from electricity_battery.backtest.recipes import Model, Recipe
 from electricity_battery.clean.calendar import OMIE_ES
@@ -637,3 +645,196 @@ def run_combination(
     RawStore.write_safely(predictions, folder / "predictions.parquet")
     (folder / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True, default=str))
     return RunResult(run_id, folder, predictions, summary, 0, audit)
+
+
+# ---------------------------------------------------------------- calibration (D-054, D-055)
+
+
+def known_prices(data: BacktestData, plan: str) -> Callable[[date, date], pl.DataFrame]:
+    """For a calibration: the price of each period from a first day to the day before a
+    delivery day, as known at that day's decision time in `plan` (D-032)."""
+
+    def known(day: date, first: date) -> pl.DataFrame:
+        at = decision_time(day - timedelta(days=1), plan)
+        window = data.history.filter(
+            pl.col("delivery_day").is_between(first, day - timedelta(days=1))
+        )
+        return as_of(window, at, [OMIE_ES.name]).select(
+            "delivery_start", pl.col("value").alias("known_price")
+        )
+
+    return known
+
+
+def calibrator(
+    source: dict[date, pl.DataFrame],
+    data: BacktestData,
+    plan: str,
+    window: int,
+    *,
+    draw_scenarios: bool = True,
+) -> calibration_run.Calibrator:
+    """The day-by-day calibration of a run's day files, fed with the known prices."""
+    return calibration_run.Calibrator(
+        source, known_prices(data, plan), window, draw_scenarios=draw_scenarios
+    )
+
+
+def run_calibration(
+    folder: Path,
+    data: BacktestData,
+    out_root: Path,
+    window: int,
+    *,
+    final: bool = False,
+    audit_days: int = AUDIT_DAYS,
+) -> RunResult:
+    """Calibrate the finished run in `folder` with a window of `window` days and write it,
+    with its scenarios, as a run of its own under `out_root`."""
+    started = time.perf_counter()
+    calibrate.check_window(window)
+    source = combine.Member.read(folder)
+    spec_in = source.spec
+    if not compare.has_quantiles(folder):
+        raise calibrate.CalibrationError(f"{source.run_id} has no quantile forecasts")
+    if source.audit.get("result") != "passed":
+        raise calibrate.CalibrationError(f"{source.run_id} has no passed leak audit")
+    first = date.fromisoformat(spec_in["first"])
+    last = date.fromisoformat(spec_in["last"])
+    check_lock(first, last, final=final)
+    if data.version != spec_in["data_version"]:
+        raise calibrate.CalibrationError(
+            f"the run used {spec_in['data_version']}, the data is {data.version}"
+        )
+    plan = spec_in["plan"]
+    spec = RunSpec(
+        calibration_run.name_of(spec_in["recipe"], window),
+        {
+            "method": calibrate.METHOD,
+            "source": source.run_id,
+            "window_days": window,
+            "min_days": calibrate.MIN_DAYS,
+            "scenarios": {
+                "method": "empirical copula of the ranked PIT vectors of the window's days",
+                "n": scenarios.N_SCENARIOS,
+                "seed": scenarios.SEED,
+                "tail": scenarios.TAIL,
+            },
+        },
+        f"the {window} days before each delivery day",
+        1,
+        1,
+        plan,
+        spec_in["period"],
+        first,
+        last,
+        data.version,
+        git_commit(),
+    )
+    run_id = spec.run_id()
+    out = out_root / run_id
+    days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    worker = calibrator(calibration_run.source_days(folder, days), data, plan, window)
+    final_prices = data.final_labels()
+    for day in days:
+        frame = (
+            worker.source[day]
+            .select("delivery_start")
+            .join(final_prices, on="delivery_start", how="left")
+        )
+        worker.final[day] = frame.get_column("target_price").to_numpy().astype(float)
+    records, all_scores = [], []
+    for day in days:
+        calibrated, record, draws, day_scores = worker.day(day)
+        records.append(record)
+        all_scores.extend(day_scores)
+        RawStore.write_safely(calibrated, out / "days" / f"{day.isoformat()}.parquet")
+        if draws is not None:
+            RawStore.write_safely(draws, out / "scenarios" / f"{day.isoformat()}.parquet")
+    audit = _calibration_audit(worker, data, folder, days, window, plan, audit_days)
+    (out / "audit.json").write_text(json.dumps(audit, sort_keys=True))
+    (out / "spec.json").write_text(json.dumps(spec.as_dict(), indent=2, sort_keys=True))
+    RawStore.write_safely(pl.DataFrame(records), out / "adjustments.parquet")
+    score_frame = pl.DataFrame(all_scores) if all_scores else pl.DataFrame()
+    RawStore.write_safely(score_frame, out / "scenario_scores.parquet")
+    predictions = scored(out, days, data)
+    summary = metrics.summary(predictions)
+    calibrated_only = predictions.filter(pl.col(calibrate.CALIBRATED))
+    summary["calibrated_days"] = metrics.summary(calibrated_only) if calibrated_only.height else {}
+    summary["calibration"] = {
+        "window_days": window,
+        "days_calibrated": int(sum(bool(r["calibrated"]) for r in records)),
+        "days_not_calibrated": int(sum(not r["calibrated"] for r in records)),
+        "reordered_periods": int(predictions.get_column(probabilistic.REORDERED).sum()),
+    }
+    if all_scores:
+        summary["scenarios"] = {
+            row["method"]: {
+                "energy": row["energy"],
+                "variogram": row["variogram"],
+                "days": row["days"],
+            }
+            for row in score_frame.group_by("method")
+            .agg(
+                pl.col("energy").mean(),
+                pl.col("variogram").mean(),
+                pl.col("delivery_day").n_unique().alias("days"),
+            )
+            .iter_rows(named=True)
+        }
+    summary.update(
+        run_id=run_id,
+        spec=spec.as_dict(),
+        fits=0,
+        seconds=round(time.perf_counter() - started, 1),
+        leak_audit=audit,
+        days_without_training=0,
+        use=PERIODS[spec.period].use if spec.period in PERIODS else "custom range",
+    )
+    RawStore.write_safely(predictions, out / "predictions.parquet")
+    (out / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True, default=str))
+    return RunResult(run_id, out, predictions, summary, 0, audit)
+
+
+def _same_day(a: tuple[Any, ...], b: tuple[Any, ...]) -> bool:
+    frame_a, _, draws_a, _ = a
+    frame_b, _, draws_b, _ = b
+    if not frame_a.equals(frame_b, null_equal=True):
+        return False
+    if draws_a is None or draws_b is None:
+        return draws_a is None and draws_b is None
+    return bool(draws_a.equals(draws_b))
+
+
+def _calibration_audit(
+    worker: calibration_run.Calibrator,
+    data: BacktestData,
+    folder: Path,
+    days: list[date],
+    window: int,
+    plan: str,
+    n: int,
+) -> dict[str, Any]:
+    """Calibrate a few days again with everything after their decision day poisoned: the
+    result must not change (test T-145, T-150)."""
+    pick = random.Random(AUDIT_SEED)  # noqa: S311 (a fixed sample of days, not a secret)
+    chosen = sorted(pick.sample(days, min(n, len(days))))
+    for day in chosen:
+        poisoned = poison_future(data, day - timedelta(days=1), seed=AUDIT_SEED + day.toordinal())
+        earlier = {d: f for d, f in worker.calibrated.items() if d < day}
+        clean = replace(worker, calibrated=dict(earlier), pool=calibration_run.Pool())
+        dirty = replace(
+            worker,
+            known=known_prices(poisoned, plan),
+            calibrated=dict(earlier),
+            pool=calibration_run.Pool(),
+        )
+        if not _same_day(clean.day(day), dirty.day(day)):
+            raise LeakError(f"the calibration of {day} changed when only later data changed")
+    return {
+        "days": [d.isoformat() for d in chosen],
+        "result": "passed",
+        "how": "each audited day calibrated again with the prices after its decision day "
+        "poisoned; the source run passed its own audit",
+        "source": folder.name,
+    }
