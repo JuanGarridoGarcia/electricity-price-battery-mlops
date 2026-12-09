@@ -58,7 +58,7 @@ make mlflow-ui                                 # compare runs in the browser, ht
 make track                                     # rebuild the MLflow store from the run folders
 ```
 
-Results go to `DATA_DIR/backtests/<run id>/`: `spec.json` (recipe, parameters, window, k, m, plan, period, data version, commit), `days/` (one file per delivery day, which is what lets a stopped run go on where it was), `tuning/`, `predictions.parquet` (forecast, actual, error) and `summary.json`. The run id is a hash of the spec, so a new recipe, plan, period, data version or commit gives a new run and results never mix.
+Results go to `DATA_DIR/backtests/<run id>/`: `spec.json` (recipe, parameters, window, k, m, plan, period, data version, commit), `days/` (one file per delivery day, which is what lets a stopped run go on where it was), `tuning/`, `progress.json` (time and fits so far, so a resumed run reports its whole cost, E-033), `predictions.parquet` (forecast, actual, error) and `summary.json`. The run id is a hash of the spec, so a new recipe, plan, period, data version or commit gives a new run and results never mix.
 
 **Tracking (D-042).** Every run of the command is also logged in MLflow: an SQLite store in `DATA_DIR/mlflow/`, never in the repository, with the spec as parameters, the run id, data version, commit, use and leak audit as tags, every score (overall and `by_half.2025-H1.mae`, `by_regime.iberian_exception.pinball` and so on) as metrics, and `spec.json`, `summary.json` and `audit.json` as files. The folders stay the source of truth: logging a run twice keeps one, and `make track` remakes a lost store from them. `MLFLOW_TRACKING_URI` points the logging elsewhere if needed.
 

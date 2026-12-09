@@ -36,7 +36,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
 | 3.1 Rolling-origin backtest | Done | #19 | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
 | 3.2 Baselines and tracking | Done | #20 | D-042, D-043; E-023 to E-027; T-103 to T-111 and the new T-26 budget. Weekly, mixed and probabilistic naive baselines, quantile scores, MLflow |
-| 3.3 Strong classical models | In progress | | D-044 to D-048; E-028 to E-034; T-112 to T-124. LEAR, quantile LightGBM, quarter-hour profile, Diebold-Mariano |
+| 3.3 Strong classical models | In progress | | D-044 to D-048; E-028 to E-034; T-112 to T-124 and T-96 extended. LEAR, quantile LightGBM, quarter-hour profile, Diebold-Mariano |
 | 3.4 PyTorch model | Pending | | |
 | 3.5 Probabilistic calibration and scenarios | Pending | | |
 | 3.6 Model tests and explainability | Pending | | |
@@ -236,4 +236,4 @@ The forecast of the price of every period of the next day, with its uncertainty,
 - New dependencies: scikit-learn, LightGBM (with `libgomp1` in the image), joblib and SciPy.
 - The test period stays locked (D-039): the playbook's "results on test" are given on validation; the test is run once at the end of the phase.
 - Results on validation: every recipe beats the naive forecasts by more than noise (Diebold-Mariano, p below 0.0001). Official plan: LightGBM 11.69 to 11.86 EUR/MWh, LEAR 13.65 to 14.85 (daily naive 20.29); fallback plan: all between 16.69 and 17.36. LightGBM's ranges are too narrow (80 % interval held 66 to 69 %), LEAR's close (74 to 77 %): calibration in 3.5. Details in [backtest.md](backtest.md#8-results).
-- Errors: E-028 (an example of a decision told to Juan), E-029 (a quarter profile that was not the same twice, caught by the leak audit), E-030 (two expected values in tests), E-031 (bugs found while writing), E-032 (an import that T-86 forbids), E-033 (time and fits of a resumed run, open), E-034 (a network test of step 2.3). Tests: T-112 to T-124.
+- Errors: E-028 (an example of a decision told to Juan), E-029 (a quarter profile that was not the same twice, caught by the leak audit), E-030 (two expected values in tests), E-031 (bugs found while writing), E-032 (an import that T-86 forbids), E-033 (time and fits of a resumed run, fixed with T-96 extended), E-034 (a network test of step 2.3). Tests: T-112 to T-124.

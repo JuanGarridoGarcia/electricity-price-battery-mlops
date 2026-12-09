@@ -460,6 +460,7 @@ def run(
     folder = out_root / run_id
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     started = time.perf_counter()
+    part_started = time.monotonic()  # for progress.json only (E-033)
 
     # The audit runs once per run id: a resumed run keeps the result it already has.
     audit_path = folder / "audit.json"
@@ -474,6 +475,15 @@ def run(
     audit_path.write_text(json.dumps(audit, sort_keys=True))
     (folder / "spec.json").write_text(json.dumps(spec.as_dict(), indent=2, sort_keys=True))
     fitter = _Fitter(recipe, data, plan, days, folder)
+    # Time and fits of earlier, stopped parts of this run (E-033): kept in the folder after
+    # every day, so a resumed run reports its whole cost. Its own clock (monotonic) only
+    # counts this part for that file; the summary adds this part's perf_counter time.
+    progress_path = folder / "progress.json"
+    before = (
+        json.loads(progress_path.read_text())
+        if progress_path.exists()
+        else {"seconds": 0.0, "fits": 0}
+    )
     for index, day in enumerate(days):
         path = folder / "days" / f"{day.isoformat()}.parquet"
         if path.exists():
@@ -487,14 +497,19 @@ def run(
             point = forecast_day(model, rows)
             frame = _day_frame(rows, point, forecast_quantiles(model, rows), None)
         RawStore.write_safely(frame, path)
+        progress = {
+            "seconds": before["seconds"] + time.monotonic() - part_started,
+            "fits": before["fits"] + fitter.fits,
+        }
+        progress_path.write_text(json.dumps(progress))
 
-    seconds = time.perf_counter() - started
+    seconds = before["seconds"] + time.perf_counter() - started
     predictions = _scored(folder, days, data)
     summary = metrics.summary(predictions)
     summary.update(
         run_id=run_id,
         spec=spec.as_dict(),
-        fits=fitter.fits,
+        fits=before["fits"] + fitter.fits,
         seconds=round(seconds, 1),
         leak_audit=audit,
         days_without_training=predictions.filter(pl.col("note") == "no training data")

@@ -57,7 +57,7 @@ def _run_folder(name: str, plan: str) -> Path:
 def active_seconds(folder: Path) -> float:
     """The time a run spent forecasting, from the times its day files were written: the
     gaps between them, leaving out any over 10 minutes (the machine stopped and the run was
-    resumed; `summary.json` only counts the last part of a resumed run, E-033)."""
+    resumed; `summary.json` of runs made before the fix of E-033 counts only their last part)."""
     times = sorted(p.stat().st_mtime for p in (folder / "days").glob("*.parquet"))
     return sum(b - a for a, b in itertools.pairwise(times) if b - a <= 600)
 
