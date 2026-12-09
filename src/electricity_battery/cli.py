@@ -9,7 +9,13 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from electricity_battery import __version__
-from electricity_battery.backtest import calibrate, calibration_run, combine, compare
+from electricity_battery.backtest import (
+    calibrate,
+    calibration_run,
+    combine,
+    compare,
+    model_tests,
+)
 from electricity_battery.backtest import engine as backtest
 from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
@@ -243,6 +249,40 @@ def _print_calibrate(
     return 0
 
 
+def _print_model_check(
+    store: RawStore, candidate: str, window: int, period: str, plans: list[str]
+) -> int:
+    """The model tests by segment of D-056 for the calibrated `candidate`, against the
+    calibrated best recipe of each family and the naive runs; 1 if a deciding segment
+    fails."""
+    root = store.data_dir / "backtests"
+    data = backtest.load_data(store)
+    failed = False
+    for plan in plans:
+
+        def newest(recipe: str, plan: str = plan) -> Path:
+            return compare.latest_run(root, recipe, plan, period)
+
+        references = [
+            newest(calibration_run.name_of(model_tests.best_recipe(root, list(RECIPES), f, plan,
+                                                                     period), window))
+            for f in model_tests.FAMILIES
+        ]  # fmt: skip
+        results = model_tests.check_runs(
+            newest(calibration_run.name_of(candidate, window)),
+            references,
+            newest(model_tests.NAIVE),
+            newest(model_tests.NAIVE_QUANTILES),
+            backtest.calendar(data, plan),
+        )
+        verdict = "passed" if model_tests.passed(results) else "FAILED"
+        print(f"{calibration_run.name_of(candidate, window)} ({plan}): {verdict}")
+        for r in results:
+            print("  " + model_tests.describe(r))
+        failed = failed or verdict == "FAILED"
+    return 1 if failed else 0
+
+
 def _track(folder: Path, data: Path) -> None:
     """Log a finished run in MLflow (D-042). Imported here: MLflow takes seconds to load
     and every other command does without it."""
@@ -342,6 +382,14 @@ def _parser() -> argparse.ArgumentParser:
     calib.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
     calib.add_argument("--final", action="store_true", help="the test period (D-039)")
 
+    check = commands.add_parser(
+        "model-check", help="model tests by segment of a calibrated candidate (D-056)"
+    )
+    check.add_argument("--candidate", choices=sources, default="combination_with_mlp")
+    check.add_argument("--window", type=int, choices=calibrate.WINDOWS, default=56)
+    check.add_argument("--period", choices=["validation"], default="validation")
+    check.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
+
     commands.add_parser("track", help="log every backtest run folder in MLflow (D-042)")
 
     push = commands.add_parser("data-push", help="copy new landing files to a lasting folder")
@@ -428,6 +476,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "calibrate":
             plans = args.plan or sorted(query.PLANS)
             return _print_calibrate(store, args.recipe, args.window, args.period, plans, args.final)
+        if args.command == "model-check":
+            plans = args.plan or sorted(query.PLANS)
+            return _print_model_check(store, args.candidate, args.window, args.period, plans)
         if args.command == "track":
             return _print_track(store)
         if args.command == "data-push":
@@ -445,6 +496,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         compare.CompareError,
         combine.CombineError,
         calibrate.CalibrationError,
+        model_tests.ModelTestError,
     ) as error:
         print(f"{args.command} failed: {error}", file=sys.stderr)
         return 1

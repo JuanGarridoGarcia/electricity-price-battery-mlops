@@ -25,10 +25,12 @@ from typing import Any
 import polars as pl
 
 from electricity_battery.backtest import (
+    behaviour,
     calibrate,
     calibration_run,
     combine,
     compare,
+    explain,
     metrics,
     probabilistic,
     scenarios,
@@ -838,3 +840,116 @@ def _calibration_audit(
         "poisoned; the source run passed its own audit",
         "source": folder.name,
     }
+
+
+# ---------------------------------------------------------------- model tests (D-056 to D-058)
+
+
+def calendar(data: BacktestData, plan: str) -> pl.DataFrame:
+    """Weekend and national holiday of each period of `plan` (for the segments of D-056 and
+    the holidays of D-057)."""
+    rows = data.features.filter(pl.col("plan") == plan)
+    return rows.select("delivery_start", "weekend", "holiday_national")
+
+
+@dataclass(frozen=True)
+class FittedMember:
+    """A member of a combination fitted as in its run for one delivery day, with the rows it
+    trained on (for the reference input of the explanations, D-058)."""
+
+    name: str
+    model: Model
+    train: pl.DataFrame
+
+
+def fitted_members(
+    data: BacktestData, combination: Path, day: date, recipes: Mapping[str, Recipe]
+) -> list[FittedMember]:
+    """The members of the combination run in `combination` as they forecast delivery day
+    `day`: each fitted on its own calendar (D-041) with the tuning its run stored, so the
+    forecast is the run's (tests T-161, T-167)."""
+    spec = json.loads((combination / "spec.json").read_text())
+    plan = spec["plan"]
+    first, last = date.fromisoformat(spec["first"]), date.fromisoformat(spec["last"])
+    days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    if day not in days:
+        raise BacktestError(f"{day} is not a day of {combination.name}")
+    out = []
+    for name, run_id in zip(spec["params"]["recipes"], spec["params"]["members"], strict=True):
+        recipe = recipes[name]
+        fitter = _Fitter(recipe, data, plan, days, combination.parent / run_id)
+        model = fitter.model_for(days.index(day))
+        if model is None or fitter.fitted_at is None:
+            raise BacktestError(f"{name} has no model for {day}")
+        decision_day = days[fitter.fitted_at] - timedelta(days=1)
+        out.append(FittedMember(name, model, training_rows(data, recipe, decision_day, plan)))
+    return out
+
+
+def explain_forecast(
+    data: BacktestData, plan: str, day: date, hour: int, members: list[FittedMember]
+) -> tuple[explain.Explanation, list[explain.Explanation]]:
+    """Why the combination of `members` (fitted for `day` by `fitted_members`) forecast
+    what it did for `hour` (Madrid) of `day` (D-058): each member's explanation and their
+    mean."""
+    rows = prediction_rows(data, day - timedelta(days=1), plan)
+    parts = [explain.explain_model(m.model, m.train, rows, hour, m.name) for m in members]
+    return explain.combine(parts), parts
+
+
+def behaviour_changes(
+    data: BacktestData, plan: str, fitted: Mapping[date, list[FittedMember]]
+) -> pl.DataFrame:
+    """The forecast of each fitted member before and after each change of D-057, on the
+    days of `fitted` (from `fitted_members`), with their mean (`behaviour.with_combination`)."""
+    tables = []
+    for day, members in sorted(fitted.items()):
+        rows = prediction_rows(data, day - timedelta(days=1), plan)
+        for member in members:
+
+            def predict(r: pl.DataFrame, model: Model = member.model) -> pl.Series:
+                return forecast_day(model, r)
+
+            tables.append(behaviour.changes_of(rows, predict, member.name))
+    return behaviour.with_combination(pl.concat(tables))
+
+
+def importance(
+    data: BacktestData,
+    plan: str,
+    fitted: Mapping[date, list[FittedMember]],
+    last: date,
+    *,
+    week: int = 7,
+    repeats: int = explain.REPEATS,
+) -> pl.DataFrame:
+    """Permutation importance (D-058) of the families for the members and their mean, on
+    the `week` days that start at each day of `fitted` and end at `last` at the latest (the
+    last day of the period, so a week never runs into the next one, E-045). Each week is
+    forecast by the members fitted for its first day (LightGBM and the network refit
+    weekly; LEAR, refitted daily in its run, keeps its first day's fit for the week here)."""
+    weeks = [
+        (members, [d for i in range(week) if (d := start + timedelta(days=i)) <= last])
+        for start, members in sorted(fitted.items())
+    ]
+    every = [d for _, span in weeks for d in span]
+    check_lock(min(every), max(every), final=False)
+    rows = (
+        data.features.filter((pl.col("plan") == plan) & pl.col("delivery_day").is_in(every))
+        .drop(TARGET, strict=False)
+        .sort("delivery_start")
+    )
+    actual = rows.join(data.final_labels(), on="delivery_start", how="left").get_column(TARGET)
+
+    def predict(frame: pl.DataFrame) -> dict[str, pl.Series]:
+        parts: dict[str, list[pl.DataFrame]] = {}
+        for members, span in weeks:
+            chunk = frame.with_row_index("_i").filter(pl.col("delivery_day").is_in(span))
+            for m in members:
+                values = forecast_day(m.model, chunk.drop("_i"))
+                parts.setdefault(m.name, []).append(chunk.select("_i").with_columns(p=values))
+        out = {name: pl.concat(found).sort("_i").get_column("p") for name, found in parts.items()}
+        out[behaviour.COMBINATION] = pl.DataFrame(out).mean_horizontal(ignore_nulls=False)
+        return out
+
+    return explain.permutation_importance(rows, actual, predict, repeats=repeats)

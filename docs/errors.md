@@ -54,6 +54,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-042](#e-042) | 2026-12-09 | 3.4 | The network with extended inputs gave no forecast on the spring clock-change day | Fixed |
 | [E-043](#e-043) | 2026-12-09 | 3.5 | The prototype's empirical copula carried the bias of the past weeks into the scenarios | Fixed |
 | [E-044](#e-044) | 2026-12-09 | 3.5 | Two expected values of new step 3.5 tests were wrong on their first run | Fixed |
+| [E-045](#e-045) | 2026-12-09 | 3.6 | The weeks of the permutation importance could run into the locked test period | Fixed |
+| [E-046](#e-046) | 2026-12-09 | 3.6 | Four slips in the new step 3.6 unit tests, caught on their first run | Fixed |
+| [E-047](#e-047) | 2026-12-09 | 3.6 | I told Juan validation had 4 weekday national holidays; it has 7 | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -501,3 +504,33 @@ Date: 2026-12-09 · Step: 3.5 · Status: Fixed
 - **Cause**: the expected values were written without counting the window by hand (T-145) and from a guess about random data (T-148).
 - **Fix**: the days without forecasts moved to 1 and 2 February, so the window of 10 March holds them (54 days) and that of 31 March does not (56); T-148 checks that both cases, inside and beyond the tails, occur.
 - **Prevention**: a test's expected value is worked out by hand from its own data before it is written, as in T-144.
+
+<a id="e-045"></a>
+## E-045. The weeks of the permutation importance could run into the locked test period
+
+Date: 2026-12-09 · Step: 3.6 · Status: Fixed
+
+- **Symptom**: the first version of the global importance of D-058 forecast the 7 days that start at each of the 8 sample days of D-057; the last sample day is 28 November 2025, so its week reached 1 to 4 December 2025, days of the locked test period (D-039). Seen in the code on launching the real-data run, before it got there; nothing of the test period was computed.
+- **Cause**: the week was counted forward from each day without a bound, and the function took its rows straight from the feature table, outside the engine's lock.
+- **Fix**: the weeks stop at the last day of the period, and the function refuses, with the lock of D-039, any range that touches the test period.
+- **Prevention**: a unit test asks for a week that reaches December 2025 and expects the lock's error. Any new code that reads days of the feature table on its own goes through `check_lock`.
+
+<a id="e-046"></a>
+## E-046. Four slips in the new step 3.6 unit tests, caught on their first run
+
+Date: 2026-12-09 · Step: 3.6 · Status: Fixed
+
+- **Symptom**: before the commit, four of the new unit tests failed on their first run: (1) T-157 expected 12 weekend days in 1 April to 10 May 2025, which has 11; (2) the made-up network of T-163 had 2 networks where the model keeps 5, and broke its own forecast; (3) with random weights the network missed T-163's 1 % of integrated gradients by up to 40 % on some hours; (4) the same explanation computed twice differed in the last digits.
+- **Cause**: (1) counted by guess; (2) the test built the model by hand without reading that it averages exactly five seeds (D-052); (3) a network with random weights is far rougher than a trained one, and 64 steps do not follow it (the real network's error on the example of D-058 is 0.1 %); (4) PyTorch's multi-threaded sums are not always added in the same order.
+- **Fix**: (1) 11 days; (2) five networks; (3) the made-up network is trained for 30 epochs first (its error is then at most 0.3 % over the 24 hours), the same 1 % and 64 steps as approved; (4) the shares of two runs must agree within 1e-9 EUR/MWh and the forecast exactly.
+- **Prevention**: as E-044, an expected value is worked out by hand before it is written, and a model built by hand in a test copies the shapes of the real one.
+
+<a id="e-047"></a>
+## E-047. I told Juan validation had 4 weekday national holidays; it has 7
+
+Date: 2026-12-09 · Step: 3.6 · Status: Fixed
+
+- **Symptom**: presenting D-057, I wrote that validation has 4 weekday national holidays (25 December, 1 and 6 January, 1 May) and that the candidate's MAE on them is 15.5 against 45.0 for a naive forecast. The test of T-161 found 7 (also 6 December 2024, Good Friday 18 April and 15 August 2025), 5 of them on the calibrated days, with an MAE of 12.75 against 25.71 (naive daily) and 38.84 (naive mixed).
+- **Cause**: the prototype picked the holidays by hand from memory instead of from the calendar of the feature table, and scored the uncalibrated run on every day.
+- **Fix**: the test takes the holidays from the feature table's own flags (`behaviour.weekday_holidays`) and scores the calibrated run on its calibrated days; D-057 gives the right figures. The conclusion (the candidate knows a holiday is not a working day) does not change.
+- **Prevention**: a figure given to Juan comes from the code that the test will run, not from a prototype's hand-made list.
