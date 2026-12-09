@@ -102,6 +102,28 @@ def test_t130_a_day_with_a_missing_input_is_not_trained_on_and_gets_no_forecast(
     assert frame.drop_nulls([*names, *mlp.TARGETS]).height == frame.height - 1
 
 
+def test_t130_the_spring_clock_change_day_gets_a_forecast_with_extended_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The 23-hour day: the extra hourly inputs fill 02:00 like LEAR's (E-042)."""
+    _quick(monkeypatch)
+    data = model_data(date(2023, 12, 1), date(2024, 4, 2), seed=1300)
+    day = date(2024, 3, 31)
+    rows = data.features.filter(
+        (pl.col("decision_day") == day - timedelta(days=1)) & (pl.col("plan") == "official")
+    )
+    assert rows.height == 23
+    frame = mlp.input_frame(rows, True, True)
+    names = mlp.input_names(True, True)
+    assert frame.select(names).null_count().sum_horizontal().item() == 0
+    for series in mlp.HOURLY_EXTRAS:
+        around = (frame.item(0, f"{series}_h01") + frame.item(0, f"{series}_h03")) / 2
+        assert frame.item(0, f"{series}_h02") == pytest.approx(around, abs=1e-12)
+    recipe = mlp.Mlp("mlp_t130_spring", Expanding(date(2023, 12, 1)), extended=True)
+    model = recipe.fit(training_rows(data, recipe, day, "official"), {"settings": SMALL})
+    assert model.predict(rows).null_count() == 0
+
+
 # ---------------------------------------------------------------- T-131 the pinball loss
 
 
