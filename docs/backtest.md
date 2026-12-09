@@ -55,6 +55,7 @@ make features FROM=2019-01-01 TO=2026-12-06   # the feature table, from the clea
 make backtest RECIPE=naive_daily PERIOD=validation [PLAN=official]
 make compare RECIPE=lear_1092 [AGAINST=naive_daily] [LOSS=pinball]   # Diebold-Mariano
 make calibrate RECIPE=combination_with_mlp [WINDOW=182] [PLAN=official]   # step 3.5
+make model-check [WINDOW=182] [PLAN=official]   # step 3.6: model tests by segment, exit 1 on failure
 make mlflow-ui                                 # compare runs in the browser, http://127.0.0.1:5000
 make track                                     # rebuild the MLflow store from the run folders
 ```
@@ -92,6 +93,12 @@ Two strong models from the literature, both forecasting hours and giving quarter
 - **Calibration** (D-054): conformal recalibration of the central intervals (5-95, 10-90, 25-75), a step after the run, like a combination. For each delivery day, the score of every period of the days in the window is how far the actual price fell outside the interval (negative inside); the interval is widened, or narrowed, by the score that its share of the past time does not exceed, with the finite-sample correction of conformal prediction (every day weighs the same: a quarter weighs 1/4). One amount per day and interval, the same in every period; the median, and so the MAE, does not change. Window of 56 or 182 calendar days (both run); a day is calibrated when its window holds 28 days, so the first 28 days of the period stay as they were and the tables below score the other 337. Each past price is the version known at the day's decision time.
 - **Scenarios** (D-055): 100 whole days per day, for the battery of phase 4. Each past day of the window gives its PIT vector (where its actual price fell inside its calibrated quantiles, period by period); within each period the values are replaced by their ranks spread in (0, 1) (E-043), and a scenario is one past day's ranked vector put on tomorrow's calibrated quantiles: tomorrow's levels with a past day's shape. Linear between levels, tails in a straight line to 1.5 times the last gap, where they stop; days matched by local clock time; the seed comes from the date. Scored with the energy score (the multivariate version of the CRPS: mean distance from the scenarios to the actual day minus half the mean distance between scenarios) and the variogram score (p = 0.5: whether the scenarios jump between each pair of periods as the actual day did), against independent, comonotone and error-day scenarios.
 - `make calibrate RECIPE=... WINDOW=56|182 PLAN=...` reads the newest run of the recipe and writes `<recipe>_calibrated_w<window>`, with `adjustments.parquet` (each day's amounts), `scenarios/` and `scenario_scores.parquet`; half a minute per run with 56 days, a minute with 182. Calibrated: the best recipe of each family in each plan and both combinations.
+
+### Model tests and explanations (step 3.6)
+
+- **Model tests by segment** (D-056): the candidate (the calibrated mean of the three) must, in each of 14 segments (every day, the four seasons, working days and weekends plus holidays, days with a price at or below 0, the 10 % of days with the highest maximum, night, solar hours, evening, hourly and quarter-hour days), beat the naive forecasts by Diebold-Mariano (MAE against `naive_daily`, pinball against `naive_quantiles`), be at most 10 % worse than the best of the calibrated single models (a warning from 5 %), and hold the price inside its 80 % interval 70 to 90 % of the time. A segment of fewer than 30 days does not decide. Scored on the 337 calibrated days. `make model-check` prints it and fails on a failing segment.
+- **Behaviour tests** (D-057): the three members fitted again as in their runs on 8 working days (2 per season), official plan. Solar +20 % must lower the forecast of the solar hours, wind +20 % lower and demand +5 % raise the day's, on every day for every member and the mean; gas +20 % must raise the mean on average and on 5 of 8 days. Each change keeps the row coherent (REE's wind plus PV series and the residual demand follow). Holidays are tested on the real weekday national holidays, against the naive forecasts.
+- **Explanations** (D-058): one forecast shared out among the inputs, in EUR/MWh, so that base plus shares is the forecast: TreeSHAP for LightGBM (LightGBM's own), integrated gradients by hand in PyTorch for the network and LEAR (64 steps from the mean training input), the mean of the three for the combination; added up in seven families. Globally, permutation importance: each family shuffled between days of 8 sample weeks, the growth of the MAE, the mean of 5 shuffles.
 
 **Better than noise: Diebold-Mariano.** Two recipes over the same days give two daily losses (the minute-weighted MAE of a day, or the mean pinball loss of its seven levels): one number per day, so a day counts once (as in Lago et al.). The test asks whether the mean of their difference is below zero by more than its day-to-day spread allows, with the Harvey-Leybourne-Newbold small-sample correction and a Student t; one-sided, at 5 %. `make compare` runs it on the newest runs of two recipes.
 
@@ -363,3 +370,95 @@ Run on 9 December 2026 (commit `3985c93`, data `data-2026-12-07-c6a90843`), from
 - **56 or 182 days: no difference for calibration, a small one for scenarios.** On the pinball loss, 182 days beat 56 for no run by more than noise, and the statistic favours 56 days for LightGBM in both plans (2.84 official, 1.42 fallback). For the scenarios, 182 days gave a lower energy score in all 10 pairs (for example 58.84 against 59.37 for the mean of three), and against independent scenarios the copula wins with both windows in every run but one (the network with LEAR's inputs, 56 days, p 0.053). A longer pool of past days helps the copula more than it hurts the calibration; the choice between them is left for the battery of phase 4, which will say what each costs in euros.
 - **The scenarios keep the shape of the days.** The copula's correlation between hours is within 0.09 of the history's in every run, on the mean over the pairs of hours and on consecutive hours; for the mean of three (56 days, official) independent scenarios are 0.34 off on the mean and 0.80 on consecutive hours, comonotone ones 0.58 and 0.16. Its variogram score is the lowest of the four in 19 of the 20 runs. Whole past days of errors on tomorrow's median are close on the energy score (they win it for LightGBM official and, narrowly, for two network runs), but they ignore the calibrated ranges and lose on the variogram score in most runs.
 - **What the scenarios cannot do.** A spike beyond 1.5 gaps past the P5 or the P95 never appears in a scenario, and a scenario is always a past day's shape: a new kind of day (a new market rule, the switch to quarters in October 2025) only enters the pool as it happens.
+
+### Model tests by segment (step 3.6)
+
+| Run | Plan | Window | Deciding segments that fail | Warnings | Result |
+|---|---|---|---|---|---|
+| `combination_with_mlp_calibrated_w56` | fallback | 56 | none | none | passes |
+| `combination_with_mlp_calibrated_w182` | fallback | 182 | none | none | passes |
+| `combination_with_mlp_calibrated_w56` | official | 56 | none | summer 2025 | passes |
+| `combination_with_mlp_calibrated_w182` | official | 182 | none | summer 2025 | passes |
+| `naive_daily` | official | 56 | all days, winter 2024-25, spring 2025, summer 2025, autumn 2025, working days, weekends and holidays, days with a price at or below 0, spike days (top 10%), night (00-06 h), solar hours (10-17 h), evening (18-22 h), hourly days, quarter-hour days | none | fails |
+| `lightgbm_from_2023 (not calibrated)` | official | 56 | all days, winter 2024-25, spring 2025, autumn 2025, working days, weekends and holidays, days with a price at or below 0, spike days (top 10%), night (00-06 h), solar hours (10-17 h), evening (18-22 h), hourly days, quarter-hour days | none | fails |
+| `candidate with the naive in the solar hours` | official | 56 | all days, winter 2024-25, summer 2025, autumn 2025, working days, weekends and holidays, spike days (top 10%), solar hours (10-17 h), hourly days, quarter-hour days | spring 2025, days with a price at or below 0 | fails |
+
+### Segments of the candidate (step 3.6)
+
+| Segment | Days | MAE | MAE against the best single model | Pinball against the best single model | 80 % interval held | Verdict |
+|---|---|---|---|---|---|---|
+| all days | 337 | 11.52 | -1.6% | -2.7% | 79.4% | pass |
+| winter 2024-25 | 62 | 14.32 | -1.1% | +0.8% | 77.3% | pass |
+| spring 2025 | 92 | 12.28 | -2.5% | -4.6% | 86.4% | pass |
+| summer 2025 | 92 | 10.44 | +5.4% | +2.8% | 78.2% | warn |
+| autumn 2025 | 91 | 9.93 | -0.1% | -1.1% | 75.0% | pass |
+| working days | 235 | 11.98 | -3.9% | -3.1% | 78.0% | pass |
+| weekends and holidays | 102 | 10.46 | +5.0% | -0.5% | 82.7% | pass |
+| days with a price at or below 0 | 119 | 11.30 | +3.9% | -2.0% | 80.1% | pass |
+| spike days (top 10%) | 34 | 12.59 | -2.8% | -2.1% | 75.2% | pass |
+| night (00-06 h) | 337 | 9.50 | -2.2% | +2.9% | 78.3% | pass |
+| solar hours (10-17 h) | 337 | 11.91 | +4.8% | -1.5% | 80.5% | pass |
+| evening (18-22 h) | 337 | 13.01 | -2.0% | -1.5% | 79.1% | pass |
+| hourly days | 276 | 11.77 | -2.3% | -1.4% | 80.0% | pass |
+| quarter-hour days | 61 | 10.36 | +2.1% | +0.3% | 76.9% | pass |
+
+### Holidays (step 3.6)
+
+| Run | Weekday national holidays | MAE of the run | MAE naive_daily | MAE naive_mixed | Result |
+|---|---|---|---|---|---|
+| `combination_with_mlp_calibrated_w56` | 2025-01-01, 2025-01-06, 2025-04-18, 2025-05-01, 2025-08-15 | 12.75 | 25.71 | 38.84 | passes |
+
+### Behaviour (step 3.6)
+
+| Change | Model | Mean change (EUR/MWh) | Days the wrong way | Result |
+|---|---|---|---|---|
+| demand | `combination` | +4.58 | 0 of 8 | passes |
+| demand | `lear_ensemble` | +2.94 | 0 of 8 | passes |
+| demand | `lightgbm_from_2023` | +5.66 | 0 of 8 | passes |
+| demand | `mlp_lear_inputs_from_2019` | +5.15 | 0 of 8 | passes |
+| gas | `combination` | +0.77 | 2 of 8 | passes |
+| solar | `combination` | -8.76 | 0 of 8 | passes |
+| solar | `lear_ensemble` | -7.65 | 0 of 8 | passes |
+| solar | `lightgbm_from_2023` | -8.81 | 0 of 8 | passes |
+| solar | `mlp_lear_inputs_from_2019` | -9.81 | 0 of 8 | passes |
+| wind | `combination` | -6.25 | 0 of 8 | passes |
+| wind | `lear_ensemble` | -3.75 | 0 of 8 | passes |
+| wind | `lightgbm_from_2023` | -8.65 | 0 of 8 | passes |
+| wind | `mlp_lear_inputs_from_2019` | -6.37 | 0 of 8 | passes |
+
+### Explanation of Tuesday 16 September 2025 at 21:00 (step 3.6)
+
+| Family | `lear_ensemble` | `lightgbm_from_2023` | `mlp_lear_inputs_from_2019` | `combination` |
+|---|---|---|---|---|
+| base | 124.9 | 71.8 | 109.3 | 102.0 |
+| past prices | -13.6 | +23.0 | +9.4 | +6.3 |
+| demand | +5.1 | -0.7 | +2.6 | +2.3 |
+| wind and solar | +20.6 | +7.7 | +15.6 | +14.6 |
+| residual demand | +0.0 | +31.9 | +0.0 | +10.6 |
+| gas | +0.0 | -3.9 | +0.0 | -1.3 |
+| calendar | +0.0 | +1.7 | +0.2 | +0.6 |
+| regime | +0.0 | -0.9 | +0.0 | -0.3 |
+| rest of the method | +0.00 | +0.00 | +0.03 | +0.01 |
+| forecast | 137.0 | 130.6 | 137.1 | 134.9 |
+
+### Permutation importance (step 3.6)
+
+| Family | `combination` | `lear_ensemble` | `lightgbm_from_2023` | `mlp_lear_inputs_from_2019` |
+|---|---|---|---|---|
+| past prices | +18.16 | +14.27 | +15.35 | +24.50 |
+| demand | +1.75 | +2.47 | +0.26 | +3.51 |
+| wind and solar | +5.07 | +5.81 | +1.68 | +8.26 |
+| residual demand | +3.41 | +0.00 | +13.39 | +0.00 |
+| gas | +0.12 | +0.00 | +0.59 | +0.00 |
+| calendar | +0.27 | +0.00 | +0.78 | +0.00 |
+| regime | +0.00 | +0.00 | +0.00 | +0.00 |
+
+### What the model tests and explanations show (step 3.6)
+
+Run on 9 December 2026 from the calibrated runs of step 3.5 (data `data-2026-12-07-c6a90843`); T-158, T-161 and T-167 check the tables above. The members were fitted again with the tuning their runs stored, and gave the runs' forecasts.
+
+- **The candidate passes the model tests in both plans and with both windows.** It beats the naive forecasts in all 14 segments (the largest p-value is 0.04, spring in the fallback plan) and is never 10 % worse than the best single model. One warning: in the summer of 2025 its MAE is 5.4 % above LightGBM's (10.44 against 9.91, official plan); weekends and holidays (+5.0 %), solar hours (+4.8 %) and days with prices at or below 0 (+3.9 %) are close behind: LightGBM is strongest where the sun sets the price. On the pinball loss it is within 3 % of the best everywhere. Its 80 % interval holds 75 to 86 % in every segment with 56 days in the official plan; over both plans and windows the lowest is 70.1 % (fallback plan, quarter-hour days, 182 days), just inside the rule.
+- **Deliberately bad models fail.** The naive daily forecast fails every segment; LightGBM without calibration fails 13 of 14 (its 80 % interval holds 61 % in the solar hours and 67 % overall); the candidate with the naive forecast in its solar hours fails 10, among them the solar hours, and the nights it did not touch pass.
+- **The forecast moves the way the market does.** More solar lowers the noon forecast on every one of the 8 days for every member (the mean by 8.76 EUR/MWh for 20 % more solar); more wind lowers it (6.25) and more demand raises it (4.58), always. More gas raises the mean on average (+0.77) but lowers it on 2 of 8 days: only LightGBM sees the gas, and its trees are not monotonic (D-057's finding; monotone constraints are a future option). On the 5 weekday national holidays of the calibrated days the candidate's MAE is 12.75, against 25.71 and 38.84 for the naive forecasts that treat them as working days.
+- **Why 135 EUR/MWh on Tuesday 16 September 2025 at 21:00** (the actual price was 198.95). LightGBM starts from its average 71.8 and adds 31.9 for a high residual demand (29,558 MW: demand left after wind and sun), 23.0 for the prices of the days before (111 the day before at that hour, 120 a week before) and 7.7 for the wind; a cheap gas (32 EUR/MWh) takes 3.9 off. LEAR and the network do not see the residual demand: the same fact, little wind and sun in the evening, appears for them as "wind and solar" (+20.6 and +15.6). LEAR's base is high (124.9) because its longest window reaches back to the price crisis of 2022, so the prices of September 2025 pull it down (-13.6). The mean of the three: 102.0 + 14.6 (wind and solar) + 10.6 (residual) + 6.3 (prices) + 2.3 (demand) and small rest = 134.9. All three missed the spike by about 60 EUR/MWh, and the calibrated 90 % interval (120.0 to 153.8) did not reach it either: a spike the inputs of the day did not announce.
+- **What matters overall.** Shuffling the past prices between days raises the mean's MAE by 18.2 EUR/MWh (from 12.57 on the 8 sample weeks), wind and solar by 5.1, the residual demand by 3.4 and the demand by 1.8; gas and calendar hardly matter (0.1 and 0.3). LightGBM leans on the residual demand (13.4) as much as on the prices (15.3); the network leans most on the prices (24.5). The regime flags do not change within a resolution in these weeks, so shuffling them changes nothing; LEAR and the network take the weekday from the date, so their calendar is not shuffled.

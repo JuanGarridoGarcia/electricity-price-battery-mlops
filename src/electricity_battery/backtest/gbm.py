@@ -107,7 +107,8 @@ def hourly_rows(rows: pl.DataFrame, inputs: list[str]) -> pl.DataFrame:
     )
 
 
-def _matrix(hourly: pl.DataFrame, inputs: list[str]) -> np.ndarray:
+def matrix(hourly: pl.DataFrame, inputs: list[str]) -> np.ndarray:
+    """The inputs of hourly rows as numbers (the order of `inputs`), as the trees see them."""
     out: np.ndarray = hourly.select(inputs).to_numpy().astype(float)
     return out
 
@@ -150,7 +151,7 @@ def tune(hourly: pl.DataFrame, inputs: list[str], half_life: int | None) -> dict
     fit_part = hourly.filter(pl.col("delivery_day") <= cut)
     check_part = hourly.filter(pl.col("delivery_day") > cut)
     train_set = lgb.Dataset(
-        _matrix(fit_part, inputs),
+        matrix(fit_part, inputs),
         fit_part.get_column(TARGET).to_numpy(),
         weight=_weights(fit_part, cut, half_life),
         feature_name=inputs,
@@ -159,7 +160,7 @@ def tune(hourly: pl.DataFrame, inputs: list[str], half_life: int | None) -> dict
         params={"feature_pre_filter": False},
     )
     check_set = lgb.Dataset(
-        _matrix(check_part, inputs),
+        matrix(check_part, inputs),
         check_part.get_column(TARGET).to_numpy(),
         reference=train_set,
         free_raw_data=False,
@@ -198,7 +199,7 @@ class GbmModel:
 
     def _hourly(self, rows: pl.DataFrame) -> pl.DataFrame:
         hourly = hourly_rows(rows, self.inputs)
-        x = _matrix(hourly, self.inputs)
+        x = matrix(hourly, self.inputs)
         raw = np.column_stack([b.predict(x) for b in self.boosters])
         ordered = np.sort(raw, axis=1)
         reordered = (ordered != raw).any(axis=1)
@@ -263,7 +264,7 @@ class Gbm:
         chosen = dict(tuning) if tuning is not None else tune(hourly, inputs, self.half_life)
         last: date = hourly.get_column("delivery_day").max()  # type: ignore[assignment]
         dataset = lgb.Dataset(
-            _matrix(hourly, inputs),
+            matrix(hourly, inputs),
             hourly.get_column(TARGET).to_numpy(),
             weight=_weights(hourly, last, self.half_life),
             feature_name=inputs,

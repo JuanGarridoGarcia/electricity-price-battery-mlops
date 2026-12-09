@@ -18,7 +18,7 @@ DOCKER_BUILD_FLAGS ?=
 
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
 	test-network ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
-	backtest compare combine calibrate track mlflow-ui
+	backtest compare combine calibrate model-check track mlflow-ui
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -100,6 +100,9 @@ combine: ## Mean of the newest runs of some recipes (D-053): make combine NAME=c
 
 calibrate: ## Conformal recalibration and scenarios of the newest run (step 3.5): make calibrate RECIPE=combination_with_mlp [WINDOW=182] [PLAN=official]
 	$(UV) electricity-battery calibrate --recipe $(RECIPE) $(if $(WINDOW),--window $(WINDOW),) $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
+
+model-check: ## Model tests by segment of the calibrated candidate (step 3.6, D-056): make model-check [CANDIDATE=combination_with_mlp] [WINDOW=182] [PLAN=official]
+	$(UV) electricity-battery model-check $(if $(CANDIDATE),--candidate $(CANDIDATE),) $(if $(WINDOW),--window $(WINDOW),) $(if $(PLAN),--plan $(PLAN),)
 
 track: ## Log every backtest run folder of DATA_DIR in MLflow (D-042); rebuilds a lost store
 	$(UV) electricity-battery track
