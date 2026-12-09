@@ -71,6 +71,7 @@ Rules (tests T-36 to T-38):
 | [D-056](#d-056) | 2026-12-09 | 3.6 | Model tests by segment: beat the naive forecasts, at most 10 % worse than the best single model, an honest 80 % interval, in 14 segments | Active |
 | [D-057](#d-057) | 2026-12-09 | 3.6 | Behaviour tests: solar, wind and demand in the right direction every day; gas on average; holidays on the real days | Active |
 | [D-058](#d-058) | 2026-12-09 | 3.6 | Explanations: TreeSHAP for LightGBM, integrated gradients by hand for the network and LEAR, their mean for the combination, permutation importance | Active |
+| [D-059](#d-059) | 2026-12-09 | 3.7 | Docker image: the locked dependencies in a layer of their own, the project as a wheel in a small layer on top | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -712,3 +713,14 @@ Date: 2026-12-09 · Step: 3.6 · Status: Active
 - **Alternatives**: B, the `shap` library for everything (wheels exist for Python 3.14): one name and ready-made plots, but a new dependency, and for LEAR (with its asinh) and the network it would need approximate and slow explainers (KernelSHAP) or a PyTorch explainer that lags behind PyTorch's versions; C, only global importance for every model plus SHAP for LightGBM: the least work, but it cannot explain one forecast of the candidate, the question asked.
 - **Why**: it explains the model that would be used, each share adds up, there is nothing to install, and the network's explanation is PyTorch by hand.
 - **Consequences**: three methods with the same additive property but different theory: TreeSHAP's base is an expected value, integrated gradients' base is the forecast of a mean input. Families overlap in meaning: LightGBM sees the residual demand, LEAR and the network see wind plus solar and demand, so the same fact (little wind and sun) lands in "residual demand" for one and "wind and solar" for the others; the explanation of the mean shows both. On quarter-hour days the quarter profile (D-044) adds a fixed shift that no input explains. Permutation leaves the weekday dummies of LEAR and the network as they are (they come from the date). Tests T-162 to T-167.
+
+<a id="d-059"></a>
+## D-059. Docker image: the locked dependencies in a layer of their own, the project as a wheel in a small layer on top
+
+Date: 2026-12-09 · Step: 3.7 · Status: Active
+
+- **Context**: D-020 set a goal of 5 minutes for the CI and a review with Juan above 8. The Docker job of the pull request of step 3.6 took 9 min 41 s, and 15 of the last 17 successful runs took more than 7 minutes (up to 14 min 1 s). The cause: the builder installed the project into the same environment as its dependencies, and the final stages copied that whole environment (about 2 GB, mostly PyTorch) as one layer. Any change in `src/` made a new 2 GB layer in both images, which BuildKit then copied, exported to Docker (86 s per image) and wrote to the GitHub cache (about 45 s per image). The one recent run that changed only documentation (8 Dec 2026, 10:12 UTC) took 3 min 52 s.
+- **Decision**: the `deps` stage installs only the locked dependencies (`uv sync --no-install-project`, with `pyproject.toml` and `uv.lock` mounted, nothing copied from the build context), and `deps-test` adds the dev group the same way. A `wheel` stage builds the project's wheel from `src/`. The `runtime` and `test` stages copy `/opt/venv` from `deps` or `deps-test`, a layer that changes only with the lock file, and then install the wheel with `uv pip install --no-deps`, with uv and the wheel mounted for that one instruction and never stored in the image.
+- **Alternatives**: B, build the test image only on `main` (about 3 minutes less, but the Docker tests would run only after a merge, so a broken image would be found too late); C, raise the review threshold to 12 minutes and change nothing (no cost, but every pull request keeps waiting about 9 minutes, and the trend was rising).
+- **Why**: Juan chose A: it removes the measured cause without dropping any test, and the shipped image keeps the same content.
+- **Consequences**: one more stage and a mounted install in the Dockerfile. The 2 GB layer is rebuilt only when `pyproject.toml` or `uv.lock` change (a new or updated library), as before. The images cannot be built on the cloud machine while its network blocks the Debian mirror (E-048); the CI is where it is measured. Tests T-169, T-170.

@@ -57,6 +57,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-045](#e-045) | 2026-12-09 | 3.6 | The weeks of the permutation importance could run into the locked test period | Fixed |
 | [E-046](#e-046) | 2026-12-09 | 3.6 | Four slips in the new step 3.6 unit tests, caught on their first run | Fixed |
 | [E-047](#e-047) | 2026-12-09 | 3.6 | I told Juan validation had 4 weekday national holidays; it has 7 | Fixed |
+| [E-048](#e-048) | 2026-12-09 | 3.7 | The cloud machine can no longer build the images: its network refuses the Debian mirror | Worked around |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -534,3 +535,13 @@ Date: 2026-12-09 · Step: 3.6 · Status: Fixed
 - **Cause**: the prototype picked the holidays by hand from memory instead of from the calendar of the feature table, and scored the uncalibrated run on every day.
 - **Fix**: the test takes the holidays from the feature table's own flags (`behaviour.weekday_holidays`) and scores the calibrated run on its calibrated days; D-057 gives the right figures. The conclusion (the candidate knows a holiday is not a working day) does not change.
 - **Prevention**: a figure given to Juan comes from the code that the test will run, not from a prototype's hand-made list.
+
+<a id="e-048"></a>
+## E-048. The cloud machine can no longer build the images: its network refuses the Debian mirror
+
+Date: 2026-12-09 · Step: 3.7 · Status: Worked around
+
+- **Symptom**: building the Dockerfile of D-059 on the cloud machine stops at `apt-get install libgomp1` (the system library LightGBM needs, D-046): first "Could not resolve 'deb.debian.org'", then, through the proxy, 405 for plain HTTP and 403 for `deb.debian.org:443`, which the session's network settings do not allow.
+- **Cause**: the cloud machine now reaches the internet only through a proxy that refuses plain HTTP and allows a list of hosts; the Debian mirror is not on it. The images built here until 9 December were built when that host was reachable.
+- **Fix**: none here; the change of D-059 is built and tested by the CI, whose Docker job runs on GitHub's machines with open network access (T-23 to T-30, T-170). Code that does not touch the Dockerfile is not affected: `make check` needs no Docker.
+- **Prevention**: a change to the Dockerfile goes to a pull request and is verified in its CI, and the pull request says so; the host is not routed around.
