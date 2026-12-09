@@ -24,7 +24,7 @@ from typing import Any
 
 import polars as pl
 
-from electricity_battery.backtest import metrics, probabilistic
+from electricity_battery.backtest import combine, metrics, probabilistic
 from electricity_battery.backtest.periods import PERIODS, VALIDATION, check_lock, touches_test
 from electricity_battery.backtest.recipes import Model, Recipe
 from electricity_battery.clean.calendar import OMIE_ES
@@ -144,10 +144,11 @@ def forecast_quantiles(model: Model, rows: pl.DataFrame) -> pl.DataFrame | None:
         return None
     frame: pl.DataFrame = predict(rows)
     allowed = {*probabilistic.COLUMNS, probabilistic.REORDERED}
+    members = [c for c in frame.columns if c.startswith(probabilistic.MEMBER_PREFIX)]
     if (
         frame.height != rows.height
         or not set(probabilistic.COLUMNS) <= set(frame.columns)
-        or not set(frame.columns) <= allowed
+        or not set(frame.columns) - set(members) <= allowed
     ):
         raise BacktestError(
             f"the model gave {frame.height} quantile rows with columns {frame.columns} for "
@@ -158,7 +159,11 @@ def forecast_quantiles(model: Model, rows: pl.DataFrame) -> pl.DataFrame | None:
         if probabilistic.REORDERED in frame.columns
         else []
     )
-    frame = frame.select(*[pl.col(c).cast(pl.Float64) for c in probabilistic.COLUMNS], *flags)
+    frame = frame.select(
+        *[pl.col(c).cast(pl.Float64) for c in probabilistic.COLUMNS],
+        *flags,
+        *[pl.col(c).cast(pl.Float64).fill_nan(None) for c in members],
+    )
     problem = probabilistic.check(frame)
     if problem:
         raise BacktestError(f"the model gave {problem}")
@@ -504,7 +509,7 @@ def run(
         progress_path.write_text(json.dumps(progress))
 
     seconds = before["seconds"] + time.perf_counter() - started
-    predictions = _scored(folder, days, data)
+    predictions = scored(folder, days, data)
     summary = metrics.summary(predictions)
     summary.update(
         run_id=run_id,
@@ -517,6 +522,9 @@ def run(
         .n_unique(),
         use=PERIODS[spec.period].use if spec.period in PERIODS else "custom range",
     )
+    members = metrics.members(predictions)
+    if members:
+        summary["members"] = members
     choices = tuning_choices(folder)
     if choices:
         summary["tuning_choices"] = choices
@@ -551,7 +559,8 @@ def tuning_choices(folder: Path) -> list[dict[str, Any]]:
     return out
 
 
-def _scored(folder: Path, days: list[date], data: BacktestData) -> pl.DataFrame:
+def scored(folder: Path, days: list[date], data: BacktestData) -> pl.DataFrame:
+    """The day files of a run joined with the final price of each period (what is scored)."""
     frames = [pl.read_parquet(folder / "days" / f"{d.isoformat()}.parquet") for d in days]
     predictions = pl.concat(frames, how="diagonal_relaxed")
     if any(c in predictions.columns for c in probabilistic.COLUMNS):
@@ -562,3 +571,69 @@ def _scored(folder: Path, days: list[date], data: BacktestData) -> pl.DataFrame:
     final = data.final_labels()
     scored = predictions.join(final, on="delivery_start", how="left")
     return scored.with_columns(error=pl.col("prediction") - pl.col(TARGET))
+
+
+# ---------------------------------------------------------------- combinations (D-053)
+
+
+def run_combination(
+    name: str, folders: list[Path], data: BacktestData, out_root: Path
+) -> RunResult:
+    """Combine the finished runs in `folders` into the run `name` under `out_root`."""
+    started = time.perf_counter()
+    members = [combine.Member.read(f) for f in folders]
+    combine.check(members)
+    first = date.fromisoformat(members[0].spec["first"])
+    last = date.fromisoformat(members[0].spec["last"])
+    if data.version != members[0].spec["data_version"]:
+        raise combine.CombineError(
+            f"the runs used {members[0].spec['data_version']}, the data is {data.version}"
+        )
+    spec = RunSpec(
+        name,
+        {
+            "method": combine.METHOD,
+            "members": [m.run_id for m in members],
+            "recipes": [m.spec["recipe"] for m in members],
+        },
+        "the members' windows",
+        1,
+        1,
+        members[0].spec["plan"],
+        members[0].spec["period"],
+        first,
+        last,
+        data.version,
+        git_commit(),
+    )
+    run_id = spec.run_id()
+    folder = out_root / run_id
+    days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    for day in days:
+        frames = [pl.read_parquet(m.folder / "days" / f"{day.isoformat()}.parquet")
+                  for m in members]  # fmt: skip
+        RawStore.write_safely(
+            combine.combine_day(frames, DAY_COLUMNS), folder / "days" / f"{day.isoformat()}.parquet"
+        )
+    audit = {
+        "result": "passed",
+        "how": "a mean of runs that passed their own audit; nothing is fitted",
+        "members": {m.run_id: m.audit.get("result") for m in members},
+    }
+    (folder / "audit.json").write_text(json.dumps(audit, sort_keys=True))
+    (folder / "spec.json").write_text(json.dumps(spec.as_dict(), indent=2, sort_keys=True))
+    predictions = scored(folder, days, data)
+    summary = metrics.summary(predictions)
+    seconds = time.perf_counter() - started
+    summary.update(
+        run_id=run_id,
+        spec=spec.as_dict(),
+        fits=0,
+        seconds=round(seconds, 1),
+        leak_audit=audit,
+        days_without_training=0,
+        use=PERIODS[spec.period].use if spec.period in PERIODS else "custom range",
+    )
+    RawStore.write_safely(predictions, folder / "predictions.parquet")
+    (folder / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True, default=str))
+    return RunResult(run_id, folder, predictions, summary, 0, audit)

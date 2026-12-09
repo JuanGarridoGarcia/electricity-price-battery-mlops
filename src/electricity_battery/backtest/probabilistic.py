@@ -23,6 +23,9 @@ def column(level: float) -> str:
 COLUMNS = tuple(column(q) for q in QUANTILES)
 # Optional flag a model may add: its levels crossed and were put in order (test T-119).
 REORDERED = "quantiles_reordered"
+# Point forecasts of the members of an ensemble (one per seed of the network, D-052), kept
+# next to the forecast so the spread between members is measured (test T-137).
+MEMBER_PREFIX = "member_"
 
 
 def pinball(forecast: pl.Expr, actual: pl.Expr, level: float) -> pl.Expr:

@@ -12,6 +12,7 @@ and the share of the time that the 50, 80 and 90 % central intervals held the ac
 """
 
 import math
+import statistics
 
 import polars as pl
 
@@ -142,3 +143,24 @@ def daily(frame: pl.DataFrame) -> pl.DataFrame:
         )
         .sort("delivery_day")
     )
+
+
+def members(frame: pl.DataFrame) -> dict[str, object]:
+    """MAE of each member of an ensemble (its own point forecast, weighted by minutes like the
+    forecast) and their spread: min, max and standard deviation (test T-137). Empty when the
+    run has no members."""
+    names = sorted(c for c in frame.columns if c.startswith(probabilistic.MEMBER_PREFIX))
+    if not names:
+        return {}
+    maes: dict[str, float | None] = {}
+    for name in names:
+        errors = frame.with_columns(error=pl.col(name) - pl.col("target_price"))
+        value = _weighted(errors.with_columns(prediction=pl.col(name)))["mae"]
+        maes[name] = None if value is None else float(value)
+    values = [v for v in maes.values() if v is not None]
+    spread = {
+        "min": min(values) if values else None,
+        "max": max(values) if values else None,
+        "std": statistics.pstdev(values) if len(values) > 1 else None,
+    }
+    return {"mae": maes, "spread": spread}

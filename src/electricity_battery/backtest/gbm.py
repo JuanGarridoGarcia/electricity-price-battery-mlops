@@ -60,16 +60,46 @@ HALF_LIFE_DAYS = 365  # D-013's candidate C: weights that halve every year back
 NOT_INPUTS = ("quarter",)  # hourly rows: the quarter comes from the profile
 
 
-def inputs_of(train: pl.DataFrame) -> list[str]:
+# The ablation of step 3.4: only the information LEAR sees (D-045), each value at its hour,
+# plus the hour. Wind plus solar for D-1 is the sum of its parts, as in LEAR.
+WIND_SOLAR_LAG1 = "wind_solar_fc_lag1"
+LEAR_INFORMATION = (
+    "hour",
+    "weekday",
+    "price_lag1",
+    "price_lag2",
+    "price_lag3",
+    "price_lag7",
+    "demand_fc",
+    "demand_fc_lag1",
+    "demand_fc_lag7",
+    "wind_solar_fc",
+    WIND_SOLAR_LAG1,
+    "wind_solar_fc_lag7",
+)
+FORECASTS_FOR_THE_DAY = ("demand_fc", "wind_solar_fc")  # official plan only (D-031)
+
+
+def _official(train: pl.DataFrame) -> bool:
+    return "demand_fc" in train.columns and train.get_column("demand_fc").drop_nulls().len() > 0
+
+
+def inputs_of(train: pl.DataFrame, lear_information: bool = False) -> list[str]:
     """The base features of the plan of `train`: the official plan has REE's forecasts for
-    the delivery day, the fallback plan does not (D-031)."""
-    official = "demand_fc" in train.columns and train.get_column("demand_fc").drop_nulls().len()
+    the delivery day, the fallback plan does not (D-031). With `lear_information`, only
+    LEAR's information (test T-140)."""
+    official = _official(train)
+    if lear_information:
+        return [c for c in LEAR_INFORMATION if official or c not in FORECASTS_FOR_THE_DAY]
     plan = "official" if official else "fallback"
     return [c for c in feature_columns(plan) if c not in NOT_INPUTS]
 
 
 def hourly_rows(rows: pl.DataFrame, inputs: list[str]) -> pl.DataFrame:
     """One row per delivery day and hour; booleans as numbers."""
+    if WIND_SOLAR_LAG1 in inputs and WIND_SOLAR_LAG1 not in rows.columns:
+        total = pl.col("wind_fc_lag1") + pl.col("solar_fc_lag1")
+        rows = rows.with_columns(total.alias(WIND_SOLAR_LAG1))
     wanted = [c for c in [*inputs, TARGET] if c in rows.columns]
     hourly = quarters.to_hours(rows, wanted)
     return hourly.with_columns(
@@ -198,13 +228,19 @@ class Gbm:
     name: str
     window: Window
     half_life: int | None = None
+    lear_information: bool = False  # the ablation of step 3.4 (test T-140)
     refit_every: int = REFIT_EVERY
     retune_every: int = RETUNE_EVERY
 
     def params(self) -> dict[str, Any]:
+        features = (
+            "LEAR's information only: " + ", ".join(LEAR_INFORMATION)
+            if self.lear_information
+            else "base groups of step 2.4 (calendar, prices, REE forecasts, gas, regime)"
+        )
         return {
             "model": "LightGBM, quantile loss, one model per level over every hour",
-            "features": "base groups of step 2.4 (calendar, prices, REE forecasts, gas, regime)",
+            "features": features,
             "grid": GRID,
             "candidates": CANDIDATES,
             "inner_days": INNER_DAYS,
@@ -222,7 +258,7 @@ class Gbm:
         return {"settings": AUDIT_SETTINGS, "trees": dict.fromkeys(COLUMNS, 200)}
 
     def fit(self, train: pl.DataFrame, tuning: Mapping[str, Any] | None) -> GbmModel:
-        inputs = inputs_of(train)
+        inputs = inputs_of(train, self.lear_information)
         hourly = hourly_rows(train, inputs).drop_nulls(TARGET)
         chosen = dict(tuning) if tuning is not None else tune(hourly, inputs, self.half_life)
         last: date = hourly.get_column("delivery_day").max()  # type: ignore[assignment]
@@ -252,4 +288,11 @@ def gbm_recipes() -> list[Gbm]:
         Gbm("lightgbm_from_2019", start),
         Gbm("lightgbm_from_2023", Expanding(date(2023, 1, 1))),
         Gbm("lightgbm_from_2019_weighted", start, half_life=HALF_LIFE_DAYS),
+        # Step 3.4: the same as lightgbm_from_2023 with only LEAR's information, to tell how
+        # much of LightGBM's lead over LEAR is the model and how much the information.
+        Gbm(
+            "lightgbm_from_2023_lear_information",
+            Expanding(date(2023, 1, 1)),
+            lear_information=True,
+        ),
     ]
