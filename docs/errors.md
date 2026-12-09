@@ -43,6 +43,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-031](#e-031) | 2026-12-08 | 3.3 | Five bugs found while writing LEAR and LightGBM, before any test or commit | Fixed before any commit |
 | [E-032](#e-032) | 2026-12-08 | 3.3 | LightGBM imported its column list from the feature builder, which T-86 reserves for the feature store | Fixed before any merge |
 | [E-033](#e-033) | 2026-12-09 | 3.3 | A resumed run reports only the time and fits of its last part: the machine restarted twice during the validation runs | Open |
+| [E-034](#e-034) | 2026-12-09 | 3.3 | A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -377,5 +378,15 @@ Date: 2026-12-09 · Step: 3.3 · Status: Open
 
 - **Symptom**: the cloud machine restarted twice while the validation runs of step 3.3 were going, stopping them. The engine resumed them where they were and gave the same forecasts (T-96), but `summary.json` of a resumed run gives the `seconds` and `fits` of the last part only (`lightgbm_from_2019`, official plan: 336 s and 13 fits, for about 1,200 s and 53 fits in all).
 - **Cause**: since step 3.1 the engine measures time and counts fits within one call of `run`; nothing carries them over a stop.
-- **Workaround**: the times of step 3.3 in `docs/backtest.md` are measured from the times the day files were written (gaps over 10 minutes, the stops, left out), and T-123 checks the 2 h budget of D-041 that way as well as with the summary.
+- **Fix**: not yet (the fix is proposed below). Worked around: the times of step 3.3 in `docs/backtest.md` are measured from the times the day files were written (gaps over 10 minutes, the stops, left out), and T-123 checks the 2 h budget of D-041 that way as well as with the summary.
 - **Prevention**: proposed fix, to approve with its test: the run folder keeps a running total of time and fits, written after each day, and T-96 checks that a resumed run reports the total. Long runs go on a machine that stays up when one is available.
+
+<a id="e-034"></a>
+## E-034. A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts
+
+Date: 2026-12-09 · Step: 3.3 · Status: Fixed
+
+- **Symptom**: running the network tests before the pull request of step 3.3, `test_t07_the_real_history_never_shows_a_value_before_its_hour` stopped with "replace-time-zone operation not supported for dtype duration".
+- **Cause**: in `latest_plan = day.cast(Datetime) + pl.duration(hours=11).dt.replace_time_zone(...)`, the time zone was applied to the 11 hours, not to the sum (the method binds before the `+`). The network tests are not in the CI and only some of them were run in steps 3.1 and 3.2, so it went unseen.
+- **Fix**: the sum is built first and the time zone set on it; the test passes on the real history (88 s). What it checks did not change.
+- **Prevention**: before each pull request the whole of `make test-network` runs (the live downloads included), not only the tests of the step.
