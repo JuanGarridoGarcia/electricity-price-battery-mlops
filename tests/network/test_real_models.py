@@ -11,6 +11,7 @@ the bit. Every metric is a fixed function of the forecasts, so equal forecasts g
 metrics without spending hours on a second run.
 """
 
+import itertools
 import json
 import os
 import random
@@ -53,6 +54,14 @@ def _run_folder(name: str, plan: str) -> Path:
         pytest.skip(f"no validation run of {name} ({plan}): make backtest RECIPE={name}")
 
 
+def active_seconds(folder: Path) -> float:
+    """The time a run spent forecasting, from the times its day files were written: the
+    gaps between them, leaving out any over 10 minutes (the machine stopped and the run was
+    resumed; `summary.json` only counts the last part of a resumed run, E-033)."""
+    times = sorted(p.stat().st_mtime for p in (folder / "days").glob("*.parquet"))
+    return sum(b - a for a, b in itertools.pairwise(times) if b - a <= 600)
+
+
 def _table(header: str) -> dict[tuple[str, str], list[str]]:
     """The rows of the table of docs/backtest.md that follows `header`."""
     text = DOCS.read_text()
@@ -80,6 +89,7 @@ def test_t123_the_models_run_end_to_end_on_validation_and_reproduce(name: str, p
     assert overall["coverage"] >= 0.995
     assert summary["leak_audit"]["result"] == "passed"
     assert summary["seconds"] < BUDGET_SECONDS
+    assert active_seconds(folder) < BUDGET_SECONDS
     assert not any("-test-" in p.name for p in (DATA / "backtests").iterdir())
     # Fitting a sample of days again gives the same forecasts.
     recipe = RECIPES[name]
