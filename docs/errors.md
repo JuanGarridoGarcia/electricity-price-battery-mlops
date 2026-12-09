@@ -44,6 +44,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-032](#e-032) | 2026-12-08 | 3.3 | LightGBM imported its column list from the feature builder, which T-86 reserves for the feature store | Fixed before any merge |
 | [E-033](#e-033) | 2026-12-09 | 3.3 | A resumed run reports only the time and fits of its last part: the machine restarted twice during the validation runs | Fixed |
 | [E-034](#e-034) | 2026-12-09 | 3.3 | A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts | Fixed |
+| [E-035](#e-035) | 2026-12-09 | 3.4 | A warning inside LEAR's parallel fits was lost, and it hid a degenerate test sample | Fixed |
+| [E-036](#e-036) | 2026-12-09 | 3.4 | A trial overwrote the unit tests' `conftest.py` (the guard against the network) | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -390,3 +392,23 @@ Date: 2026-12-09 · Step: 3.3 · Status: Fixed
 - **Cause**: in `latest_plan = day.cast(Datetime) + pl.duration(hours=11).dt.replace_time_zone(...)`, the time zone was applied to the 11 hours, not to the sum (the method binds before the `+`). The network tests are not in the CI and only some of them were run in steps 3.1 and 3.2, so it went unseen.
 - **Fix**: the sum is built first and the time zone set on it; the test passes on the real history (88 s). What it checks did not change.
 - **Prevention**: before each pull request the whole of `make test-network` runs (the live downloads included), not only the tests of the step.
+
+<a id="e-035"></a>
+## E-035. A warning inside LEAR's parallel fits was lost, and it hid a degenerate test sample
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: measuring coverage for D-049, the function that fits each hour of LEAR showed as never run, though the tests use it. Running joblib in the test's own process to measure it, T-121 failed on a scikit-learn warning: "Regressors in active set degenerate" (LARS dropping an input).
+- **Cause**: joblib ran the 24 hourly fits in separate processes, which coverage did not follow and where pytest's rule that a warning is an error does not reach, so the warning was never seen. The made-up prices of T-121 lie on a straight line, so the price lags are exact combinations of one another. On the real data (both plans, four validation days) LEAR gives no warning.
+- **Fix**: during the unit tests joblib runs in threads of the test's process (`tests/unit/conftest.py`, test T-128); T-121 uses made-up prices with seeded noise.
+- **Prevention**: T-128 keeps parallel work inside the test's process, so coverage and the warning rule see it; the coverage floors of D-049 make an unmeasured function visible.
+
+<a id="e-036"></a>
+## E-036. A trial overwrote the unit tests' `conftest.py` (the guard against the network)
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: after a trial for E-035, the unit tests stopped at collection: `test_offline.py` could not import `NetworkUsedError` from `tests/unit/conftest.py`.
+- **Cause**: to try joblib in threads, a throwaway fixture was copied onto `tests/unit/conftest.py`, thought to be absent (only `tests/conftest.py` had been checked), and then deleted, removing the file that keeps unit tests off the network (T-55).
+- **Fix**: the file was restored from git before any commit; nothing was lost. The fixture was then added to it for good.
+- **Prevention**: trials go in a folder outside the repository, and `git status` is checked after each one.

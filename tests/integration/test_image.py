@@ -7,6 +7,7 @@ tests/integration/test_image.py (B5 there).
 
 import json
 import os
+import re
 import secrets
 import subprocess
 import tomllib
@@ -188,8 +189,15 @@ def test_compose_gives_the_app_only_its_tokens() -> None:
 
 
 # T-30
-def test_installed_package_passes_the_unit_tests_in_the_test_image() -> None:
+def test_installed_package_passes_the_image_tests_in_the_test_image() -> None:
+    """Only the tests marked `image` run inside the image (D-049): every module imports
+    (T-129) and one test per compiled or system library; the rest run once, in the tests
+    job. Under two minutes."""
     result = run("make", "test-image")
 
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
-    assert " passed" in result.stdout
+    found = re.search(r"(\d+) passed, (\d+) deselected in ([\d.]+)s", result.stdout)
+    assert found, result.stdout[-3000:]
+    assert int(found.group(1)) >= 10
+    assert int(found.group(2)) > 0
+    assert float(found.group(3)) < 120

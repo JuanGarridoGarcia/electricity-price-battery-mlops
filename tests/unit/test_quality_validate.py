@@ -88,6 +88,7 @@ def test_a_backfill_quarantines_the_bad_series_and_day_and_goes_on(
 
 
 # T-61
+@pytest.mark.image
 def test_every_run_writes_a_report_even_when_everything_passes(tmp_path: Path) -> None:
     store = store_with(tmp_path, clean_data(FIRST, LAST))
     result = validate(store, FIRST, LAST, now=lambda: RUN)

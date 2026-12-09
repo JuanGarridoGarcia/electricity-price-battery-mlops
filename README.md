@@ -33,7 +33,7 @@ You need [uv](https://docs.astral.sh/uv/) and `make`; uv installs Python 3.14 by
 
 ```
 make install   # environment from uv.lock (PyTorch CPU), git hooks, and .env from .env.example
-make check     # lint (ruff, formatting, mypy, lock in sync) and tests
+make check     # lint (ruff, formatting, mypy, lock in sync), tests and both coverage floors (D-049)
 make help      # every command
 ```
 

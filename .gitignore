@@ -30,4 +30,5 @@ dist/
 .coverage
 .coverage.*
 coverage.xml
+coverage-new.md
 htmlcov/

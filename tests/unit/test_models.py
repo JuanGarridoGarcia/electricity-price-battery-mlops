@@ -330,6 +330,7 @@ def _known_matrix(n: int, seed: int) -> tuple[pl.DataFrame, list[str], np.ndarra
 
 
 # T-115
+@pytest.mark.image
 def test_t115_lear_recovers_a_sparse_model_it_was_given() -> None:
     matrix, inputs, y = _known_matrix(400, 115)
     fit = lear.fit_lear(matrix.head(300), inputs)
@@ -414,6 +415,7 @@ def _gbm_rows(first: date, last: date, seed: int, plan: str = "official") -> pl.
 
 
 # T-118
+@pytest.mark.image
 @pytest.mark.parametrize("plan", ["official", "fallback"])
 def test_t118_seven_lightgbm_models_with_exactly_the_declared_features(plan: str) -> None:
     train = _gbm_rows(date(2024, 1, 1), date(2024, 3, 31), 118, plan)
@@ -605,10 +607,19 @@ def test_t120_retuning_every_91_days_weekly_refits_reuse_it_and_resume_gives_the
 # ---------------------------------------------------------------- T-121 LEAR's quantiles
 
 
+def _noisy_price(day: date, start: datetime) -> float:
+    """A trend plus noise fixed by the period (made-up, T-14)."""
+    local = start.astimezone(MADRID)
+    rng = random.Random(day.toordinal() * 100 + local.hour * 4 + local.minute // 15)  # noqa: S311
+    return 0.1 * (day - date(2023, 1, 1)).days + 10 * local.hour + rng.gauss(0.0, 5.0)
+
+
 # T-121
 def test_t121_lear_quantiles_are_its_forecast_plus_out_of_sample_errors() -> None:
     recipe = lear.Lear("lear_t121", (200,), Rolling(256))
-    data = model_data(date(2023, 1, 1), date(2024, 1, 31), seed=121)
+    # Noisy prices: on a straight line the price lags are exact combinations of each other
+    # and LARS warns that its regressors are degenerate (E-035).
+    data = model_data(date(2023, 1, 1), date(2024, 1, 31), seed=121, target=_noisy_price)
     decision = date(2024, 1, 30)
     train = training_rows(data, recipe, decision, "official")
     model = recipe.fit(train, None)

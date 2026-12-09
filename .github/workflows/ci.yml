@@ -61,6 +61,16 @@ jobs:
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
       - run: uv sync --frozen
       - run: make test
+      # D-049: at least 90 % of the lines changed against main are covered (the total floor,
+      # 90 %, is applied by make test). Needs the full history checked out above.
+      - run: make coverage-new
+      - name: Coverage in the job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f .coverage ]; then
+            echo "Total coverage, branches included: $(uv run --frozen coverage report --format=total --fail-under=0) %" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f coverage-new.md ]; then cat coverage-new.md >> "$GITHUB_STEP_SUMMARY"; fi
 
   secrets:
     name: secrets (gitleaks, full history)

@@ -5,6 +5,9 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 UV := uv run --frozen
+# D-049: share of the changed lines that tests must cover (test T-125 pins it).
+NEW_CODE_MINIMUM := 90
+COMPARE_BRANCH ?= origin/main
 
 APP_IMAGE ?= electricity-battery:latest
 TEST_IMAGE ?= electricity-battery:test
@@ -36,7 +39,11 @@ format: ## Fix what can be fixed automatically (lint fixes and formatting)
 	$(UV) ruff format .
 
 test: ## Run the tests that need no Docker nor the network (unit, repository, hooks), with coverage
-	$(UV) pytest -m "not integration and not network" --cov --cov-report=term-missing
+	$(UV) pytest -m "not integration and not network" --cov --cov-report=term-missing --cov-report=xml
+
+# D-049: run after `make test`, which writes coverage.xml.
+coverage-new: ## At least 90 % of the lines changed against origin/main are covered (D-049, T-125)
+	$(UV) diff-cover coverage.xml --compare-branch=$(COMPARE_BRANCH) --fail-under=$(NEW_CODE_MINIMUM) --format markdown:coverage-new.md
 
 test-network: ## Download one real day from each source and read it (T-55); not run in the CI
 	$(UV) pytest -m network -p no:cacheprovider
@@ -107,10 +114,10 @@ data-pull: ## Take the landing files from DATA_COPY (checked) and rebuild the ra
 data-push: ## Add the new landing files to DATA_COPY (never replaces or deletes)
 	$(UV) electricity-battery data-push --to $(DATA_COPY)
 
-check: lint test ## Everything a pull request must pass, in one command
+check: lint test coverage-new ## Everything a pull request must pass, in one command
 
 clean: ## Remove caches and build outputs
-	rm -rf .mypy_cache .ruff_cache .pytest_cache .coverage .coverage.* coverage.xml htmlcov build dist
+	rm -rf .mypy_cache .ruff_cache .pytest_cache .coverage .coverage.* coverage.xml coverage-new.md htmlcov build dist
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 
 # PyPI knows torch as 2.15.0, not 2.15.0+cpu (the label of PyTorch's own index): the label is

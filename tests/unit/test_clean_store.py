@@ -45,6 +45,7 @@ def test_t69_the_version_is_stored_in_the_table_and_the_report(tmp_path: Path) -
 
 
 # T-67, T-69
+@pytest.mark.image
 def test_t67_t69_a_copy_of_the_original_files_gives_the_same_table_and_version(
     tmp_path: Path,
 ) -> None:
