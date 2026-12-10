@@ -18,6 +18,7 @@ DOCKER_BUILD_FLAGS ?=
 
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
 	test-network ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
+	results-push results-pull \
 	backtest baselines compare combine calibrate model-check registry track mlflow-ui
 
 help: ## List the available commands
@@ -68,6 +69,11 @@ test-integration: build ## Tests that need Docker: the image, the store in a con
 # The data folder is DATA_DIR (default data/). DATA_COPY is the folder that outlives the
 # machine: the project folder of the cloud threads (D-026).
 DATA_COPY ?= /mnt/project-files/datos/landing
+# RESULTS_KEEP keeps the results that take long to compute (D-066). Backtests, combinations,
+# calibrations and baselines push there on their own (RESULTS_COPY), but only where the
+# folder exists: elsewhere (a laptop, CI) RESULTS_COPY is empty and nothing leaves DATA_DIR.
+RESULTS_KEEP ?= /mnt/project-files/datos/resultados
+RESULTS_COPY ?= $(wildcard $(RESULTS_KEEP))
 SOURCE ?=
 SOURCE_FLAGS := $(foreach s,$(SOURCE),--source $(s))
 
@@ -90,19 +96,19 @@ features: ## Feature table of a range of decision days, both plans (step 2.4): m
 	$(UV) electricity-battery features --from $(FROM) --to $(TO)
 
 backtest: ## Replay a recipe day by day (step 3.1): make backtest RECIPE=naive_daily PERIOD=validation [PLAN=official]
-	$(UV) electricity-battery backtest --recipe $(RECIPE) --period $(PERIOD) $(if $(PLAN),--plan $(PLAN),)
+	RESULTS_COPY=$(RESULTS_COPY) $(UV) electricity-battery backtest --recipe $(RECIPE) --period $(PERIOD) $(if $(PLAN),--plan $(PLAN),)
 
 baselines: ## Euros of the baseline strategies (step 4.2, D-063, D-064): make baselines [PERIOD=validation] [PLAN=official]
-	$(UV) electricity-battery baselines $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
+	RESULTS_COPY=$(RESULTS_COPY) $(UV) electricity-battery baselines $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
 
 compare: ## Diebold-Mariano test of a recipe against another (step 3.3): make compare RECIPE=lear_1092 [AGAINST=naive_daily] [LOSS=pinball]
 	$(UV) electricity-battery compare --recipe $(RECIPE) $(if $(AGAINST),--against $(AGAINST),) $(if $(PERIOD),--period $(PERIOD),) $(if $(LOSS),--loss $(LOSS),)
 
 combine: ## Mean of the newest runs of some recipes (D-053): make combine NAME=combination_classics MEMBERS="lear_ensemble lightgbm_from_2023" [PLAN=official]
-	$(UV) electricity-battery combine --name $(NAME) --members $(MEMBERS) $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
+	RESULTS_COPY=$(RESULTS_COPY) $(UV) electricity-battery combine --name $(NAME) --members $(MEMBERS) $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
 
 calibrate: ## Conformal recalibration and scenarios of the newest run (step 3.5): make calibrate RECIPE=combination_with_mlp [WINDOW=182] [PLAN=official]
-	$(UV) electricity-battery calibrate --recipe $(RECIPE) $(if $(WINDOW),--window $(WINDOW),) $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
+	RESULTS_COPY=$(RESULTS_COPY) $(UV) electricity-battery calibrate --recipe $(RECIPE) $(if $(WINDOW),--window $(WINDOW),) $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
 
 model-check: ## Model tests by segment of the calibrated candidate (step 3.6, D-056): make model-check [CANDIDATE=combination_with_mlp] [WINDOW=182] [PLAN=official]
 	$(UV) electricity-battery model-check $(if $(CANDIDATE),--candidate $(CANDIDATE),) $(if $(WINDOW),--window $(WINDOW),) $(if $(PLAN),--plan $(PLAN),)
@@ -128,6 +134,12 @@ data-pull: ## Take the landing files from DATA_COPY (checked) and rebuild the ra
 
 data-push: ## Add the new landing files to DATA_COPY (never replaces or deletes)
 	$(UV) electricity-battery data-push --to $(DATA_COPY)
+
+results-push: ## Add the results (backtests, decision) to RESULTS_KEEP (never deletes; D-066)
+	$(UV) electricity-battery results-push --to $(RESULTS_KEEP)
+
+results-pull: ## Take the results kept in RESULTS_KEEP that are not here yet (never replaces)
+	$(UV) electricity-battery results-pull --from $(RESULTS_KEEP)
 
 check: lint test coverage-new ## Everything a pull request must pass, in one command
 

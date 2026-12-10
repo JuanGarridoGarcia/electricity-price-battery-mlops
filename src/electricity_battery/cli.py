@@ -4,11 +4,12 @@ import argparse
 import logging
 import os
 import sys
+import time
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from electricity_battery import __version__
+from electricity_battery import __version__, results
 from electricity_battery.backtest import (
     calibrate,
     calibration_run,
@@ -136,6 +137,47 @@ def _print_copy(report: datacopy.CopyReport, verb: str) -> int:
     return 0 if report.ok else 1
 
 
+def _results_copy() -> Path | None:
+    """The folder that keeps the results (D-066): `RESULTS_COPY`, or None to keep them here."""
+    folder = os.environ.get("RESULTS_COPY", "")
+    return Path(folder) if folder else None
+
+
+def _print_results(report: results.ResultsReport, verb: str) -> int:
+    print(
+        f"{verb}: {len(report.copied)} new files, {len(report.updated)} updated (runs still "
+        f"going), already there: {report.already_there}"
+    )
+    for item in report.kept:
+        print(f"kept: {item} differs; the existing file stays", file=sys.stderr)
+    for item in report.failed:
+        print(f"failed: {item}", file=sys.stderr)
+    return 0 if report.ok else 1
+
+
+def _save_results(store: RawStore, status: int, saver: results.RunSaver | None = None) -> int:
+    """Push the results to `RESULTS_COPY` after a command that computed them (D-066)."""
+    copy = _results_copy()
+    if copy is None:
+        return status
+    problems = list(saver.problems) if saver is not None else []
+    try:
+        report = results.push(store.data_dir, copy)
+        _print_results(report, "results saved")
+        problems += report.failed
+    except results.ResultsCopyError as error:
+        problems.append(str(error))
+    if problems:
+        print(f"results computed but NOT saved to {copy}: {problems[0]}", file=sys.stderr)
+        return 1
+    return status
+
+
+def _run_saver(store: RawStore) -> results.RunSaver | None:
+    copy = _results_copy()
+    return None if copy is None else results.RunSaver(store.data_dir, copy, time.monotonic)
+
+
 def _print_baselines(store: RawStore, period: str, plan: str, final: bool) -> int:
     """The baseline strategies of step 4.2 over a period: euros, capture and cycles."""
     chosen = PERIODS[period]
@@ -150,7 +192,7 @@ def _print_baselines(store: RawStore, period: str, plan: str, final: bool) -> in
             f"{row['losing_days']:5.1%}  worst day {row['worst_day']:8.2f}"
         )
     print(f"results in {folder}")
-    return 0
+    return _save_results(store, 0)
 
 
 def _print_backtest(
@@ -159,6 +201,7 @@ def _print_backtest(
     """Backtest a recipe over a period (step 3.1) and print the errors of each plan."""
     chosen = PERIODS[period]
     data = backtest.load_data(store)
+    saver = _run_saver(store)
     for plan in plans:
         result = backtest.run(
             RECIPES[recipe],
@@ -168,6 +211,7 @@ def _print_backtest(
             chosen.last,
             store.data_dir / "backtests",
             final=final,
+            after_day=saver,
         )
         overall = result.summary["overall"]
         print(
@@ -185,7 +229,7 @@ def _print_backtest(
             if key in result.summary:
                 print(f"warning: {result.summary[key]}", file=sys.stderr)
         _track(result.folder, store.data_dir)
-    return 0
+    return _save_results(store, 0, saver)
 
 
 def _print_compare(
@@ -230,7 +274,7 @@ def _print_combine(
         if "pinball" in overall:
             print(f"  quantiles: pinball {overall['pinball']:.2f}")
         _track(result.folder, store.data_dir)
-    return 0
+    return _save_results(store, 0)
 
 
 def _print_calibrate(
@@ -264,7 +308,7 @@ def _print_calibrate(
                 + ", ".join(f"{m} {v['energy']:.2f}" for m, v in sorted(scenario_scores.items()))
             )
         _track(result.folder, store.data_dir)
-    return 0
+    return _save_results(store, 0)
 
 
 def _print_model_check(
@@ -523,6 +567,12 @@ def _parser() -> argparse.ArgumentParser:
     push.add_argument("--to", dest="copy", type=Path, required=True)
     pull = commands.add_parser("data-pull", help="take the landing files of a lasting folder")
     pull.add_argument("--from", dest="copy", type=Path, required=True)
+    keep = commands.add_parser(
+        "results-push", help="copy the results (backtests, decision) to a lasting folder (D-066)"
+    )
+    keep.add_argument("--to", dest="copy", type=Path, required=True)
+    take = commands.add_parser("results-pull", help="take the results of a lasting folder")
+    take.add_argument("--from", dest="copy", type=Path, required=True)
     return parser
 
 
@@ -616,6 +666,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print_copy(datacopy.push(store.landing.root, args.copy), "pushed")
         if args.command == "data-pull":
             return _print_copy(datacopy.pull(args.copy, store.landing.root), "pulled")
+        if args.command == "results-push":
+            return _print_results(results.push(store.data_dir, args.copy), "pushed")
+        if args.command == "results-pull":
+            return _print_results(results.pull(args.copy, store.data_dir), "pulled")
     except (
         StoreBusyError,
         SourceError,
@@ -629,6 +683,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         combine.CombineError,
         calibrate.CalibrationError,
         model_tests.ModelTestError,
+        results.ResultsCopyError,
     ) as error:
         print(f"{args.command} failed: {error}", file=sys.stderr)
         return 1
