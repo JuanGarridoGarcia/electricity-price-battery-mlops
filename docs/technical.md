@@ -10,9 +10,10 @@ Related documents: [problem and metrics](problem.md), [reference battery](batter
 2. [F0 Framing](#2-f0-framing) (steps 0.1 to 0.3)
 3. [F1 Foundations](#3-f1-foundations) (steps 1.1 to 1.4)
 4. [F2 Data](#4-f2-data) (steps 2.1 to 2.5)
-5. [F3 Forecasting](#5-f3-forecasting) (steps 3.1 to 3.7, in progress)
+5. [F3 Forecasting](#5-f3-forecasting) (steps 3.1 to 3.7)
+6. [F4 Decision](#6-f4-decision) (steps 4.1 to 4.5, in progress)
 
-Sections for F4 to F8 are added as each phase starts.
+Sections for F5 to F8 are added as each phase starts.
 
 ---
 
@@ -40,8 +41,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 3.4 PyTorch model | Done | #22, #23 | Test coverage first, in its own pull request (#22: D-049; E-035, E-036; T-125 to T-129 and T-30 changed). The network: D-050 to D-053; E-037 to E-042; T-130 to T-142. Quantile MLP in PyTorch, LightGBM ablation, combinations |
 | 3.5 Probabilistic calibration and scenarios | Done | #24 | D-054, D-055; E-043, E-044; T-143 to T-155. Conformal recalibration of the intervals, empirical-copula scenarios of whole days, windows of 56 and 182 days |
 | 3.6 Model tests and explainability | Done | #25 | D-056 to D-058; E-045 to E-047; T-156 to T-168. Model tests by segment, behaviour tests, explanations (TreeSHAP, integrated gradients by hand), [model card](model_card.md) |
-| 3.7 Forecast model registry | In progress | #26, #27 | Faster Docker job first, in its own pull request (#26: D-059; E-048; T-169, T-170). Registry (#27): D-060, D-061; E-049 to E-052; T-171 to T-185. [registry.md](registry.md) |
-| 4.1 Battery model and optimiser | Pending | | |
+| 3.7 Forecast model registry | Done | #26, #27 | Faster Docker job first, in its own pull request (#26: D-059; E-048; T-169, T-170). Registry (#27): D-060, D-061; E-049 to E-052; T-171 to T-185. [registry.md](registry.md) |
+| 4.1 Battery model and optimiser | Done | #28 | D-062; E-053, E-054; T-186 to T-194 (T-87 to T-89 kept). One formulation for forecasts and perfect foresight, battery scenarios, [battery.md](battery.md#6-the-daily-optimiser-step-41) |
 | 4.2 Baseline decision strategies | Pending | | |
 | 4.3 Decision backtest in euros | Pending | | |
 | 4.4 Deciding with uncertainty | Pending | | |
@@ -267,3 +268,18 @@ The forecast of the price of every period of the next day, with its uncertainty,
 - Results: on the real data, versions registered for three days of validation forecast exactly what the backtest forecast (largest difference 0), weigh 22.6 MB (official) and 7.6 MB (fallback), and pass the gates (0.41 and 1.08 EUR/MWh from the champion). A fresh model wins by more than noise ([backtest.md](backtest.md#refit-policies)): LightGBM 11.69 refitted weekly against 13.39 never refitted, LEAR 13.65 daily against 17.26 never.
 - Errors: E-049 (a version's size said before measuring), E-050 (weekly versions said; they are daily), E-051 (MLflow's warnings under the tests), E-052 (two slips in new tests and code).
 - Decisions D-060, D-061; tests T-171 to T-185 (approved by Juan on 10 December 2026). Where the daily job runs and where the store lives in production is left to C-15 (step 5.1).
+
+---
+
+## 6. F4 Decision
+
+Phase F4 turns the forecasts of F3 into battery plans and measures them in euros with the actual prices: the optimiser (4.1), the baseline strategies (4.2), the euro backtest (4.3), deciding with the scenarios (4.4) and the promotion rules of the pair forecast and strategy (4.5). One pull request per step, as in F3.
+
+### Step 4.1 Battery model and optimiser
+
+- Code: `battery/model.py` (the `Battery` parameters in one place, `REFERENCE`, `FOUR_HOURS` of D-008 and `TAXED` of D-006), `battery/optimiser.py` (the programme of [battery.md](battery.md) written with HiGHS's modelling layer, D-062: `optimise`, `settle`, `daily_maximum`, `plan_days`), `battery/perfect.py` (perfect foresight is now the optimiser given the actual prices). The hand-written matrix of D-037 is gone; the solver is the same.
+- Debates of the playbook already closed in F0: degradation (D-009) and the state at the end of the day (D-010). The only new decision is how the programme is written (C-07, D-062): four ways were measured on the same day (matrix 1.4 ms, HiGHS's layer 3.3 ms, cvxpy 8.3 ms and about 165 MB more in the image, over T-26's 3.0 GB budget; PuLP 3.5 ms with an API that changed in its version 4), all with the same euros.
+- Results: on the 3,263 real days, the same euros as D-037 on every day (largest difference 0.0), 209.77 EUR/day over F0's 430 days, about 6 s in all. No real day charges and discharges in the same period: it only pays below about -110 EUR/MWh and the lowest real price is -15 ([battery.md](battery.md#6-the-daily-optimiser-step-41)).
+- A finding for step 4.4: with one plan for all scenarios, maximising the mean euros over the scenarios gives the plan of the mean price, because the euros are linear in the price (checked: 153.59 EUR both ways on a test day). The value of uncertainty can only come from risk aversion (CVaR) or from bids that depend on the price.
+- Errors: E-053 (a data copy rebuilt from the wrong folder), E-054 (the first tax scenario refunded tax at negative prices).
+- Decision D-062; tests T-186 to T-194 (approved by Juan on 10 December 2026), with T-87 to T-89 kept unchanged as a check of the rewrite.
