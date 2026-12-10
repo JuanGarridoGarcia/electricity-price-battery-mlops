@@ -66,6 +66,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-054](#e-054) | 2026-12-10 | 4.1 | The first tax scenario proposed to Juan would have refunded tax at negative prices | Fixed before any code |
 | [E-055](#e-055) | 2026-12-10 | 4.2 | Two slips in the new step 4.2 unit tests, caught on their first run | Fixed |
 | [E-056](#e-056) | 2026-12-10 | 4.2 | T-86 refused the baselines' direct import of the feature builder | Fixed |
+| [E-057](#e-057) | 2026-12-10 | 4.3 | The validation forecasts of F3 were lost with the F3 thread's machine and had to be computed again | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -634,3 +635,13 @@ Date: 2026-12-10 · Step: 4.2 · Status: Fixed
 - **Cause**: the new function was placed in the right module (the lag logic stays in one place, as T-86 wants), but it was imported past the store, the single door to the builder that T-86 keeps.
 - **Fix**: the feature store exposes `recent_prices` and the baselines import it from there. The test did not change.
 - **Prevention**: T-86 itself, which caught it.
+
+<a id="e-057"></a>
+## E-057. The validation forecasts of F3 were lost with the F3 thread's machine and had to be computed again
+
+Date: 2026-12-10 · Step: 4.3 · Status: Fixed
+
+- **Symptom**: step 4.3 needs the validation forecasts of the candidate recipes (network, LEAR, LightGBM, their mean, calibrated). The F4 thread's machine had none: the F3 thread's machine, where they were computed, was gone. They had to be computed again, about 4 hours of the official plan alone.
+- **Cause**: results were kept only in `DATA_DIR` of the machine that computed them. D-026 gave the landing files a lasting copy in the project folder, but no rule did the same for results, and nothing reminded to copy them before a thread ended.
+- **Fix**: D-065: `make results-push` / `make results-pull`, and an automatic push when a run finishes and every 10 minutes while a backtest goes. The partial runs being recomputed were copied by hand as soon as the loss was found.
+- **Prevention**: T-204 to T-209 (the copy never loses a file, follows a run that is still going, and a run resumed after a pull gives the same forecasts), and the automatic push itself, which needs no one to remember.

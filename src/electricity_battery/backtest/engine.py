@@ -450,10 +450,12 @@ def run(
     commit: str | None = None,
     test_log: Path = TEST_LOG,
     audit_days: int = AUDIT_DAYS,
+    after_day: Callable[[Path], None] | None = None,
 ) -> RunResult:
     """Backtest `recipe` for `plan` over delivery days `first` to `last`. Results go to
     `out_root/<run id>`; a run that stopped half way goes on from the first missing day
-    and gives the same result as one that never stopped (test T-96)."""
+    and gives the same result as one that never stopped (test T-96). `after_day` is called
+    with the run folder after every new day (to save a run that is still going, D-066)."""
     _check_recipe(recipe)
     if first > last:
         raise BacktestError(f"the range starts ({first}) after it ends ({last})")
@@ -523,6 +525,8 @@ def run(
             "fits": before["fits"] + fitter.fits,
         }
         progress_path.write_text(json.dumps(progress))
+        if after_day is not None:
+            after_day(folder)
 
     seconds = before["seconds"] + time.perf_counter() - started
     predictions = scored(folder, days, data)

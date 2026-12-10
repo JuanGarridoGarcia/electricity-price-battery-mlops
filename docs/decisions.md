@@ -77,6 +77,7 @@ Rules (tests T-36 to T-38):
 | [D-062](#d-062) | 2026-12-10 | 4.1 | The battery optimiser is written with HiGHS's own modelling layer; perfect foresight is the same optimiser (C-07) | Active |
 | [D-063](#d-063) | 2026-12-10 | 4.2 | The fixed rule: a timetable by month and hour from the December to November year before | Active |
 | [D-064](#d-064) | 2026-12-10 | 4.2 | Baseline euros on validation now (diagnostic as context); on the test period only once, in step 4.5 | Active |
+| [D-065](#d-065) | 2026-12-10 | 4.3 | Results that take long to compute are kept in the project folder, pushed on their own; S3 later | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -784,3 +785,14 @@ Date: 2026-12-10 · Step: 4.2 · Status: Active
 - **Alternatives**: B, compute the baselines on the test period now (no model is involved, but knowing their test euros would pull the thresholds of step 4.5 towards those numbers, and the lock would need an exception); C, compute them on the test period and keep them sealed with a fingerprint until step 4.5 (honest, but machinery for the same result as A).
 - **Why**: Juan chose A: the lock keeps no exceptions and nothing is lost, since the test euros arrive with the models in step 4.5.
 - **Consequences**: the test-period figures of [strategies.md](strategies.md) are added in step 4.5. Test T-200.
+
+<a id="d-065"></a>
+## D-065. Results that take long to compute are kept in the project folder, pushed on their own; S3 later
+
+Date: 2026-12-10 · Step: 4.3 · Status: Active
+
+- **Context**: the backtest runs of F3 (forecasts of the validation year by every recipe) lived only in `DATA_DIR` of the F3 thread's cloud machine, which is lost when the thread ends. Step 4.3 needs them, so they had to be computed again, about 4 hours (E-057). The landing files already had a lasting copy (D-026), but the results did not. Juan: losing results that cost this much must not happen again.
+- **Decision**: the results (`backtests/` and `decision/` of `DATA_DIR`) are copied to `/mnt/project-files/datos/resultados/` (the project folder, which outlives every machine) with `make results-push`, and taken back on a new machine with `make results-pull`. The backtest, combine, calibrate and baselines commands push on their own when they finish, and a backtest also pushes its run at most every 10 minutes while it goes, so a lost machine loses at most 10 minutes and the run goes on from its first missing day. Nothing is ever deleted; a finished run (one with its `summary.json`) is never replaced in the copy; a pull never replaces a local file; `summary.json` is copied last and every file through a temporary name. The automatic push acts only where the folder exists (`RESULTS_COPY`, empty on a laptop or in CI), and a failed push makes the command fail with "computed but NOT saved". Code `results.py`.
+- **Alternatives**: B, copy by hand at the end of each run (nothing to build, but it depends on remembering, which is what failed); C, Amazon S3 now (the right home for the daily flow, but it needs the account and credentials of C-15 and C-16, step 5.1, and costs a little); D, the results in the repository (never: they are data, and the weights must not go there).
+- **Why**: Juan chose A, the project folder with an automatic push, at zero cost; S3 is the ideal home once the daily job runs on its own (F7), and will be decided with C-15 and C-16.
+- **Consequences**: a new thread starts with `make data-pull results-pull`. The registry of models (about 22 MB per version, rebuilt in 6 minutes) and the MLflow store (rebuilt from the run folders with `make track`) are left out. Tests T-204 to T-209.
