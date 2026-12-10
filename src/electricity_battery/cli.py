@@ -1,6 +1,7 @@
 """Command line of the system: `electricity-battery <command>`."""
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -22,7 +23,7 @@ from electricity_battery.backtest import (
 from electricity_battery.backtest import engine as backtest
 from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
-from electricity_battery.battery import baselines, euros
+from electricity_battery.battery import baselines, euros, uncertainty
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.features.store import build_features
@@ -234,6 +235,43 @@ def _print_euros(store: RawStore, period: str, plan: str, final: bool) -> int:
             f"  capture {row['capture_rate']:6.1%}  cycles {row['cycles_per_day']:.2f}"
         )
     print(f"results in {folder}")
+    return _save_results(store, 0)
+
+
+def _print_uncertainty(
+    store: RawStore, period: str, plan: str, windows: list[int], final: bool
+) -> int:
+    """Step 4.4: plans on the price scenarios against the point plan, in euros (D-067)."""
+    chosen = PERIODS[period]
+    clean = read_clean(store)
+    root = store.data_dir / "backtests"
+    for window in windows:
+        name = calibration_run.name_of(uncertainty.SOURCE, window)
+        folder = compare.latest_run(root, name, plan, period)
+        spec = json.loads((folder / "spec.json").read_text(encoding="utf-8"))
+        source = root / str(spec["params"]["source"])
+        run = uncertainty.run_uncertainty(
+            clean.table,
+            chosen.first,
+            chosen.last,
+            euros.forecast_prices(source),
+            uncertainty.scenario_tables(folder),
+            sources={"scenarios": folder.name, "point": source.name},
+            final=final,
+        )
+        target = uncertainty.save(
+            run, store.data_dir / "decision" / "uncertainty", plan, window, clean.version
+        )
+        left_out = sum(len(v) for v in run.excluded.values())
+        days = run.days["delivery_day"].n_unique()
+        print(f"{chosen.name}, plan {plan}, window {window}: {days} days ({left_out} left out)")
+        for row in uncertainty.summarise(run).iter_rows(named=True):
+            print(
+                f"  {row['battery']:<10} {row['strategy']:<9} {row['euros_per_day']:8.2f} EUR/day"
+                f"  capture {row['capture_rate']:6.1%}"
+                f"  worst 10 % days {row['worst_tenth_days']:7.2f}"
+            )
+        print(f"results in {target}")
     return _save_results(store, 0)
 
 
@@ -532,6 +570,16 @@ def _parser() -> argparse.ArgumentParser:
     money.add_argument("--plan", choices=sorted(query.PLANS), default="official")
     money.add_argument("--final", action="store_true", help="the test period (D-039, D-064)")
 
+    risk = commands.add_parser(
+        "uncertainty", help="plans on the price scenarios against the point plan (step 4.4)"
+    )
+    risk.add_argument("--period", choices=list(PERIODS), default="validation")
+    risk.add_argument("--plan", choices=sorted(query.PLANS), default="official")
+    risk.add_argument(
+        "--window", type=int, choices=calibrate.WINDOWS, action="append", help="default: both"
+    )
+    risk.add_argument("--final", action="store_true", help="the test period (D-039)")
+
     versus = commands.add_parser(
         "compare", help="Diebold-Mariano test of a recipe against another (step 3.3)"
     )
@@ -696,6 +744,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print_baselines(store, args.period, args.plan, args.final)
         if args.command == "euros":
             return _print_euros(store, args.period, args.plan, args.final)
+        if args.command == "uncertainty":
+            windows = args.window or list(calibrate.WINDOWS)
+            return _print_uncertainty(store, args.period, args.plan, windows, args.final)
         if args.command == "compare":
             plans = args.plan or sorted(query.PLANS)
             losses = args.loss or ["mae"]
@@ -730,6 +781,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         LockedPeriodError,
         baselines.BaselineError,
         euros.EuroError,
+        uncertainty.UncertaintyError,
         backtest.BacktestError,
         compare.CompareError,
         combine.CombineError,

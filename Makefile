@@ -19,7 +19,7 @@ DOCKER_BUILD_FLAGS ?=
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
 	test-network ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
 	results-push results-pull \
-	backtest baselines euros compare combine calibrate model-check registry track mlflow-ui
+	backtest baselines euros uncertainty compare combine calibrate model-check registry track mlflow-ui
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -103,6 +103,9 @@ baselines: ## Euros of the baseline strategies (step 4.2, D-063, D-064): make ba
 
 euros: ## Every forecast of F3 and every baseline in euros (step 4.3, D-066): make euros [PERIOD=validation] [PLAN=official]
 	RESULTS_COPY=$(RESULTS_COPY) $(UV) electricity-battery euros $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),)
+
+uncertainty: ## Plans on the price scenarios against the point plan (step 4.4, D-067): make uncertainty [PERIOD=validation] [PLAN=official] [WINDOW=182]
+	RESULTS_COPY=$(RESULTS_COPY) $(UV) electricity-battery uncertainty $(if $(PERIOD),--period $(PERIOD),) $(if $(PLAN),--plan $(PLAN),) $(if $(WINDOW),--window $(WINDOW),)
 
 compare: ## Diebold-Mariano test of a recipe against another (step 3.3): make compare RECIPE=lear_1092 [AGAINST=naive_daily] [LOSS=pinball]
 	$(UV) electricity-battery compare --recipe $(RECIPE) $(if $(AGAINST),--against $(AGAINST),) $(if $(PERIOD),--period $(PERIOD),) $(if $(LOSS),--loss $(LOSS),)
