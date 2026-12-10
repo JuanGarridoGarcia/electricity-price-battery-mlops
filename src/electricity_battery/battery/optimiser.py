@@ -20,6 +20,7 @@ reference battery (docs/battery.md, section 6); `Plan.simultaneous_periods` coun
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 import highspy
 import numpy as np
@@ -29,6 +30,7 @@ from electricity_battery.battery.model import REFERENCE, Battery
 
 TIME_LIMIT_S = 10.0  # a day takes milliseconds (T-192); this only stops a runaway solve
 FLOW_TOL = 1e-6  # MW: below this a flow counts as zero
+ALPHA = 0.1  # step 4.4: the worst 10 % of scenarios (D-067)
 PRICE_COLUMNS = ("delivery_day", "delivery_start", "resolution_min", "price")
 
 
@@ -88,13 +90,13 @@ def settle(
     return float(((sold - price * charge - battery.degradation_eur_per_mwh * discharge) * dt).sum())
 
 
-def optimise(prices: np.ndarray | list[float], dt: float, battery: Battery = REFERENCE) -> Plan:
-    """The best plan of one day for the `prices` given, each period `dt` hours long (0.25 from
-    1 October 2025, 1.0 before)."""
-    price = _prices(prices)
+def _programme(n: int, dt: float, battery: Battery) -> tuple[highspy.Highs, Any, Any, Any]:
+    """The battery's side of the linear programme, the same for every way of choosing a plan
+    (one formulation, T-194, T-225): `n` periods of `dt` hours, flows and stored energy
+    within the battery's limits, empty at the start and end of the day, the cycle cap."""
     if not dt > 0:
         raise ValueError("dt must be above 0 hours")
-    n, eta = len(price), battery.eta
+    eta = battery.eta
     h = highspy.Highs()  # type: ignore[no-untyped-call]  # highspy has no annotations here
     h.setOptionValue("output_flag", False)
     h.setOptionValue("time_limit", TIME_LIMIT_S)
@@ -106,14 +108,116 @@ def optimise(prices: np.ndarray | list[float], dt: float, battery: Battery = REF
         h.addConstrs(s[1:] == s[:-1] + eta * dt * c[1:] - dt / eta * d[1:])
     h.addConstr(s[n - 1] == 0)  # empty at the end of the day (D-010)
     h.addConstr(h.qsum(d) * (dt / eta) <= battery.max_discharge_mwh)  # cycle cap (D-011)
+    return h, c, d, s
+
+
+def _earnings(
+    h: highspy.Highs, price: np.ndarray, c: Any, d: Any, dt: float, battery: Battery
+) -> Any:
+    """The day's euros at `price` as an expression of the flows (what `settle` computes)."""
     sale = sale_prices(price, battery)
-    h.maximize(h.qsum((sale - battery.degradation_eur_per_mwh) * dt * d) - h.qsum(price * dt * c))
+    return h.qsum((sale - battery.degradation_eur_per_mwh) * dt * d) - h.qsum(price * dt * c)
+
+
+def _solved(h: highspy.Highs, c: Any, d: Any, s: Any) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     status = h.getModelStatus()
     if status != highspy.HighsModelStatus.kOptimal:
         raise RuntimeError(f"the battery programme was not solved: {h.modelStatusToString(status)}")
     charge, discharge, stored = (np.clip(np.asarray(h.vals(v)), 0.0, None) for v in (c, d, s))
+    return charge, discharge, stored
+
+
+def optimise(prices: np.ndarray | list[float], dt: float, battery: Battery = REFERENCE) -> Plan:
+    """The best plan of one day for the `prices` given, each period `dt` hours long (0.25 from
+    1 October 2025, 1.0 before)."""
+    price = _prices(prices)
+    h, c, d, s = _programme(len(price), dt, battery)
+    h.maximize(_earnings(h, price, c, d, dt, battery))
+    charge, discharge, stored = _solved(h, c, d, s)
     euros = settle(price, charge, discharge, dt, battery)
     return Plan(euros, charge, discharge, stored, dt, battery)
+
+
+def tail_mean(values: np.ndarray | list[float], alpha: float = ALPHA) -> float:
+    """The mean of the worst `alpha` share of equally likely `values` (the CVaR of euros at
+    level `alpha`): with 100 values and alpha 0.1, the mean of the 10 lowest. When
+    alpha times their number is not whole, the next value counts in part."""
+    if not 0 < alpha <= 1:
+        raise ValueError("alpha must be above 0 and at most 1")
+    ordered = np.sort(np.asarray(values, dtype=float))
+    k = alpha * len(ordered)
+    whole = int(np.floor(k + 1e-9))
+    total = ordered[:whole].sum()
+    if whole < len(ordered) and k - whole > 1e-9:
+        total += (k - whole) * ordered[whole]
+    return float(total / k)
+
+
+@dataclass(frozen=True)
+class ScenarioPlan:
+    """A day's single plan chosen over price scenarios (step 4.4, D-067): the plan (whose
+    `euros` are its mean over the scenarios), its euros in each scenario, their mean of the
+    worst `alpha` share (`cvar`), the risk weight it was chosen with and the solver's
+    objective."""
+
+    plan: Plan
+    scenario_euros: np.ndarray
+    cvar: float
+    risk: float
+    alpha: float
+    objective: float
+
+
+def _scenarios(scenarios: np.ndarray | list[list[float]]) -> np.ndarray:
+    table = np.asarray(scenarios, dtype=float)
+    if table.ndim != 2 or table.shape[0] == 0 or table.shape[1] == 0:
+        raise ValueError(
+            "scenarios must be a table of prices: one row per scenario, one column per period"
+        )
+    if not np.isfinite(table).all():
+        raise ValueError("scenarios must be numbers, with no gaps")
+    return table
+
+
+def optimise_scenarios(
+    scenarios: np.ndarray | list[list[float]],
+    dt: float,
+    battery: Battery = REFERENCE,
+    risk: float = 0.0,
+    alpha: float = ALPHA,
+) -> ScenarioPlan:
+    """One plan for the day chosen over equally likely price `scenarios` (one row each):
+
+        maximise (1 - risk) * mean_k E_k + risk * CVaR_alpha(E)
+
+    where E_k are the plan's euros in scenario k and CVaR_alpha the mean of the worst
+    `alpha` share of them, written as a linear programme (Rockafellar and Uryasev, 2000):
+    z - sum_k u_k / (alpha * S) with u_k >= z - E_k, u_k >= 0. With `risk` 0 it is the
+    plan of the mean scenario (the euros are linear in the prices); with 1 it only looks at
+    the bad scenarios. The battery's limits are those of `optimise` (T-225)."""
+    table = _scenarios(scenarios)
+    if not 0 <= risk <= 1:
+        raise ValueError("risk must be between 0 and 1")
+    if not 0 < alpha <= 1:
+        raise ValueError("alpha must be above 0 and at most 1")
+    count, n = table.shape
+    h, c, d, s = _programme(n, dt, battery)
+    each = [_earnings(h, row, c, d, dt, battery) for row in table]
+    mean = h.qsum(each) * (1.0 / count) if count > 1 else each[0]
+    if risk > 0:
+        z = h.addVariable(lb=-highspy.kHighsInf, ub=highspy.kHighsInf)
+        u = h.addVariables(count, lb=0.0, out_array=True)
+        for k in range(count):
+            h.addConstr(u[k] >= z - each[k])
+        cvar = z - h.qsum(u) * (1.0 / (alpha * count))
+        h.maximize(mean * (1 - risk) + cvar * risk if risk < 1 else cvar)
+    else:
+        h.maximize(mean)
+    charge, discharge, stored = _solved(h, c, d, s)
+    euros = np.array([settle(row, charge, discharge, dt, battery) for row in table])
+    plan = Plan(float(euros.mean()), charge, discharge, stored, dt, battery)
+    objective = float(h.getInfo().objective_function_value)
+    return ScenarioPlan(plan, euros, tail_mean(euros, alpha), risk, alpha, objective)
 
 
 def _days(prices: pl.DataFrame, name: str) -> Iterator[tuple[date, pl.DataFrame, float]]:

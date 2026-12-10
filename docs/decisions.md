@@ -79,6 +79,7 @@ Rules (tests T-36 to T-38):
 | [D-064](#d-064) | 2026-12-10 | 4.2 | Baseline euros on validation now (diagnostic as context); on the test period only once, in step 4.5 | Active |
 | [D-065](#d-065) | 2026-12-10 | 4.3 | Results that take long to compute are kept in the project folder, pushed on their own; S3 later | Active |
 | [D-066](#d-066) | 2026-12-10 | 4.3 | The euro report is broken into D-056's day segments and thirds of the money at stake | Active |
+| [D-067](#d-067) | 2026-12-10 | 4.4 | The battery is planned on the point forecast; planning on the scenarios (mean and CVaR) stays a measured experiment | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -808,3 +809,14 @@ Date: 2026-12-10 · Step: 4.3 · Status: Active
 - **Alternatives**: A, the minimum (all days, the two halves of the year, quarter-hour days apart): enough for D-038 but silent on where the money is; C, B plus every month (more detail, but a month has about 12 EUR/day of noise and almost nothing would differ from zero).
 - **Why**: Juan chose B: it answers where the money is (the richest third of the days holds 52 % of the ceiling's euros on validation) with segments of at least 30 days, the same ones as the model tests.
 - **Consequences**: the hour segments of D-056 (night, solar, evening) do not apply: a battery's euros belong to a whole day. Tests T-214 and T-219.
+
+<a id="d-067"></a>
+## D-067. The battery is planned on the point forecast; planning on the scenarios (mean and CVaR) stays a measured experiment
+
+Date: 2026-12-10 · Step: 4.4 · Status: Active
+
+- **Context**: C-08 of the playbook asks how to use the uncertainty of the forecast when deciding the battery. F3 gives 100 scenarios of each day (D-054, D-055) and the battery sends one plan a day. With one plan for every scenario the mean euros over the scenarios are the euros at the mean price (euros are linear in prices), so a plan on the scenarios can only differ from a plan on a single price through risk aversion (CVaR, the mean of the worst scenarios) or through bids that depend on the price. Measured on validation before deciding (official plan, window 182 days, 337 days with scenarios): the point plan 153.46 EUR/day, the plan of the mean over the scenarios 152.19 (-1.27, interval [-2.10; -0.54]), CVaR at 10 % with weight 0.3 151.68, 0.7 148.16, 1 142.67; the same pattern with 56 days and in the fallback plan.
+- **Decision**: A. Production plans the battery on the point forecast (the optimiser of step 4.1). The scenario optimiser (`optimise_scenarios`: the mean over the scenarios and the CVaR at 10 % with a risk weight from 0 to 1) is built, tested and run on validation as an experiment, reported in docs/uncertainty.md, and can be run again with `make uncertainty`.
+- **Alternatives**: B, A plus bids that depend on the price (the market accepts a curve of quantities by price): the plan could follow the scenarios, but it is a different problem (a price curve per period, its own tests) and the market rules for a battery's bids would need to be checked first; C, the plan of the mean over the scenarios in production: 1.27 EUR/day less than the point plan, a clear difference, and a second forecast to keep running.
+- **Why**: Juan chose A: it answers the question of step 4.4 with numbers (the uncertainty does not pay for a battery that sends one plan a day) and keeps production simple. The full run confirmed it: no scenario plan earns clearly more than the point plan, with any window, plan or battery, and the CVaR plans do not even lift the worst real days (official, 182 days: the mean of the worst 10 % of days falls from 33.08 to 25.18 EUR at weight 1).
+- **Consequences**: the scenarios stay in F3's runs for their ranges. The question is open again if the scenarios carry information on tomorrow's level (scenarios from the same weeks of earlier years, phase 6, with D-044 and D-055) or if the battery can adapt its plan to the price (option B, or the intraday market). Tests T-220 to T-230.

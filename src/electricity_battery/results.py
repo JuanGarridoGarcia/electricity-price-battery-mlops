@@ -12,6 +12,9 @@ A run folder is finished when it has its `summary.json`, which the code writes l
   reported as kept (test T-205); the files of a run still going in the copy are brought up
   to date, so the copy follows the run (T-206);
 - `pull` never replaces a local file (T-205);
+- a file of a finished run that is already in the target is never read: it is never
+  replaced, so only its size is compared (E-059: reading thousands of files on the project
+  folder's network disk took about 10 minutes per push);
 - `summary.json` is copied after every other file of its run, so a copy never looks finished
   without its days (T-206), and every file is copied to a temporary name and then renamed,
   so there is never a half file (T-208). Hidden files (temporary ones) are not copied.
@@ -94,9 +97,15 @@ def _transfer(source: Path, target: Path, *, follow_runs: bool, only: str | None
             if not there.exists():
                 _copy(here, there)
                 report.copied.append(relative)
+            elif _finished(target, _run_of(relative)):
+                # Never replaced, so not read either (E-059): the size tells a difference.
+                if here.stat().st_size == there.stat().st_size:
+                    report.already_there += 1
+                else:
+                    report.kept.append(relative)
             elif here.read_bytes() == there.read_bytes():
                 report.already_there += 1
-            elif follow_runs and not _finished(target, _run_of(relative)):
+            elif follow_runs:
                 _copy(here, there)
                 report.updated.append(relative)
             else:

@@ -296,3 +296,28 @@ def test_t204_the_commands_push_and_pull_and_report_what_was_kept(
     assert "pulled: 4 new files" in capsys.readouterr().out
     assert cli.main(["results-pull", "--from", str(tmp_path / "missing")]) == 1
     assert "does not exist" in capsys.readouterr().err
+
+
+# T-204 (extended for E-059)
+def test_t204_a_push_reads_no_file_of_a_finished_run_already_there(
+    tmp_path: Path, copy: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here = tmp_path / "here"
+    folder = _finished_run(here)
+    _going_run(here, 2)
+    results.push(here, copy)
+    read: list[str] = []
+    real = Path.read_bytes
+
+    def spy(path: Path) -> bytes:
+        read.append(path.name)
+        return real(path)
+
+    monkeypatch.setattr(Path, "read_bytes", spy)
+    (folder / "summary.json").write_text('{"mae": 13.66}')  # same size, other content
+    (folder / "spec.json").write_text("{ }")  # other size
+    report = results.push(here, copy)
+    assert report.kept == ["backtests/lear-official-validation-aaa/spec.json"]
+    assert report.already_there == 6  # 7 files, spec.json kept
+    assert set(read) <= {"2024-12-01.parquet", "2024-12-02.parquet", "progress.json"}
+    assert all("lear" not in name for name in read)

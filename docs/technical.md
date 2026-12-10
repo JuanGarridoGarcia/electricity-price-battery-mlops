@@ -45,7 +45,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 4.1 Battery model and optimiser | Done | #28 | D-062; E-053, E-054; T-186 to T-194 (T-87 to T-89 kept). One formulation for forecasts and perfect foresight, battery scenarios, [battery.md](battery.md#6-the-daily-optimiser-step-41) |
 | 4.2 Baseline decision strategies | Done | #29 | D-063, D-064; E-055, E-056; T-195 to T-203. Fixed rule, naive and 7-day mean on validation and diagnostic; test period in step 4.5 (D-064). [strategies.md](strategies.md) |
 | 4.3 Decision backtest in euros | Done | #30, #31 | D-065, D-066; E-057, E-058; T-204 to T-219. Results kept in the project folder (#30); every forecast in euros on validation, both plans: the mean of LEAR, LightGBM and the network makes 148.19 EUR/day (94.2 % of the ceiling, official). [euros.md](euros.md) |
-| 4.4 Deciding with uncertainty | Pending | | |
+| 4.4 Deciding with uncertainty | In progress | | D-067; E-059 to E-061; T-220 to T-230. Planning on the scenarios (mean or CVaR) earns no more than the point forecast on validation: production keeps the point plan. [uncertainty.md](uncertainty.md) |
 | 4.5 Promotion rules for forecast and strategy | Pending | | |
 | 5.1 Orchestrated daily flow | Pending | | |
 | 5.2 API and public dashboard | Pending | | |
@@ -301,3 +301,11 @@ Phase F4 turns the forecasts of F3 into battery plans and measures them in euros
 - Results ([euros.md](euros.md)), validation, reference battery: official plan, `combination_with_mlp` 148.19 EUR/day (94.2 %), `combination_classics` 147.85, the single models 145.06 to 145.90, against 138.42 for the 7-day mean and 132.27 for the naive; fallback plan, 145.10 (92.3 %). Lower MAE goes with more euros across strategies (rank correlation -0.81 official) but not one for one: the 7-day mean has a worse MAE than the naive and earns 6.14 EUR/day more; day by day the MAE explains little of the euros lost.
 - Errors: E-057 (results lost with a machine), E-058 (a rank correlation that failed on ties, caught by T-211); updates of E-040 (two turns cut by service errors stopped the runs; nothing lost) and E-041 (LightGBM started next to the networks again, stopped within a minute).
 - Decisions D-065, D-066; tests T-204 to T-219 (approved by Juan on 10 December 2026). Step 4.3 is done when Juan approves the report.
+
+### Step 4.4 Deciding with uncertainty
+
+- Code: `battery/optimiser.py` gains `optimise_scenarios` (one plan over equally likely scenarios: the mean, the CVaR at 10 % written as a linear programme, and a risk weight between them) and `tail_mean`; both optimisers build the battery's constraints with the same functions (`_programme`, `_earnings`, `_solved`). `battery/uncertainty.py` runs the point plan and the scenario plans for weights 0, 0.1, 0.3, 0.5, 0.7 and 1 over a period, settles them with the actual prices and pairs each with the point plan. Command `electricity-battery uncertainty`, `make uncertainty PLAN=official`: about 3.5 minutes per plan for both windows. Results in `DATA_DIR/decision/uncertainty/validation_<plan>_w<window>/`, pushed to the project folder (D-065).
+- Results ([uncertainty.md](uncertainty.md)), validation, 337 days with scenarios: official plan, the point plan 153.46 EUR/day, the plan of the mean over the scenarios -1.27 (clear), more weight on the worst scenarios costs more (-10.79 at weight 1) and lowers the worst real days too; fallback plan, -0.66 (not clear). Windows of 56 and 182 days agree.
+- Results push (E-059): a push reads no file of a finished run already in the copy, 11 s instead of about 10 minutes.
+- Errors: E-059 (the slow results push), E-060 (the hand case of T-223 presented with a wrong switch point, T-222 without its limit under the tax), E-061 (four wrong expectations in new tests).
+- Decision D-067; tests T-220 to T-230 and the extension of T-204 (approved by Juan on 10 December 2026). Step 4.4 is done when Juan approves the report.

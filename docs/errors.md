@@ -68,6 +68,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-056](#e-056) | 2026-12-10 | 4.2 | T-86 refused the baselines' direct import of the feature builder | Fixed |
 | [E-057](#e-057) | 2026-12-10 | 4.3 | The validation forecasts of F3 were lost with the F3 thread's machine and had to be computed again | Fixed |
 | [E-058](#e-058) | 2026-12-10 | 4.3 | The rank correlation of the euro report failed when two strategies tied | Fixed |
+| [E-059](#e-059) | 2026-12-10 | 4.4 | Each results push read every saved file again, about ten minutes on the project folder | Fixed |
+| [E-060](#e-060) | 2026-12-10 | 4.4 | The CVaR hand case of T-223 was presented to Juan with a wrong switch point, and T-222 without its limit under the tax | Fixed |
+| [E-061](#e-061) | 2026-12-10 | 4.4 | Four wrong expectations in the new tests of step 4.4 | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -658,3 +661,33 @@ Date: 2026-12-10 · Step: 4.3 · Status: Fixed
 - **Cause**: the correlation was computed with `numpy.corrcoef` on ranks. In the test a forecast shifted by a constant gave the same plans as the naive, so with so few strategies a column of ranks could have no spread and the correlation divided by zero, which the tests treat as an error.
 - **Fix**: the correlation is polars' Spearman correlation, which gives an empty value instead of failing; the report writes it as missing.
 - **Prevention**: T-211 itself, which caught it.
+
+<a id="e-059"></a>
+## E-059. Each results push read every saved file again, about ten minutes on the project folder
+
+Date: 2026-12-10 · Step: 4.4 · Status: Fixed
+
+- **Symptom**: after step 4.3 a `make results-push` with nothing new to copy took about ten minutes, and the automatic push at the end of each calibration held the command for as long.
+- **Cause**: to decide whether a file was already in the copy, `results.push` compared both files byte by byte. The copy lives on the project folder, a network disk, so every push read back the whole copy (about 1 GB of finished runs) even when nothing had changed.
+- **Fix**: a finished run (one whose `summary.json` is already in the copy) is never written again, so for its files the push compares sizes only: same size counts as already there, a different size is kept and reported, as before. Runs still going are compared byte by byte as before. A push with nothing new now takes about 11 seconds.
+- **Prevention**: T-204 extended (to be approved by Juan): a push reads no file of a finished run that is already in the copy.
+
+<a id="e-060"></a>
+## E-060. The CVaR hand case of T-223 was presented to Juan with a wrong switch point, and T-222 without its limit under the tax
+
+Date: 2026-12-10 · Step: 4.4 · Status: Fixed
+
+- **Symptom**: when the tests of step 4.4 were presented, T-223 said that with two scenarios of three hours ([0, 50, 150] and [0, 50, 10] EUR/MWh, alpha 0.5) the risky plan holds up to a weight of about 0.39 and then the safe plan takes over. Writing the test, the solver gave another plan at weight 0.3: 118.80 and -4.40 EUR, not the risky plan's 128.18 and -11.82.
+- **Cause**: the hand calculation compared only two plans. A third one exists: charge only in the free hour and sell all of it in hour 3, without the extra MWh bought at 50. Each plan's objective is a line in the weight (mean - weight x (mean - worst)); the three lines cross at 0.98 / 8.4 = 0.117 and 26.4 / 61.6 = 0.429. Also, T-222 ("with weight 0 the plan is the plan of the mean price") was presented for every battery, but it holds only without the tax: the tax applies only to sales at a positive price, which breaks the linearity in prices.
+- **Fix**: Juan was told the same evening. T-223 uses the three plans and checks the two switch points (weights 0.11, 0.125, 0.42, 0.44); T-222 is exact for the batteries without tax and, with the tax, checks that the plan of weight 0 earns at least as much over the scenarios as the plan of the mean price.
+- **Prevention**: a hand case of a linear programme is checked with the solver over a fine grid of its parameter (here the weight every 0.005) before it is presented.
+
+<a id="e-061"></a>
+## E-061. Four wrong expectations in the new tests of step 4.4
+
+Date: 2026-12-10 · Step: 4.4 · Status: Fixed
+
+- **Symptom**: on their first run, before the commit, four new tests failed: T-226 could not stack a copied scenario (a column of 32-bit integers against 64-bit); T-227 twice expected the period of a short run to be called `validation` or `test` where the code calls it `custom`; and T-227's run of the command on validation (added for the coverage of new code, D-049) gave it a table of three months, where the command needs the whole period.
+- **Cause**: slips in the tests, not in the code: polars gives a literal 9 the type Int32, and `baselines.period_use` names a run by its period only when it covers the whole period.
+- **Fix**: the copied scenario keeps the column's type; T-227 takes the period name from the run, checks the test-period run by its days and gives the command a table of the whole validation year.
+- **Prevention**: the tests themselves, which caught them.
