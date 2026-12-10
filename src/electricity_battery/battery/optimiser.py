@@ -200,7 +200,9 @@ def plan_days(
             )
         )
         plan_parts.append(
-            part_f.select("delivery_day", "delivery_start", forecast_price="price").with_columns(
+            part_f.select(
+                "delivery_day", "delivery_start", "resolution_min", forecast_price="price"
+            ).with_columns(
                 actual_price=pl.Series(actual_price),
                 charge_mw=pl.Series(plan.charge),
                 discharge_mw=pl.Series(plan.discharge),

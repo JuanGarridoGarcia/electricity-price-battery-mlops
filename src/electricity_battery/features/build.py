@@ -173,6 +173,50 @@ def _time_weighted_mean(column: str) -> pl.Expr:
 # ---------------------------------------------------------------- the table
 
 
+def _price_window(
+    table: pl.DataFrame, decisions: pl.DataFrame, first: date, last: date
+) -> pl.DataFrame:
+    """Prices of D - 6 to D of each decision, as known at its plan's hour: OMIE's price of
+    Spain, ESIOS's when OMIE's is missing (D-014), and Portugal's."""
+    price_days = days(first - timedelta(days=WEEK - 1), last)
+    window = _around(decisions, range(-(WEEK - 1), 1)).join(_periods(price_days), on="day")
+    window = _known(table, window, [OMIE_ES.name, ESIOS_PRICE.name, OMIE_PT.name])
+    return window.with_columns(
+        *_clock(),
+        price=pl.coalesce(OMIE_ES.name, ESIOS_PRICE.name),
+        price_pt=pl.col(OMIE_PT.name),
+    )
+
+
+def recent_prices(table: pl.DataFrame, first: date, last: date, plan: str) -> pl.DataFrame:
+    """For decision days `first` to `last` in `plan`: one row per period of the next day
+    with the price of the same period on each of the last seven days, `price_lag1` (day D)
+    to `price_lag7` (D - 6), as known at the plan's hour and looked up exactly as the
+    feature table's lags (test T-76). For the baselines of step 4.2 (D-005's 7-day mean);
+    the feature table keeps only lags 1, 2, 3 and 7."""
+    if first > last:
+        raise ValueError(f"the range starts ({first}) after it ends ({last})")
+    decisions = _decisions(first, last, (plan,))
+    delivery_days = [d + timedelta(days=1) for d in days(first, last)]
+    targets = (
+        _periods(delivery_days)
+        .rename({"day": "delivery_day"})
+        .with_columns(decision_day=pl.col("delivery_day").dt.offset_by("-1d"))
+        .join(decisions, on="decision_day")
+        .with_columns(_clock())
+    )
+    window = _price_window(table, decisions, first, last)
+    for lag in range(1, WEEK + 1):
+        targets = _same_period(targets, window, lag, {"price": f"price_lag{lag}"})
+    return targets.select(
+        "decision_day",
+        "delivery_day",
+        "delivery_start",
+        "resolution_min",
+        *[f"price_lag{lag}" for lag in range(1, WEEK + 1)],
+    ).sort("delivery_start")
+
+
 def features(
     table: pl.DataFrame,
     first: date,
@@ -194,15 +238,7 @@ def features(
         .with_columns(_clock())
     )
 
-    # Prices of D - 6 to D, as known at each plan's hour.
-    price_days = days(first - timedelta(days=WEEK - 1), last)
-    window = _around(decisions, range(-(WEEK - 1), 1)).join(_periods(price_days), on="day")
-    window = _known(table, window, [OMIE_ES.name, ESIOS_PRICE.name, OMIE_PT.name])
-    window = window.with_columns(
-        *_clock(),
-        price=pl.coalesce(OMIE_ES.name, ESIOS_PRICE.name),
-        price_pt=pl.col(OMIE_PT.name),
-    )
+    window = _price_window(table, decisions, first, last)
     targets = _same_period(targets, window, 1, {"price": "price_lag1", "price_pt": "price_pt_lag1"})
     targets = _same_period(targets, window, 2, {"price": "price_lag2"})
     targets = _same_period(targets, window, 3, {"price": "price_lag3"})

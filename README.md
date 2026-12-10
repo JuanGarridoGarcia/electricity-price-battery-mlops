@@ -20,7 +20,8 @@ Work in progress. Phases F0 (framing), F1 (foundations: repository, code quality
 |---|---|
 | [docs/technical.md](docs/technical.md) | The manual: tracking sheet and what was built in each step |
 | [docs/problem.md](docs/problem.md) | The problem, assumptions, metrics and baselines |
-| [docs/battery.md](docs/battery.md) | The reference battery, how euros are computed and cases calculated by hand |
+| [docs/battery.md](docs/battery.md) | The reference battery, how euros are computed, the daily optimiser and cases calculated by hand |
+| [docs/strategies.md](docs/strategies.md) | The decision strategies (fixed rule, naive, 7-day mean, perfect foresight) and their euros |
 | [docs/data_audit.md](docs/data_audit.md) | Data sources, terms of use, when each value is known, quality checks and market regimes |
 | [docs/decisions.md](docs/decisions.md) | Every design decision and why |
 | [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |

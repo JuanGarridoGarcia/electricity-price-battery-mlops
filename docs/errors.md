@@ -64,6 +64,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-052](#e-052) | 2026-12-10 | 3.7 | Two slips in the new step 3.7 unit tests and code, caught on their first run | Fixed |
 | [E-053](#e-053) | 2026-12-10 | 4.1 | The data copy was first rebuilt from the wrong folder | Fixed |
 | [E-054](#e-054) | 2026-12-10 | 4.1 | The first tax scenario proposed to Juan would have refunded tax at negative prices | Fixed before any code |
+| [E-055](#e-055) | 2026-12-10 | 4.2 | Two slips in the new step 4.2 unit tests, caught on their first run | Fixed |
+| [E-056](#e-056) | 2026-12-10 | 4.2 | T-86 refused the baselines' direct import of the feature builder | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -612,3 +614,23 @@ Date: 2026-12-10 · Step: 4.1 · Status: Fixed before any code
 - **Cause**: revenue times 0.93 also shrinks a negative revenue: a sale at a negative price would cost less with the tax than without it, a refund that does not exist.
 - **Fix**: the tax applies only to sales at a positive price (battery.md, section 6). The price is known when the plan is made, so the programme stays linear, and the threshold stays at -110 EUR/MWh with the tax. T-187 checks that a sale at a negative price costs the same with and without the tax, and that taxed plans never charge and discharge at once above -100 EUR/MWh. Juan approved the tests with this change.
 - **Prevention**: T-187. When a rule on revenue is added, its sign is checked at negative prices, which the Spanish market has had since 2024.
+
+<a id="e-055"></a>
+## E-055. Two slips in the new step 4.2 unit tests, caught on their first run
+
+Date: 2026-12-10 · Step: 4.2 · Status: Fixed
+
+- **Symptom**: before the commit, two new tests failed: (1) T-195's June case expected the battery to buy only at 14:00 (1 MWh); it bought 1.14 MWh; (2) T-195's poisoning check expected the rule's prices to be identical before and after poisoning; they differed in the 15th digit (50.72850482779499 against 50.728504827794985).
+- **Cause**: (1) the expected plan forgot the losses: selling 1 MWh at 21:00 takes 1 / 0.938 MWh out of the battery, so 1 / 0.88 MWh must be bought; the extra 0.14 MWh is bought at 50 EUR/MWh in another hour, which still pays with a sale at 150. The code was right. (2) polars adds up a group's prices in an order that depends on how the rows lie in the table, and the poisoned table has an extra version and its rows in another order, so a mean can move in its last digit.
+- **Fix**: (1) the test checks that the battery charges at full power at 14:00 and sells only at 21:00; (2) the poisoning check compares with a tolerance of 1e-9 EUR/MWh.
+- **Prevention**: as E-046 and E-052, the expected values of a new test are worked out from the rules of battery.md (losses included), and floating-point results are compared with a tolerance unless the test is about bit-for-bit equality (T-191).
+
+<a id="e-056"></a>
+## E-056. T-86 refused the baselines' direct import of the feature builder
+
+Date: 2026-12-10 · Step: 4.2 · Status: Fixed
+
+- **Symptom**: before the commit, `make test` failed T-86 (one implementation of the features): `battery/baselines.py` imported `recent_prices` from `features/build.py`, and T-86 allows only the feature store to import the builder.
+- **Cause**: the new function was placed in the right module (the lag logic stays in one place, as T-86 wants), but it was imported past the store, the single door to the builder that T-86 keeps.
+- **Fix**: the feature store exposes `recent_prices` and the baselines import it from there. The test did not change.
+- **Prevention**: T-86 itself, which caught it.
