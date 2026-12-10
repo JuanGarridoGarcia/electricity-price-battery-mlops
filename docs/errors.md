@@ -68,6 +68,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-056](#e-056) | 2026-12-10 | 4.2 | T-86 refused the baselines' direct import of the feature builder | Fixed |
 | [E-057](#e-057) | 2026-12-10 | 4.3 | The validation forecasts of F3 were lost with the F3 thread's machine and had to be computed again | Fixed |
 | [E-058](#e-058) | 2026-12-10 | 4.3 | The rank correlation of the euro report failed when two strategies tied | Fixed |
+| [E-059](#e-059) | 2026-12-10 | 4.4 | Each results push read every saved file again, about ten minutes on the project folder | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -658,3 +659,13 @@ Date: 2026-12-10 · Step: 4.3 · Status: Fixed
 - **Cause**: the correlation was computed with `numpy.corrcoef` on ranks. In the test a forecast shifted by a constant gave the same plans as the naive, so with so few strategies a column of ranks could have no spread and the correlation divided by zero, which the tests treat as an error.
 - **Fix**: the correlation is polars' Spearman correlation, which gives an empty value instead of failing; the report writes it as missing.
 - **Prevention**: T-211 itself, which caught it.
+
+<a id="e-059"></a>
+## E-059. Each results push read every saved file again, about ten minutes on the project folder
+
+Date: 2026-12-10 · Step: 4.4 · Status: Fixed
+
+- **Symptom**: after step 4.3 a `make results-push` with nothing new to copy took about ten minutes, and the automatic push at the end of each calibration held the command for as long.
+- **Cause**: to decide whether a file was already in the copy, `results.push` compared both files byte by byte. The copy lives on the project folder, a network disk, so every push read back the whole copy (about 1 GB of finished runs) even when nothing had changed.
+- **Fix**: a finished run (one whose `summary.json` is already in the copy) is never written again, so for its files the push compares sizes only: same size counts as already there, a different size is kept and reported, as before. Runs still going are compared byte by byte as before. A push with nothing new now takes about 11 seconds.
+- **Prevention**: T-204 extended (to be approved by Juan): a push reads no file of a finished run that is already in the copy.
