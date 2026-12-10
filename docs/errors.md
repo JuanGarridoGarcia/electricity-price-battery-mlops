@@ -62,6 +62,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-050](#e-050) | 2026-12-10 | 3.7 | I told Juan the registry would get a new version every week; LEAR is refitted every day, so it gets one every day | Fixed |
 | [E-051](#e-051) | 2026-12-10 | 3.7 | MLflow 3.18 warnings made every registration fail under the tests' warnings-as-errors | Fixed |
 | [E-052](#e-052) | 2026-12-10 | 3.7 | Two slips in the new step 3.7 unit tests and code, caught on their first run | Fixed |
+| [E-053](#e-053) | 2026-12-10 | 4.1 | The data copy was first rebuilt from the wrong folder | Fixed |
+| [E-054](#e-054) | 2026-12-10 | 4.1 | The first tax scenario proposed to Juan would have refunded tax at negative prices | Fixed before any code |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -590,3 +592,23 @@ Date: 2026-12-10 · Step: 3.7 · Status: Fixed
 - **Cause**: (1) the registry created the default folder whenever the store was a SQLite file, also when that file was somewhere else; (2) the test wrote the columns in the order it dropped them, the code in the signature's order.
 - **Fix**: (1) the default folder is created only when no `MLFLOW_TRACKING_URI` is set; (2) the test expects the signature's order, which is the order a person reads in `signature.json`.
 - **Prevention**: as E-046, the expected text of an error message is taken from the rule the code follows (here, the signature's order), not from how the test built its input.
+
+<a id="e-053"></a>
+## E-053. The data copy was first rebuilt from the wrong folder
+
+Date: 2026-12-10 · Step: 4.1 · Status: Fixed
+
+- **Symptom**: on a new cloud machine, `make data-pull DATA_COPY=/mnt/project-files/datos` rejected every landing file ("cannot be read") after 4.5 minutes, and rebuilt nothing.
+- **Cause**: the folder given was the parent of the copy; the landing files are in `datos/landing`, which is already the Makefile's default. The command was typed from memory instead of using the default.
+- **Fix**: `make data-pull` with the default folder rebuilt the raw tables in 4 minutes (109,515 OMIE prices, 422,763 ESIOS values, 5,836 gas prices) and `make clean-data` the clean table in 6 s. Nothing was written to the data folder by the failed run, because each card is checked before its file is used (D-026).
+- **Prevention**: the Makefile's default is the right folder, so `make data-pull` takes no argument; the checks of D-026 refused the wrong folder without harm.
+
+<a id="e-054"></a>
+## E-054. The first tax scenario proposed to Juan would have refunded tax at negative prices
+
+Date: 2026-12-10 · Step: 4.1 · Status: Fixed before any code
+
+- **Symptom**: the test list of step 4.1 first described the 7 % tax scenario (D-006) as all sales revenue times 0.93. Reviewing it after Juan asked whether a plan could charge and discharge in the same period, the threshold where that pays came out at about -73 EUR/MWh with the tax, against -110 without it.
+- **Cause**: revenue times 0.93 also shrinks a negative revenue: a sale at a negative price would cost less with the tax than without it, a refund that does not exist.
+- **Fix**: the tax applies only to sales at a positive price (battery.md, section 6). The price is known when the plan is made, so the programme stays linear, and the threshold stays at -110 EUR/MWh with the tax. T-187 checks that a sale at a negative price costs the same with and without the tax, and that taxed plans never charge and discharge at once above -100 EUR/MWh. Juan approved the tests with this change.
+- **Prevention**: T-187. When a rule on revenue is added, its sign is checked at negative prices, which the Spanish market has had since 2024.
