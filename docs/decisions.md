@@ -78,6 +78,7 @@ Rules (tests T-36 to T-38):
 | [D-063](#d-063) | 2026-12-10 | 4.2 | The fixed rule: a timetable by month and hour from the December to November year before | Active |
 | [D-064](#d-064) | 2026-12-10 | 4.2 | Baseline euros on validation now (diagnostic as context); on the test period only once, in step 4.5 | Active |
 | [D-065](#d-065) | 2026-12-10 | 4.3 | Results that take long to compute are kept in the project folder, pushed on their own; S3 later | Active |
+| [D-066](#d-066) | 2026-12-10 | 4.3 | The euro report is broken into D-056's day segments and thirds of the money at stake | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -796,3 +797,14 @@ Date: 2026-12-10 · Step: 4.3 · Status: Active
 - **Alternatives**: B, copy by hand at the end of each run (nothing to build, but it depends on remembering, which is what failed); C, Amazon S3 now (the right home for the daily flow, but it needs the account and credentials of C-15 and C-16, step 5.1, and costs a little); D, the results in the repository (never: they are data, and the weights must not go there).
 - **Why**: Juan chose A, the project folder with an automatic push, at zero cost; S3 is the ideal home once the daily job runs on its own (F7), and will be decided with C-15 and C-16.
 - **Consequences**: a new thread starts with `make data-pull results-pull`. The registry of models (about 22 MB per version, rebuilt in 6 minutes) and the MLflow store (rebuilt from the run folders with `make track`) are left out. Tests T-204 to T-209.
+
+<a id="d-066"></a>
+## D-066. The euro report is broken into D-056's day segments and thirds of the money at stake
+
+Date: 2026-12-10 · Step: 4.3 · Status: Active
+
+- **Context**: step 4.3 turns every forecast into euros, day by day, and the playbook leaves the period and the segments of the report open. The period was set by D-038 and D-064 (validation now, the test period once in step 4.5). The segments say where a forecast earns or loses its money. A day's euros are noisy (standard deviation about 28 EUR between two strategies), so a small segment says little.
+- **Decision**: the report gives every strategy's euros per day and capture rate over all days and in these segments of days: the seasons, working days against weekends and holidays, days with a price at or below 0, spike days (the top 10 % by daily maximum), hourly days against quarter-hour days (D-056's rules, those that apply to whole days), and thirds of the days by the money at stake (the ceiling of each day; thirds by rank). A segment of fewer than 30 days is shown but does not decide. Code `battery/euros.py`.
+- **Alternatives**: A, the minimum (all days, the two halves of the year, quarter-hour days apart): enough for D-038 but silent on where the money is; C, B plus every month (more detail, but a month has about 12 EUR/day of noise and almost nothing would differ from zero).
+- **Why**: Juan chose B: it answers where the money is (the richest third of the days holds 52 % of the ceiling's euros on validation) with segments of at least 30 days, the same ones as the model tests.
+- **Consequences**: the hour segments of D-056 (night, solar, evening) do not apply: a battery's euros belong to a whole day. Tests T-214 and T-219.

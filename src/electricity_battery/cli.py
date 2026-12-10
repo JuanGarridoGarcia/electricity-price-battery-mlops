@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import polars as pl
+
 from electricity_battery import __version__, results
 from electricity_battery.backtest import (
     calibrate,
@@ -20,7 +22,7 @@ from electricity_battery.backtest import (
 from electricity_battery.backtest import engine as backtest
 from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
-from electricity_battery.battery import baselines
+from electricity_battery.battery import baselines, euros
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.features.store import build_features
@@ -190,6 +192,46 @@ def _print_baselines(store: RawStore, period: str, plan: str, final: bool) -> in
             f"  {row['strategy']:<18} {row['euros_per_day']:8.2f} EUR/day  capture "
             f"{row['capture_rate']:6.1%}  cycles {row['cycles_per_day']:.2f}  losing days "
             f"{row['losing_days']:5.1%}  worst day {row['worst_day']:8.2f}"
+        )
+    print(f"results in {folder}")
+    return _save_results(store, 0)
+
+
+def _print_euros(store: RawStore, period: str, plan: str, final: bool) -> int:
+    """Step 4.3: every forecast run of F3 and every baseline in euros (docs/euros.md)."""
+    chosen = PERIODS[period]
+    clean = read_clean(store)
+    root = store.data_dir / "backtests"
+    folders = {name: compare.latest_run(root, name, plan, period) for name in euros.FORECASTS[plan]}
+    forecasts = {name: euros.forecast_prices(folder) for name, folder in folders.items()}
+    run = euros.run_euros(
+        clean.table,
+        chosen.first,
+        chosen.last,
+        forecasts,
+        plan,
+        sources={name: folder.name for name, folder in folders.items()},
+        final=final,
+    )
+    reference = run.days.filter(
+        (pl.col("battery") == "reference") & (pl.col("strategy") == "perfect_foresight")
+    )
+    actual = baselines.actual_prices(clean.table, chosen.first, chosen.last)
+    tags = euros.day_tags(
+        actual.filter(pl.col("delivery_day").is_in(reference["delivery_day"].implode())),
+        backtest.calendar(backtest.load_data(store), plan),
+        reference.select("delivery_day", "max_euros"),
+    )
+    folder = euros.save(run, tags, store.data_dir / "decision" / "euros", plan, clean.version)
+    left_out = sorted({d for days in run.excluded.values() for d in days})
+    print(
+        f"{chosen.name} ({chosen.use}), plan {plan}, {reference.height} days "
+        f"({len(left_out)} left out: a forecast missed them)"
+    )
+    for row in euros.summarise(run.days).iter_rows(named=True):
+        print(
+            f"  {row['battery']:<10} {row['strategy']:<26} {row['euros_per_day']:8.2f} EUR/day"
+            f"  capture {row['capture_rate']:6.1%}  cycles {row['cycles_per_day']:.2f}"
         )
     print(f"results in {folder}")
     return _save_results(store, 0)
@@ -483,6 +525,13 @@ def _parser() -> argparse.ArgumentParser:
     base.add_argument("--plan", choices=sorted(query.PLANS), default="official")
     base.add_argument("--final", action="store_true", help="the test period (D-039, D-064)")
 
+    money = commands.add_parser(
+        "euros", help="every forecast of F3 and every baseline in euros (step 4.3, D-066)"
+    )
+    money.add_argument("--period", choices=list(PERIODS), default="validation")
+    money.add_argument("--plan", choices=sorted(query.PLANS), default="official")
+    money.add_argument("--final", action="store_true", help="the test period (D-039, D-064)")
+
     versus = commands.add_parser(
         "compare", help="Diebold-Mariano test of a recipe against another (step 3.3)"
     )
@@ -645,6 +694,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print_backtest(store, args.recipe, args.period, plans, args.final)
         if args.command == "baselines":
             return _print_baselines(store, args.period, args.plan, args.final)
+        if args.command == "euros":
+            return _print_euros(store, args.period, args.plan, args.final)
         if args.command == "compare":
             plans = args.plan or sorted(query.PLANS)
             losses = args.loss or ["mae"]
@@ -678,6 +729,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         CleanError,
         LockedPeriodError,
         baselines.BaselineError,
+        euros.EuroError,
         backtest.BacktestError,
         compare.CompareError,
         combine.CombineError,

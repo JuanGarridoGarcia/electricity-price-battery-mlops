@@ -2,7 +2,7 @@
 
 The full detail of the project, one section per step of the playbook: what was built, which decisions and errors came up, which tests cover it and how the step was checked. The [README](../README.md) is the short version; this is the manual. Format decided in [D-022](decisions.md#d-022).
 
-Related documents: [problem and metrics](problem.md), [reference battery](battery.md), [decision strategies](strategies.md), [data audit](data_audit.md), [decision log](decisions.md), [error log](errors.md), [test catalogue](tests.md).
+Related documents: [problem and metrics](problem.md), [reference battery](battery.md), [decision strategies](strategies.md), [euros of every forecast](euros.md), [data audit](data_audit.md), [decision log](decisions.md), [error log](errors.md), [test catalogue](tests.md).
 
 ## Contents
 
@@ -44,7 +44,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 3.7 Forecast model registry | Done | #26, #27 | Faster Docker job first, in its own pull request (#26: D-059; E-048; T-169, T-170). Registry (#27): D-060, D-061; E-049 to E-052; T-171 to T-185. [registry.md](registry.md) |
 | 4.1 Battery model and optimiser | Done | #28 | D-062; E-053, E-054; T-186 to T-194 (T-87 to T-89 kept). One formulation for forecasts and perfect foresight, battery scenarios, [battery.md](battery.md#6-the-daily-optimiser-step-41) |
 | 4.2 Baseline decision strategies | Done | #29 | D-063, D-064; E-055, E-056; T-195 to T-203. Fixed rule, naive and 7-day mean on validation and diagnostic; test period in step 4.5 (D-064). [strategies.md](strategies.md) |
-| 4.3 Decision backtest in euros | In progress | | D-065, E-057, T-204 to T-209 (results kept in the project folder, a pull request of its own before the euro backtest) |
+| 4.3 Decision backtest in euros | Done | #30, #31 | D-065, D-066; E-057, E-058; T-204 to T-219. Results kept in the project folder (#30); every forecast in euros on validation, both plans: the mean of LEAR, LightGBM and the network makes 148.19 EUR/day (94.2 % of the ceiling, official). [euros.md](euros.md) |
 | 4.4 Deciding with uncertainty | Pending | | |
 | 4.5 Promotion rules for forecast and strategy | Pending | | |
 | 5.1 Orchestrated daily flow | Pending | | |
@@ -292,3 +292,12 @@ Phase F4 turns the forecasts of F3 into battery plans and measures them in euros
 - Step 4.2 closes on validation: the playbook asks for the test period, which D-064 leaves for the final run of step 4.5.
 - Errors: E-055 (two wrong expectations in new tests), E-056 (an import past the feature store, caught by T-86).
 - Decisions D-063, D-064; tests T-195 to T-203 (approved by Juan on 10 December 2026).
+
+### Step 4.3 Decision backtest in euros
+
+- Results kept (D-065, #30): `results.py`, `make results-push` / `make results-pull`; backtest, combine, calibrate, baselines and euros push to the project folder on their own, a backtest also every 10 minutes while it goes. A new machine starts with `make data-pull results-pull`.
+- Code: `battery/euros.py` (the point forecast of each F3 run planned by the optimiser of step 4.1 and settled with the actual prices, next to the baselines of step 4.2, for the reference, 4 MWh and taxed batteries; days a forecast misses are left out for everyone and counted; paired differences with a 7-day moving-block bootstrap; the segments of D-066; MAE against euros; `resettle`). Command `electricity-battery euros`, `make euros PLAN=official`: about a minute per plan. Results in `DATA_DIR/decision/euros/validation_<plan>/`.
+- The forecasts are the best recipe of each family in each plan and the two means of D-053 built from them. The validation runs of F3 were lost with its machine (E-057) and computed again; every MAE is F3's to 0.01 (T-218).
+- Results ([euros.md](euros.md)), validation, reference battery: official plan, `combination_with_mlp` 148.19 EUR/day (94.2 %), `combination_classics` 147.85, the single models 145.06 to 145.90, against 138.42 for the 7-day mean and 132.27 for the naive; fallback plan, 145.10 (92.3 %). Lower MAE goes with more euros across strategies (rank correlation -0.81 official) but not one for one: the 7-day mean has a worse MAE than the naive and earns 6.14 EUR/day more; day by day the MAE explains little of the euros lost.
+- Errors: E-057 (results lost with a machine), E-058 (a rank correlation that failed on ties, caught by T-211); updates of E-040 (two turns cut by service errors stopped the runs; nothing lost) and E-041 (LightGBM started next to the networks again, stopped within a minute).
+- Decisions D-065, D-066; tests T-204 to T-219 (approved by Juan on 10 December 2026). Step 4.3 is done when Juan approves the report.
