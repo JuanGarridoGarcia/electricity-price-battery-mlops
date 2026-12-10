@@ -342,6 +342,12 @@ def _day_frame(
     return frame
 
 
+def member_day(model: Model, rows: pl.DataFrame) -> pl.DataFrame:
+    """A fitted model's forecast for `rows` as a run's day file holds it: the columns that
+    describe each period, the point forecast and the levels (the registry, D-060)."""
+    return _day_frame(rows, forecast_day(model, rows), forecast_quantiles(model, rows), None)
+
+
 def _one_day(
     recipe: Recipe, data: BacktestData, plan: str, day: date, tuning: Mapping[str, Any] | None
 ) -> pl.DataFrame | None:
@@ -860,6 +866,12 @@ class FittedMember:
     name: str
     model: Model
     train: pl.DataFrame
+
+    @property
+    def fitted_on(self) -> date:
+        """The decision day of the fit: the last delivery day it trained on."""
+        last: date = self.train.get_column("delivery_day").max()  # type: ignore[assignment]
+        return last
 
 
 def fitted_members(

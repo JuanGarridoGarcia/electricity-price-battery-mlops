@@ -57,7 +57,11 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-045](#e-045) | 2026-12-09 | 3.6 | The weeks of the permutation importance could run into the locked test period | Fixed |
 | [E-046](#e-046) | 2026-12-09 | 3.6 | Four slips in the new step 3.6 unit tests, caught on their first run | Fixed |
 | [E-047](#e-047) | 2026-12-09 | 3.6 | I told Juan validation had 4 weekday national holidays; it has 7 | Fixed |
-| [E-048](#e-048) | 2026-12-09 | 3.7 | The cloud machine can no longer build the images: its network refuses the Debian mirror | Worked around |
+| [E-048](#e-048) | 2026-12-09 | 3.7 | The cloud machine can no longer build the images: its network refuses the Debian mirror | Fixed |
+| [E-049](#e-049) | 2026-12-09 | 3.7 | I told Juan a registered version would take a few MB before measuring it; it takes 22 MB | Fixed |
+| [E-050](#e-050) | 2026-12-10 | 3.7 | I told Juan the registry would get a new version every week; LEAR is refitted every day, so it gets one every day | Fixed |
+| [E-051](#e-051) | 2026-12-10 | 3.7 | MLflow 3.18 warnings made every registration fail under the tests' warnings-as-errors | Fixed |
+| [E-052](#e-052) | 2026-12-10 | 3.7 | Two slips in the new step 3.7 unit tests and code, caught on their first run | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -539,9 +543,50 @@ Date: 2026-12-09 · Step: 3.6 · Status: Fixed
 <a id="e-048"></a>
 ## E-048. The cloud machine can no longer build the images: its network refuses the Debian mirror
 
-Date: 2026-12-09 · Step: 3.7 · Status: Worked around
+Date: 2026-12-09 · Step: 3.7 · Status: Fixed
 
 - **Symptom**: building the Dockerfile of D-059 on the cloud machine stops at `apt-get install libgomp1` (the system library LightGBM needs, D-046): first "Could not resolve 'deb.debian.org'", then, through the proxy, 405 for plain HTTP and 403 for `deb.debian.org:443`, which the session's network settings do not allow.
 - **Cause**: the cloud machine now reaches the internet only through a proxy that refuses plain HTTP and allows a list of hosts; the Debian mirror is not on it. The images built here until 9 December were built when that host was reachable.
 - **Fix**: none here; the change of D-059 is built and tested by the CI, whose Docker job runs on GitHub's machines with open network access (T-23 to T-30, T-170). Code that does not touch the Dockerfile is not affected: `make check` needs no Docker.
 - **Prevention**: a change to the Dockerfile goes to a pull request and is verified in its CI, and the pull request says so; the host is not routed around.
+- **Correction (2026-12-10)**: on 9 December 2026 at 23:46 Madrid, with Juan's approval, `deb.debian.org` was added to the hosts the cloud environment allows, and the images build here again: apt goes over HTTPS through the proxy (the proxy's CA mounted readable for apt's own user), with a local copy of the Dockerfile that changes only the mirror's scheme. With the libraries' layer in the cache, a change in `src/` rebuilt in 2.6 s, which is what D-059 was for. The Dockerfile in the repository is unchanged.
+
+<a id="e-049"></a>
+## E-049. I told Juan a registered version would take a few MB before measuring it; it takes 22 MB
+
+Date: 2026-12-09 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: while presenting D-060 I wrote to Juan that a version would take "a few MB". Measured on the members fitted for 20 November 2025, it takes about 22 MB (network 14.8, LightGBM 7.1, LEAR 0.2), and with a version every day (E-050) the store would grow by about 8 GB a year per plan without a clean-up.
+- **Cause**: a guess from LEAR's size; the network keeps five seeds and LightGBM seven models of up to 1,000 trees.
+- **Fix**: measured and corrected in the chat before Juan decided; D-060 and D-061 give the measured sizes, and T-182 checks them on real versions (22.6 MB official, 7.6 MB fallback; under 50 MB).
+- **Prevention**: as E-044, a figure given to Juan is measured first, or said to be a guess.
+
+<a id="e-050"></a>
+## E-050. I told Juan the registry would get a new version every week; LEAR is refitted every day, so it gets one every day
+
+Date: 2026-12-10 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: the first card of D-061 described a weekly version and a clean-up keeping the last 12 versions (12 weeks). LEAR is refitted every day (D-045, and the refit policies of step 3.7 show it is worth it), so a new forecaster, and a new version, appears every day: 12 versions would be 12 days.
+- **Cause**: I took LightGBM's weekly refit (D-047) for the whole forecaster's.
+- **Fix**: the card was withdrawn and posted again with daily versions and a clean-up by age (30 days plus the champion, the challenger and the versions a rollback could reach); Juan decided on the corrected card. T-174 checks the calendar of refits member by member.
+- **Prevention**: the pace of a combination is that of its fastest member; checked against each member's recipe before it is written.
+
+<a id="e-051"></a>
+## E-051. MLflow 3.18 warnings made every registration fail under the tests' warnings-as-errors
+
+Date: 2026-12-10 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: the first run of the registry's unit tests failed at the first registration: MLflow 3.18 writes files with `codecs.open`, which Python 3.14 deprecates, and the tests turn every warning into an error (`filterwarnings = error`). Two more warnings appeared on every save ("An input example was not provided", "Failed to infer signature from type hint"), and one on import ("Any type hint is inferred as AnyType").
+- **Cause**: MLflow reads the type hints of the model's `predict` to guess a signature, cannot read a polars frame, and warns inside a filter of its own (`filter_user_warnings_once`) that a caller's filter cannot override; the other warnings come from MLflow's own code.
+- **Fix**: the registry gives the signature itself, so `predict` shows MLflow no type hints to read; the input-example and `codecs.open` warnings are ignored only around the call that saves a version, and the import warning only around the import, each with a comment. Nothing is ignored for the whole test run.
+- **Prevention**: a warning of a library is silenced only where it is raised, with its exact message, never globally (as E-023).
+
+<a id="e-052"></a>
+## E-052. Two slips in the new step 3.7 unit tests and code, caught on their first run
+
+Date: 2026-12-10 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: before the commit, two of the new unit tests failed: (1) T-171 found an empty `mlflow` folder in the data folder when `MLFLOW_TRACKING_URI` pointed elsewhere; (2) T-172 expected the missing columns named as `price_lag1, hour`; the code names them `hour, price_lag1`.
+- **Cause**: (1) the registry created the default folder whenever the store was a SQLite file, also when that file was somewhere else; (2) the test wrote the columns in the order it dropped them, the code in the signature's order.
+- **Fix**: (1) the default folder is created only when no `MLFLOW_TRACKING_URI` is set; (2) the test expects the signature's order, which is the order a person reads in `signature.json`.
+- **Prevention**: as E-046, the expected text of an error message is taken from the rule the code follows (here, the signature's order), not from how the test built its input.

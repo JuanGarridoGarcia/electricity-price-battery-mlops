@@ -54,7 +54,8 @@ ALL = "all days"
 FAMILIES = ("lear", "lightgbm", "mlp")
 NAIVE = "naive_daily"
 NAIVE_QUANTILES = "naive_quantiles"
-NOT_A_CANDIDATE = ("_lear_information", "_calibrated_")  # the ablation; calibrated copies
+# The ablation, calibrated copies and the refit policies of step 3.7 (a pace, not a model).
+NOT_A_CANDIDATE = ("_lear_information", "_calibrated_", "_refit")
 CALENDAR = ("delivery_start", "weekend", "holiday_national")
 
 

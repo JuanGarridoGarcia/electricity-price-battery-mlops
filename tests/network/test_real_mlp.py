@@ -67,8 +67,10 @@ def _mae(name: str, plan: str) -> float:
 
 def best(family: str, plan: str) -> str:
     """The recipe of a family with the lowest validation MAE in `plan` (D-053): `lear`,
-    `lightgbm` (without the ablation) or `mlp`."""
-    names = [n for n in RECIPES if n.startswith(f"{family}_") and n != ABLATION]
+    `lightgbm` (without the ablation) or `mlp`; the refit policies of step 3.7 left out."""
+    names = [
+        n for n in RECIPES if n.startswith(f"{family}_") and n != ABLATION and "_refit" not in n
+    ]
     return min(names, key=lambda n: _mae(n, plan))
 
 

@@ -39,7 +39,8 @@ from electricity_battery.ingest.tables import RawStore
 pytestmark = pytest.mark.network
 DATA = Path(os.environ.get("DATA_DIR", "data"))
 DOCS = Path(__file__).resolve().parents[2] / "docs" / "backtest.md"
-MODELS = sorted(name for name in RECIPES if name.startswith(("lear_", "lightgbm_")))
+# The refit policies of step 3.7 have their own table and test (T-185).
+MODELS = sorted(n for n in RECIPES if n.startswith(("lear_", "lightgbm_")) and "_refit" not in n)
 SAMPLE_DAYS = 3
 
 
