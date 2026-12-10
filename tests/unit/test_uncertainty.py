@@ -309,6 +309,27 @@ def test_t226_bad_scenarios_are_refused(table: pl.DataFrame) -> None:
 
 
 # T-226
+def test_t226_bad_scenario_tables_and_runs_are_refused(tmp_path: Path) -> None:
+    bad: object
+    for bad in ([1.0, 2.0], [[]], [[1.0, float("nan")]], [[1.0, float("inf")]]):
+        with pytest.raises(ValueError, match="scenarios"):
+            optimise_scenarios(bad, 1.0)  # type: ignore[arg-type]
+    with pytest.raises(uncertainty.UncertaintyError, match="not finished"):
+        uncertainty.scenario_tables(tmp_path)
+    (tmp_path / "summary.json").write_text("{}")
+    with pytest.raises(uncertainty.UncertaintyError, match="no scenarios"):
+        uncertainty.scenario_tables(tmp_path)
+    (tmp_path / "scenarios").mkdir()
+    sample = pl.DataFrame(
+        {"delivery_day": [date(2025, 10, 2)], "scenario": [0], "source_day": [date(2025, 9, 1)]}
+    ).with_columns(delivery_start=pl.datetime(2025, 10, 1, 22, time_zone="UTC"), price=pl.lit(5.0))
+    sample.write_parquet(tmp_path / "scenarios" / "2025-10-02.parquet")
+    tables = uncertainty.scenario_tables(tmp_path)
+    assert list(tables) == [date(2025, 10, 2)]
+    assert tables[date(2025, 10, 2)].columns == ["scenario", "delivery_start", "price"]
+
+
+# T-226
 @pytest.mark.parametrize(("day", "count"), [(date(2025, 10, 26), 100), (date(2025, 3, 30), 23)])
 def test_t226_clock_change_days_have_their_own_number_of_periods(day: date, count: int) -> None:
     table = price_table(day, day, wobbly)
@@ -396,6 +417,37 @@ def test_t227_the_test_period_is_locked(
     )
     assert cli.main(["uncertainty", "--period", "test", "--window", "182"]) == 1
     assert "D-039" in capsys.readouterr().err
+
+
+# T-227
+def test_t227_the_command_saves_each_window(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    table = price_table(date(2024, 12, 1), date(2025, 11, 30), wobbly)  # validation
+    actual = baselines.actual_prices(table, date(2025, 10, 1), date(2025, 10, 3))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("RESULTS_COPY", raising=False)
+    monkeypatch.setattr(
+        cli, "read_clean", lambda store: type("C", (), {"table": table, "version": "v"})()
+    )
+    (tmp_path / "spec.json").write_text(json.dumps({"params": {"source": "x"}}))
+    monkeypatch.setattr("electricity_battery.cli.compare.latest_run", lambda *args: tmp_path)
+    monkeypatch.setattr(
+        "electricity_battery.cli.euros.forecast_prices", lambda folder: point_of(actual)
+    )
+    monkeypatch.setattr(
+        "electricity_battery.cli.uncertainty.scenario_tables",
+        lambda folder: scenarios_around(actual, 5),
+    )
+    assert cli.main(["uncertainty", "--plan", "fallback"]) == 0
+    out = capsys.readouterr().out
+    assert "window 56: 3 days" in out
+    assert "window 182: 3 days" in out
+    for window in (56, 182):
+        summary = tmp_path / "decision" / "uncertainty" / f"validation_fallback_w{window}"
+        assert json.loads((summary / "summary.json").read_text())["window"] == window
 
 
 # T-228
