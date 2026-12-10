@@ -19,6 +19,7 @@ from electricity_battery.backtest import (
 from electricity_battery.backtest import engine as backtest
 from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
+from electricity_battery.battery import baselines
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.features.store import build_features
@@ -133,6 +134,23 @@ def _print_copy(report: datacopy.CopyReport, verb: str) -> int:
             file=sys.stderr,
         )
     return 0 if report.ok else 1
+
+
+def _print_baselines(store: RawStore, period: str, plan: str, final: bool) -> int:
+    """The baseline strategies of step 4.2 over a period: euros, capture and cycles."""
+    chosen = PERIODS[period]
+    clean = read_clean(store)
+    run = baselines.run_baselines(clean.table, chosen.first, chosen.last, plan, final=final)
+    folder = baselines.save(run, store.data_dir / "decision" / "baselines", plan, clean.version)
+    print(f"{chosen.name} ({chosen.use}), plan {plan}, {run.days['delivery_day'].n_unique()} days")
+    for row in run.summary.iter_rows(named=True):
+        print(
+            f"  {row['strategy']:<18} {row['euros_per_day']:8.2f} EUR/day  capture "
+            f"{row['capture_rate']:6.1%}  cycles {row['cycles_per_day']:.2f}  losing days "
+            f"{row['losing_days']:5.1%}  worst day {row['worst_day']:8.2f}"
+        )
+    print(f"results in {folder}")
+    return 0
 
 
 def _print_backtest(
@@ -414,6 +432,13 @@ def _parser() -> argparse.ArgumentParser:
     test.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
     test.add_argument("--final", action="store_true", help="the one run on the test period (D-039)")
 
+    base = commands.add_parser(
+        "baselines", help="euros of the baseline decision strategies over a period (step 4.2)"
+    )
+    base.add_argument("--period", choices=list(PERIODS), default="validation")
+    base.add_argument("--plan", choices=sorted(query.PLANS), default="official")
+    base.add_argument("--final", action="store_true", help="the test period (D-039, D-064)")
+
     versus = commands.add_parser(
         "compare", help="Diebold-Mariano test of a recipe against another (step 3.3)"
     )
@@ -568,6 +593,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "backtest":
             plans = args.plan or sorted(query.PLANS)
             return _print_backtest(store, args.recipe, args.period, plans, args.final)
+        if args.command == "baselines":
+            return _print_baselines(store, args.period, args.plan, args.final)
         if args.command == "compare":
             plans = args.plan or sorted(query.PLANS)
             losses = args.loss or ["mae"]
@@ -596,6 +623,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         LandingError,
         CleanError,
         LockedPeriodError,
+        baselines.BaselineError,
         backtest.BacktestError,
         compare.CompareError,
         combine.CombineError,

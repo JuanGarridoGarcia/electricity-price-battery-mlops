@@ -8,7 +8,9 @@ from pathlib import Path
 import polars as pl
 
 from electricity_battery.clean.table import VERSION_KEY, read_clean
-from electricity_battery.features.build import features
+from electricity_battery.features.build import features, recent_prices
+
+__all__ = ["FeatureBuild", "build_features", "features_path", "recent_prices"]
 from electricity_battery.ingest.tables import RawStore
 
 

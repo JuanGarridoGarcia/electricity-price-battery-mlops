@@ -2,7 +2,7 @@
 
 The full detail of the project, one section per step of the playbook: what was built, which decisions and errors came up, which tests cover it and how the step was checked. The [README](../README.md) is the short version; this is the manual. Format decided in [D-022](decisions.md#d-022).
 
-Related documents: [problem and metrics](problem.md), [reference battery](battery.md), [data audit](data_audit.md), [decision log](decisions.md), [error log](errors.md), [test catalogue](tests.md).
+Related documents: [problem and metrics](problem.md), [reference battery](battery.md), [decision strategies](strategies.md), [data audit](data_audit.md), [decision log](decisions.md), [error log](errors.md), [test catalogue](tests.md).
 
 ## Contents
 
@@ -43,7 +43,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 3.6 Model tests and explainability | Done | #25 | D-056 to D-058; E-045 to E-047; T-156 to T-168. Model tests by segment, behaviour tests, explanations (TreeSHAP, integrated gradients by hand), [model card](model_card.md) |
 | 3.7 Forecast model registry | Done | #26, #27 | Faster Docker job first, in its own pull request (#26: D-059; E-048; T-169, T-170). Registry (#27): D-060, D-061; E-049 to E-052; T-171 to T-185. [registry.md](registry.md) |
 | 4.1 Battery model and optimiser | Done | #28 | D-062; E-053, E-054; T-186 to T-194 (T-87 to T-89 kept). One formulation for forecasts and perfect foresight, battery scenarios, [battery.md](battery.md#6-the-daily-optimiser-step-41) |
-| 4.2 Baseline decision strategies | Pending | | |
+| 4.2 Baseline decision strategies | Done | #29 | D-063, D-064; E-055, E-056; T-195 to T-203. Fixed rule, naive and 7-day mean on validation and diagnostic; test period in step 4.5 (D-064). [strategies.md](strategies.md) |
 | 4.3 Decision backtest in euros | Pending | | |
 | 4.4 Deciding with uncertainty | Pending | | |
 | 4.5 Promotion rules for forecast and strategy | Pending | | |
@@ -283,3 +283,11 @@ Phase F4 turns the forecasts of F3 into battery plans and measures them in euros
 - A finding for step 4.4: with one plan for all scenarios, maximising the mean euros over the scenarios gives the plan of the mean price, because the euros are linear in the price (checked: 153.59 EUR both ways on a test day). The value of uncertainty can only come from risk aversion (CVaR) or from bids that depend on the price.
 - Errors: E-053 (a data copy rebuilt from the wrong folder), E-054 (the first tax scenario refunded tax at negative prices).
 - Decision D-062; tests T-186 to T-194 (approved by Juan on 10 December 2026), with T-87 to T-89 kept unchanged as a check of the rewrite.
+
+### Step 4.2 Baseline decision strategies
+
+- Code: `battery/baselines.py` (the fixed rule of D-063, the naive and the 7-day mean from the prices known at the decision time, the actual prices, `run_baselines` with the lock of the test period, `save` and `resettle`), `features/build.py` gains `recent_prices` (the last seven days of each period, looked up as the feature table's lags; the feature table itself does not change), reached through the feature store (T-86), `optimiser.plan_days` keeps each period's length in the plans. Command `electricity-battery baselines`, `make baselines PERIOD=validation`: about 11 s for validation, 34 s for the diagnostic period.
+- Results ([strategies.md](strategies.md)): on validation the ceiling is 157.25 EUR/day, the 7-day mean 138.42 (88.0 %), the fixed rule 133.34 (84.8 %) and the naive 132.27 (84.1 %). A timetable by month is as good as "tomorrow like today"; the fixed rule falls to 78 % on the quarter-hour days.
+- Step 4.2 closes on validation: the playbook asks for the test period, which D-064 leaves for the final run of step 4.5.
+- Errors: E-055 (two wrong expectations in new tests), E-056 (an import past the feature store, caught by T-86).
+- Decisions D-063, D-064; tests T-195 to T-203 (approved by Juan on 10 December 2026).

@@ -75,6 +75,8 @@ Rules (tests T-36 to T-38):
 | [D-060](#d-060) | 2026-12-09 | 3.7 | A registered version is the trained forecaster of one plan: its three fitted members, its signature and its calibration and scenario recipe | Active |
 | [D-061](#d-061) | 2026-12-10 | 3.7 | Promotion fully automatic by rules in the code: technical gates for a new version, shadow evidence for a new recipe; rollback by hand; 30 days kept | Active |
 | [D-062](#d-062) | 2026-12-10 | 4.1 | The battery optimiser is written with HiGHS's own modelling layer; perfect foresight is the same optimiser (C-07) | Active |
+| [D-063](#d-063) | 2026-12-10 | 4.2 | The fixed rule: a timetable by month and hour from the December to November year before | Active |
+| [D-064](#d-064) | 2026-12-10 | 4.2 | Baseline euros on validation now (diagnostic as context); on the test period only once, in step 4.5 | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -760,3 +762,25 @@ Date: 2026-12-10 · Step: 4.1 · Status: Active
 - **Alternatives**: A, keep the hand-written matrix (fastest, 1.4 ms per day, but hard to read and easy to get wrong when CVaR is added); C, cvxpy with HiGHS (the most readable and CVaR in three lines, but 8.3 ms per day and about 165 MB more in the image, three solvers we would not use, over T-26's 3.0 GB budget with the image at 2.96 GB); D, PuLP with HiGHS (readable and light, 3.5 ms, but its version 4 has just changed how variables are created, which broke the first test script).
 - **Why**: Juan chose B: readable equations, no new dependency and the same solver as D-037. Measured on the same day of 96 quarter-hours, all four give the same euros (151.99); time decides nothing, since a whole backtest is minutes with any of them.
 - **Consequences**: `perfect.py` keeps its functions and names but calls the optimiser; over the 3,263 real days the euros are those of the matrix on every day (209.77 EUR/day over F0's 430 days). About 3 ms per day. A plan may charge and discharge in the same period only below about -110 EUR/MWh; it is documented in battery.md, section 6, and counted in every result. Tests T-186 to T-194.
+
+<a id="d-063"></a>
+## D-063. The fixed rule: a timetable by month and hour from the December to November year before
+
+Date: 2026-12-10 · Step: 4.2 · Status: Active
+
+- **Context**: step 4.2 needs a decision strategy with no forecast at all, to answer "how much does a dumb strategy earn?": a model that does not beat it clearly is not worth having. The guide suggests charging in the cheapest hours of a typical profile and selling in the dearest. The question was which rule.
+- **Decision**: a table of the mean price of each month and Madrid clock hour over the December to November year before the strategy's own year (OMIE's price, ESIOS's where OMIE's is missing), as known at 11:00 of the day before that year starts. Each day the optimiser of step 4.1 plans on its month's row, and the plan is settled with the actual prices. The validation period uses December 2023 to November 2024; the test period will use the validation year. Code `battery/baselines.py`.
+- **Alternatives**: A, one timetable for the whole year from the year before (116 EUR/day and 74 % of the ceiling on validation; it ignores that the sun moves with the seasons and makes one cycle a day); C, a timetable rebuilt every day from the mean of the last 28 days (136 EUR/day, 86 %, but it is already a forecast, a moving average, and overlaps with D-005's 7-day mean). A hand-made timetable, charging from 03:00 to 05:00 and selling from 20:00 to 22:00, captured 16 %.
+- **Why**: Juan chose B: the strongest rule that uses no data of its own period, fixed once a year and easy to explain. Measured on validation before choosing: 133 EUR/day and 85 % of the ceiling, the same as the naive forecast (132 EUR/day, 84 %).
+- **Consequences**: the bar for a model is high: a calendar is as good as "tomorrow like today" on validation. Its table is hourly, so it captures less on quarter-hour days (78 % on the 61 of validation). Results in [strategies.md](strategies.md). Tests T-195, T-196.
+
+<a id="d-064"></a>
+## D-064. Baseline euros on validation now (diagnostic as context); on the test period only once, in step 4.5
+
+Date: 2026-12-10 · Step: 4.2 · Status: Active
+
+- **Context**: step 4.2 is done, according to the playbook, with "the euros per day of each strategy in the test period". D-039 locked the test period in the code: it is used once, at the end of step 4.5, with everything chosen. The baselines have no model, as the perfect-foresight ceiling that D-038 looked at on the test period, but they are the bar the promotion rules of step 4.5 will be set against.
+- **Decision**: the baselines are computed and reported on the validation period, and on the diagnostic period (2020 to 2024) as context, never to choose. Their euros on the test period come out once, in the final run of step 4.5, with the models. The `baselines` command refuses the test period without `--final`. The playbook is not changed; the pull request notes that step 4.2 closes on validation.
+- **Alternatives**: B, compute the baselines on the test period now (no model is involved, but knowing their test euros would pull the thresholds of step 4.5 towards those numbers, and the lock would need an exception); C, compute them on the test period and keep them sealed with a fingerprint until step 4.5 (honest, but machinery for the same result as A).
+- **Why**: Juan chose A: the lock keeps no exceptions and nothing is lost, since the test euros arrive with the models in step 4.5.
+- **Consequences**: the test-period figures of [strategies.md](strategies.md) are added in step 4.5. Test T-200.
