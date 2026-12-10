@@ -67,6 +67,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-055](#e-055) | 2026-12-10 | 4.2 | Two slips in the new step 4.2 unit tests, caught on their first run | Fixed |
 | [E-056](#e-056) | 2026-12-10 | 4.2 | T-86 refused the baselines' direct import of the feature builder | Fixed |
 | [E-057](#e-057) | 2026-12-10 | 4.3 | The validation forecasts of F3 were lost with the F3 thread's machine and had to be computed again | Fixed |
+| [E-058](#e-058) | 2026-12-10 | 4.3 | The rank correlation of the euro report failed when two strategies tied | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -474,6 +475,7 @@ Date: 2026-12-09 · Step: 3.4 · Status: Worked around
 - **Cause**: the cloud machine that runs this work is suspended when the conversation goes quiet, and background processes stop with it. I knew it (the same happened during step 3.3, at night) and still gave an end time as if the runs would go on alone.
 - **Fix**: nothing was lost: a run resumes where it stopped (the fix of E-033), in the same folder, and its time counts only the parts that ran. The runs were started again at 13:22 and the session kept active, watching them in 10-minute steps, until they ended.
 - **Prevention**: a long run on the cloud machine goes with an active session that watches it to the end; an end time told to Juan accounts for that.
+- **Update (2026-12-10, step 4.3)**: it happened again without any idle wait of mine: an error of the service that runs Claude cut a turn at 13:06 Madrid, the automatic retry came about 80 minutes later, and by then the machine had restarted and both validation runs had stopped. Nothing computed was lost: the files were still on the machine and copied to the project folder (D-065), and both runs went on from their last day. A run's id includes the commit, so the network's run was resumed from a separate checkout of the commit it started with. Since D-065 the most such a stop can cost is 10 minutes of computing, plus the wait.
 
 <a id="e-041"></a>
 ## E-041. LightGBM started next to a network run oversubscribed the 4 cores and both crawled
@@ -484,6 +486,7 @@ Date: 2026-12-09 · Step: 3.4 · Status: Fixed
 - **Cause**: LightGBM asks for 4 threads (`gbm.THREADS`) and the network run still going asked for 2, on a 4-core machine. OpenMP threads that wait for each other spin, so with more threads than cores both runs slowed far more than in proportion. I had measured the threads of the network alone, not next to LightGBM.
 - **Fix**: the ablation was stopped (it had written nothing) and runs after the networks, alone. The network's official run with extended inputs shared the machine for those 35 minutes, so its measured time is higher than it would be alone; `docs/backtest.md` says so.
 - **Prevention**: runs go side by side only when their threads add up to the cores at most (two networks at 2 threads each); LightGBM runs alone.
+- **Update (2026-12-10, step 4.3)**: I started LightGBM next to two network runs again while regenerating the validation forecasts. I noticed it a minute later on reading this card, before its leak audit had written anything, and stopped it; it runs after the networks, alone. The rule lived only in this card; the notes of the regeneration now list LightGBM last.
 
 <a id="e-042"></a>
 ## E-042. The network with extended inputs gave no forecast on the spring clock-change day
@@ -645,3 +648,13 @@ Date: 2026-12-10 · Step: 4.3 · Status: Fixed
 - **Cause**: results were kept only in `DATA_DIR` of the machine that computed them. D-026 gave the landing files a lasting copy in the project folder, but no rule did the same for results, and nothing reminded to copy them before a thread ended.
 - **Fix**: D-065: `make results-push` / `make results-pull`, and an automatic push when a run finishes and every 10 minutes while a backtest goes. The partial runs being recomputed were copied by hand as soon as the loss was found.
 - **Prevention**: T-204 to T-209 (the copy never loses a file, follows a run that is still going, and a run resumed after a pull gives the same forecasts), and the automatic push itself, which needs no one to remember.
+
+<a id="e-058"></a>
+## E-058. The rank correlation of the euro report failed when two strategies tied
+
+Date: 2026-12-10 · Step: 4.3 · Status: Fixed
+
+- **Symptom**: before the commit, T-211 failed: saving a euro run stopped with numpy's "invalid value encountered in divide" while computing the rank correlation between MAE and euros.
+- **Cause**: the correlation was computed with `numpy.corrcoef` on ranks. In the test a forecast shifted by a constant gave the same plans as the naive, so with so few strategies a column of ranks could have no spread and the correlation divided by zero, which the tests treat as an error.
+- **Fix**: the correlation is polars' Spearman correlation, which gives an empty value instead of failing; the report writes it as missing.
+- **Prevention**: T-211 itself, which caught it.
