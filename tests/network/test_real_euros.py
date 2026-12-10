@@ -33,8 +33,8 @@ F3_MAE = {
         "combination_with_mlp": 11.54,
     },
     "fallback": {
-        "lear_ensemble": 16.73,
-        "lightgbm_from_2023": 17.24,
+        "lear_from_2023": 16.69,
+        "lightgbm_from_2019_weighted": 17.05,
         "mlp_extended_from_2019": 16.30,
         "combination_classics": 16.10,
         "combination_with_mlp": 15.67,

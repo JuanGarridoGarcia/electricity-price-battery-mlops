@@ -31,7 +31,8 @@ from electricity_battery.battery.model import FOUR_HOURS, REFERENCE, TAXED, Batt
 from electricity_battery.battery.optimiser import plan_days, settle
 
 BATTERIES: dict[str, Battery] = {"reference": REFERENCE, "four_hours": FOUR_HOURS, "taxed": TAXED}
-# The forecast runs of F3 compared in euros, by plan (D-051: the network of each plan).
+# The forecast runs of F3 compared in euros, by plan: the best recipe of each family in that
+# plan (docs/backtest.md) and the two combinations of D-053 built from them.
 FORECASTS = {
     "official": (
         "lear_ensemble",
@@ -41,8 +42,8 @@ FORECASTS = {
         "combination_with_mlp",
     ),
     "fallback": (
-        "lear_ensemble",
-        "lightgbm_from_2023",
+        "lear_from_2023",
+        "lightgbm_from_2019_weighted",
         "mlp_extended_from_2019",
         "combination_classics",
         "combination_with_mlp",
@@ -349,8 +350,10 @@ def resettle(plans: pl.DataFrame, batteries: Mapping[str, Battery] = BATTERIES) 
 def report(run: EuroRun, tags: pl.DataFrame) -> dict[str, object]:
     """Everything docs/euros.md shows, as one JSON-ready dictionary."""
     strategies = run.days["strategy"].unique(maintain_order=True).to_list()
-    compared = [s for s in strategies if s != "perfect_foresight"]
-    pairs = [paired(run.days, a, b) for i, a in enumerate(compared) for b in compared[i + 1 :]]
+    forecasts = [s for s in strategies if s not in baselines.STRATEGIES]
+    pairs = [paired(run.days, f, b) for f in forecasts for b in ("naive", "fixed_rule", "mean7")]
+    pairs += [paired(run.days, a, b) for i, a in enumerate(forecasts) for b in forecasts[i + 1 :]]
+    pairs += [paired(run.days, a, "naive") for a in ("fixed_rule", "mean7")]
     table = mae_and_euros(run.plans, run.days)
     return {
         "period": run.period,
