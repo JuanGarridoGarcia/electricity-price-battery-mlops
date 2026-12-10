@@ -65,4 +65,5 @@ What makes the model acceptable, run automatically (`make model-check` and the n
 - **Late or missing inputs**: if REE's forecasts are not out by 11:30 the fallback plan is used (MAE 15.48 instead of 11.52, D-031); a missing input leaves the models without a forecast for the periods it feeds.
 - **A change of market rules** (a new regime like the switch to quarter-hours) is only learnt as days pile up; the scenarios only draw shapes of past days.
 - **Drift**: the members are refitted weekly or daily, but a long change of the market (gas, solar growth) moves the errors; phase 6 watches them.
+- **A broken refit**: a new version is registered every day; it forecasts only after it passes the gates of D-061 (it loads, reads the same columns, gives a whole day with levels in order and stays within 25 EUR/MWh of the champion), otherwise the champion of the day before stays and the reason is recorded. A person can go back to an earlier champion ([registry.md](registry.md)).
 - **Price taker**: a large battery would move the price it is paid; the euros assume it does not ([problem.md](problem.md)).

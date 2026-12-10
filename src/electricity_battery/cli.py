@@ -305,6 +305,74 @@ def _print_track(store: RawStore) -> int:
     return 0
 
 
+def _print_registry(store: RawStore, args: argparse.Namespace) -> int:
+    """The `registry` commands (D-060, D-061). Imported here: MLflow takes seconds to load."""
+    from electricity_battery.registry import forecaster as fc
+    from electricity_battery.registry import store as registry
+
+    reg = registry.Registry(store.data_dir)
+    today = datetime.now(MADRID).date()
+    try:
+        if args.action == "status":
+            for plan in args.plan or sorted(query.PLANS):
+                state = reg.status(plan)
+                print(f"{state['model']}: champion {state['champion']}, challenger "
+                      f"{state['challenger']}, frozen {state['frozen']}, versions "
+                      f"{state['versions']}")  # fmt: skip
+                for move in state["moves"]:
+                    print(f"  {move['at']} {move['action']} {move['from']} -> {move['to']} "
+                          f"by {move['by']}: {move['why']}")  # fmt: skip
+            return 0
+        if args.action == "rollback":
+            version = reg.rollback(args.plan, args.reason)
+            print(f"{registry.model_name(args.plan)}: champion back to version {version}; "
+                  "automatic promotion frozen until `registry unfreeze`")  # fmt: skip
+            return 0
+        if args.action == "unfreeze":
+            reg.unfreeze(args.plan, args.reason)
+            print(f"{registry.model_name(args.plan)}: automatic promotion on again")
+            return 0
+        if args.action == "promote":
+            reg.promote(args.plan, args.version, args.reason)
+            print(f"{registry.model_name(args.plan)}: champion is version {args.version}")
+            return 0
+        if args.action == "cleanup":
+            removed = reg.cleanup(args.plan, args.today or today, args.keep_days)
+            print(f"{registry.model_name(args.plan)}: removed versions {removed}")
+            return 0
+        data = backtest.load_data(store)
+        if args.action == "predict":
+            rows = backtest.prediction_rows(data, args.day, args.plan)
+            alias = None if args.version is not None else (args.alias or "champion")
+            forecast = reg.load(args.plan, alias=alias, version=args.version).predict(rows)
+            print(forecast.select("delivery_start", "prediction", "q05", "q50", "q95"))
+            return 0
+        if args.action == "register":
+            day = args.day or today
+            previous = (reg.load(args.plan, alias="champion")
+                        if reg.alias(args.plan, "champion") is not None else None)  # fmt: skip
+            made = fc.fit(data, fc.FORECASTERS[args.plan], day, RECIPES, previous,
+                          final=args.final)  # fmt: skip
+            version = reg.register(made, data_version=data.version, commit=backtest.git_commit())
+            print(f"{registry.model_name(args.plan)}: registered version {version} "
+                  f"({made.describe()['parts']})")  # fmt: skip
+            if not args.auto:
+                return 0
+        else:
+            version = args.version
+        tags = reg.tags(args.plan, version)
+        rows = backtest.prediction_rows(data, date.fromisoformat(tags["decision_day"]), args.plan)
+        result = registry.auto_promote(reg, args.plan, version, rows)
+        for gate in result.gates:
+            print(f"  {'ok  ' if gate.passed else 'FAIL'} {gate.name}: {gate.detail}")
+        print(f"{registry.model_name(args.plan)} version {version}: {result.action}"
+              + (f" ({'; '.join(result.reasons)})" if result.reasons else ""))  # fmt: skip
+        return 1 if result.action == "kept" else 0
+    except fc.RegistryError as error:
+        print(f"registry {args.action} failed: {error}", file=sys.stderr)
+        return 1
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="electricity-battery")
     commands = parser.add_subparsers(dest="command")
@@ -391,6 +459,40 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
 
     commands.add_parser("track", help="log every backtest run folder in MLflow (D-042)")
+
+    reg = commands.add_parser("registry", help="the registry of the forecasters (D-060, D-061)")
+    actions = reg.add_subparsers(dest="action", required=True)
+    plans = sorted(query.PLANS)
+    register = actions.add_parser("register", help="fit a plan's forecaster and register it")
+    register.add_argument("--plan", choices=plans, required=True)
+    register.add_argument("--day", type=_day, help="decision day (default: today, Madrid)")
+    register.add_argument("--final", action="store_true", help="a day of the test period (D-039)")
+    register.add_argument("--auto", action="store_true", help="then apply the automatic promotion")
+    auto = actions.add_parser("auto", help="the automatic promotion of a version (D-061)")
+    auto.add_argument("--plan", choices=plans, required=True)
+    auto.add_argument("--version", type=int, required=True)
+    promote = actions.add_parser("promote", help="make a version the champion by hand")
+    promote.add_argument("--plan", choices=plans, required=True)
+    promote.add_argument("--version", type=int, required=True)
+    promote.add_argument("--reason", required=True)
+    back = actions.add_parser("rollback", help="back to the previous champion, and freeze")
+    back.add_argument("--plan", choices=plans, required=True)
+    back.add_argument("--reason", required=True)
+    thaw = actions.add_parser("unfreeze", help="let new versions be promoted on their own again")
+    thaw.add_argument("--plan", choices=plans, required=True)
+    thaw.add_argument("--reason", required=True)
+    status = actions.add_parser("status", help="champion, challenger, frozen and last moves")
+    status.add_argument("--plan", choices=plans, action="append", help="default: both")
+    clean = actions.add_parser("cleanup", help="remove versions older than the days kept")
+    clean.add_argument("--plan", choices=plans, required=True)
+    clean.add_argument("--today", type=_day, help="default: today, Madrid")
+    clean.add_argument("--keep-days", type=int, default=30)
+    show = actions.add_parser("predict", help="forecast a decision day with a version")
+    show.add_argument("--plan", choices=plans, required=True)
+    show.add_argument("--day", type=_day, required=True, help="decision day")
+    which = show.add_mutually_exclusive_group()
+    which.add_argument("--alias", choices=["champion", "challenger"])
+    which.add_argument("--version", type=int)
 
     push = commands.add_parser("data-push", help="copy new landing files to a lasting folder")
     push.add_argument("--to", dest="copy", type=Path, required=True)
@@ -481,6 +583,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print_model_check(store, args.candidate, args.window, args.period, plans)
         if args.command == "track":
             return _print_track(store)
+        if args.command == "registry":
+            return _print_registry(store, args)
         if args.command == "data-push":
             return _print_copy(datacopy.push(store.landing.root, args.copy), "pushed")
         if args.command == "data-pull":

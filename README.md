@@ -14,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phases F0 (framing), F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) and F2 (data: daily ingestion, validation, knowledge times, features and exploration) are done. Phase F3 (forecasting) is under way: step 3.1, the rolling-origin backtest that replays each day with only what was known at decision time, with the test period locked in the code ([backtest.md](docs/backtest.md)), is done; step 3.2, the baselines (daily, weekly, mixed and probabilistic naive) with every run tracked in MLflow, is done; step 3.3, the strong classical models (LEAR as published, and quantile LightGBM tuned inside the recipe) compared with the naive by a Diebold-Mariano test, is done; step 3.4, a quantile neural network written by hand in PyTorch, compared with them and combined with them, is done; step 3.5, conformal calibration of the ranges and scenarios of whole days for the battery, is done; step 3.6, model tests by segment and of behaviour, explanations of each forecast and the [model card](docs/model_card.md), is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phases F0 (framing), F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) and F2 (data: daily ingestion, validation, knowledge times, features and exploration) are done. Phase F3 (forecasting) is under way: step 3.1, the rolling-origin backtest that replays each day with only what was known at decision time, with the test period locked in the code ([backtest.md](docs/backtest.md)), is done; step 3.2, the baselines (daily, weekly, mixed and probabilistic naive) with every run tracked in MLflow, is done; step 3.3, the strong classical models (LEAR as published, and quantile LightGBM tuned inside the recipe) compared with the naive by a Diebold-Mariano test, is done; step 3.4, a quantile neural network written by hand in PyTorch, compared with them and combined with them, is done; step 3.5, conformal calibration of the ranges and scenarios of whole days for the battery, is done; step 3.6, model tests by segment and of behaviour, explanations of each forecast and the [model card](docs/model_card.md), is done; step 3.7, the [registry](docs/registry.md) of the trained forecasters with fully automatic promotion by rules in the code and rollback by hand, is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
@@ -53,6 +53,7 @@ make compare RECIPE=lear_1092                        # better than the naive by 
 make combine NAME=combination_classics MEMBERS="lear_ensemble lightgbm_from_2023" PLAN=official  # mean of runs (step 3.4)
 make calibrate RECIPE=combination_with_mlp PLAN=official   # honest ranges and 100 scenarios a day (step 3.5)
 make model-check PLAN=official   # model tests by segment of the candidate (step 3.6)
+make registry ARGS="status"      # champion, challenger and last moves of each plan (step 3.7)
 make raw                                      # rebuild the tables from the downloaded files
 ```
 

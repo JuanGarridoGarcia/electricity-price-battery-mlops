@@ -20,6 +20,8 @@ from typing import Any
 
 # MLflow prints a hint for coding assistants on import; it means nothing to a person here.
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+# MLflow 3 sends usage data to its makers by default; this system shares nothing (T-181).
+os.environ["MLFLOW_DISABLE_TELEMETRY"] = "true"
 
 from mlflow.entities import Metric, Param
 from mlflow.tracking import MlflowClient
