@@ -390,13 +390,13 @@ def auto_promote(registry: Registry, plan: str, version: int, rows: pl.DataFrame
 def promote_challenger(
     registry: Registry, plan: str, evidence: rules.ChallengerEvidence
 ) -> tuple[str, list[str]]:
-    """Apply the challenger's rule (D-061): promote it when the evidence says so."""
+    """Apply the challenger's rule (D-068): promote it when the evidence says so."""
     challenger = registry.alias(plan, CHALLENGER)
     if challenger is None:
         return "keep", ["there is no challenger"]
     verdict, reasons = rules.challenger_verdict(evidence)
     if verdict == "promote":
-        registry.promote(plan, challenger, "automatic: the challenger met the rules of D-061")
+        registry.promote(plan, challenger, "automatic: the challenger met the rules of D-068")
     return verdict, reasons
 
 

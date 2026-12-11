@@ -1,13 +1,15 @@
-"""The rules of D-061 as code, with no MLflow: gates, challenger, rollback and clean-up.
+"""The rules of D-061 and D-068 as code, with no MLflow: gates, challenger, rollback and clean-up.
 
 - **Gates** (test T-173): a new version of the champion's recipe becomes champion on its own
   only if it loads by its number, has the champion's signature, forecasts the next day with
   no gaps and levels in order, and stays within `DISTANCE_LIMIT` EUR/MWh of the champion's
   forecast on average. They catch a broken refit; quality is judged by the backtest of the
   recipe (fresh models beat old ones by more than noise: step 3.7, `docs/backtest.md`).
-- **Challenger** (test T-176): a new recipe becomes champion when it beats the champion in a
-  backtest by more than noise on days not used to choose it, passes the model tests of
-  D-056, and has `SHADOW_DAYS` days in shadow with an MAE at most `SHADOW_MARGIN` worse.
+- **Challenger** (D-068, test T-231): a new recipe becomes champion when, over a year of
+  backtest days not used to choose it, it earns more euros than the champion by more than
+  noise, errs at most 5 % more, holds its 80 % interval 77 to 83 % of the time and passes the
+  model tests of D-056, and then does not lose euros clearly in `SHADOW_DAYS` days of shadow.
+  It replaces D-061's rule on the MAE: euros decide (D-005).
 - **Rollback** (test T-175): back to the champion before the current one, never to a version
   that was not champion; two rollbacks go back two champions.
 - **Clean-up** (test T-177): versions older than `KEEP_DAYS` go, except the champion, the
@@ -26,8 +28,9 @@ from electricity_battery.registry.forecaster import Forecaster
 
 DISTANCE_LIMIT = 25.0  # EUR/MWh, mean absolute gap to the champion's forecast
 SHADOW_DAYS = 56  # 8 weeks
-SHADOW_MARGIN = 0.10
-P_VALUE = 0.05
+EVALUATION_DAYS = 365  # D-068: a year of backtest days the challenger was not chosen on
+MAE_MARGIN = 0.05  # D-068: at most 5 % above the champion's MAE
+COVERAGE_80 = (0.77, 0.83)  # D-068: the calibrated 80 % interval holds 77 to 83 %
 KEEP_DAYS = 30
 
 PROMOTE, ROLLBACK, CHALLENGER, KEPT, FREEZE, UNFREEZE, REMOVED = (
@@ -96,28 +99,57 @@ def same_recipe(a: Mapping[str, str], b: Mapping[str, str]) -> bool:
 
 @dataclass(frozen=True)
 class ChallengerEvidence:
-    """What the challenger's rule reads. The backtest compares the two recipes on days not
-    used to choose the challenger (the days since the champion went live, or a period kept
-    aside); `backtest_gain` is the champion's MAE minus the challenger's."""
+    """What the challenger's rule of D-068 reads. The euros compare the challenger's plans
+    with the champion's on the same days of an evaluation period it was not chosen on (a
+    year of backtest), paired, with the 95 % interval of the block bootstrap of step 4.3;
+    the MAE is over the same days; the coverage is that of the challenger's calibrated 80 %
+    interval; the shadow is the live comparison of phase F6 (`shadow_euros_high` is the top
+    of the interval of the challenger's euros minus the champion's in shadow)."""
 
-    backtest_gain: float
-    backtest_p: float
+    days: int
+    euros_gain: float
+    euros_low: float
+    euros_high: float
+    challenger_mae: float
+    champion_mae: float
+    coverage_80: float
     model_tests_passed: bool
     shadow_days: int
-    shadow_mae: float
-    champion_mae: float
+    shadow_euros_high: float
+
+
+def requirements(days: int, coverage_80: float, model_tests_passed: bool) -> list[str]:
+    """The reasons a forecast fails the requirements every champion meets (D-068): a year
+    of evaluation days, an honest 80 % interval and the model tests of D-056."""
+    reasons = []
+    if days < EVALUATION_DAYS:
+        reasons.append(f"{days} of {EVALUATION_DAYS} evaluation days")
+    if not COVERAGE_80[0] - 1e-9 <= coverage_80 <= COVERAGE_80[1] + 1e-9:
+        low, high = COVERAGE_80
+        reasons.append(f"80 % interval held {coverage_80:.1%}, outside {low:.0%} to {high:.0%}")
+    if not model_tests_passed:
+        reasons.append("the model tests of D-056 failed")
+    return reasons
 
 
 def challenger_verdict(e: ChallengerEvidence) -> tuple[str, list[str]]:
-    """`promote`, `wait` (too few days in shadow) or `keep` (the champion stays), with the
-    reasons (test T-176)."""
-    reasons = []
-    if not (e.backtest_gain > 0 and e.backtest_p < P_VALUE):
-        reasons.append(f"backtest gain {e.backtest_gain:+.2f} with p {e.backtest_p:.3f}")
-    if not e.model_tests_passed:
-        reasons.append("the model tests of D-056 failed")
-    if e.shadow_days >= SHADOW_DAYS and e.shadow_mae > (1 + SHADOW_MARGIN) * e.champion_mae:
-        reasons.append(f"shadow MAE {e.shadow_mae:.2f} against {e.champion_mae:.2f}")
+    """`promote`, `wait` (too few days in shadow) or `keep` (the champion stays), with every
+    reason at once (D-068, test T-231). The challenger must earn more euros than the
+    champion by more than noise, err at most `MAE_MARGIN` more, meet the requirements and,
+    after `SHADOW_DAYS` days in shadow, not lose euros clearly there."""
+    reasons = requirements(e.days, e.coverage_80, e.model_tests_passed)
+    if not e.euros_low > 0:
+        reasons.insert(
+            0,
+            f"euros {e.euros_gain:+.2f} EUR/day, interval [{e.euros_low:.2f}; "
+            f"{e.euros_high:.2f}] not above 0",
+        )
+    if e.challenger_mae > (1 + MAE_MARGIN) * e.champion_mae + 1e-9:
+        reasons.append(f"MAE {e.challenger_mae:.2f} against the champion's {e.champion_mae:.2f}")
+    if e.shadow_days >= SHADOW_DAYS and e.shadow_euros_high < 0:
+        reasons.append(
+            f"in shadow it loses euros clearly (top of the interval {e.shadow_euros_high:.2f})"
+        )
     if reasons:
         return "keep", reasons
     if e.shadow_days < SHADOW_DAYS:

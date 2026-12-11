@@ -54,16 +54,21 @@ A version of another recipe or model format is never promoted by the gates: it b
 
 ## Promotion of a challenger
 
-A challenger becomes the champion on its own when all of these hold:
+A challenger becomes the champion on its own when all of these hold (D-068, which replaces
+the rule on the MAE of D-061: euros decide, D-005):
 
-1. in the backtest it beats the champion's recipe on days that were not used to choose it,
-   with a Diebold-Mariano p-value below 0.05;
-2. it passes the model tests of step 3.6 (D-056);
-3. it has run in shadow for at least 56 days, with a mean absolute error at most 10 % above
-   the champion's on the same days.
+1. over a year (365 days) of backtest days it was not chosen on, its plans earn more euros
+   than the champion's, with the 95 % interval of the paired block bootstrap of step 4.3
+   above 0;
+2. its MAE on the same days is at most 5 % above the champion's;
+3. its calibrated 80 % interval holds the price 77 to 83 % of the time;
+4. it passes the model tests of step 3.6 (D-056);
+5. after at least 56 days in shadow, it does not lose euros clearly there.
 
-The shadow evidence is gathered by the monitoring of phase F6. The rule itself is in
-`registry/rules.py` (`challenger_verdict`, test T-176).
+Euros are noisy, so the proof comes from the year of backtest; the shadow is a check. The
+shadow evidence is gathered by the monitoring of phase F6. The rule itself is in
+`registry/rules.py` (`challenger_verdict`, test T-231); the first champion and how every
+other forecast fares as a challenger are in [promotion.md](promotion.md).
 
 ## What a person can do
 
