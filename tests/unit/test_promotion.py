@@ -134,6 +134,48 @@ def test_t233_no_eligible_forecast_means_no_champion_with_the_reasons() -> None:
     assert promotion.first_champion(promotion.candidates(short, MAE, COVERAGE, TESTS))[0] is None
 
 
+def test_t233_the_command_chooses_saves_and_judges_from_saved_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("RESULTS_COPY", raising=False)
+    assert cli.main(["promotion", "--plan", "official"]) == 1
+    assert "no euro run" in capsys.readouterr().err
+    saved = tmp_path / "decision" / "euros" / "validation_official"
+    saved.mkdir(parents=True)
+    euro_days(SERIES).write_parquet(saved / "days.parquet")
+    rows = [{"strategy": n, "mae": m} for n, m in (MAE | {"naive": 20.3, "mean7": 24.3}).items()]
+    (saved / "summary.json").write_text(json.dumps({"mae_and_euros": rows}))
+
+    def run(root: Path, recipe: str, plan: str, period: str) -> Path:
+        folder = tmp_path / "runs" / recipe
+        folder.mkdir(parents=True, exist_ok=True)
+        held = {"calibrated_days": {"overall": {"interval_80": 0.80}}}
+        (folder / "summary.json").write_text(json.dumps(held))
+        return folder
+
+    monkeypatch.setattr("electricity_battery.cli.compare.latest_run", run)
+    monkeypatch.setattr("electricity_battery.cli.backtest.load_data", lambda store: None)
+    monkeypatch.setattr("electricity_battery.cli.backtest.calendar", lambda data, plan: None)
+    monkeypatch.setattr("electricity_battery.cli.model_tests.best_recipe", lambda *a: "best")
+    monkeypatch.setattr("electricity_battery.cli.model_tests.check_runs", lambda f, *a: f)
+    monkeypatch.setattr(
+        "electricity_battery.cli.model_tests.passed", lambda f: "close" not in f.name
+    )
+    assert cli.main(["promotion", "--plan", "official"]) == 0
+    out = capsys.readouterr().out
+    assert "official: champion champion (best baseline mean7)" in out
+    summary = json.loads(
+        (tmp_path / "decision" / "promotion" / "validation_official" / "summary.json").read_text()
+    )
+    by_name = {r["name"]: r for r in summary["candidates"]}
+    assert set(by_name) == set(NAMES)
+    assert by_name["close"]["reasons"] == ["the model tests of D-056 failed"]
+    assert by_name["champion"]["coverage_80"] == 0.80
+    assert {v["challenger"] for v in summary["challengers"]} == {"close", "weak"}
+    assert summary["sources"]["close"] == "close_calibrated_w182"
+
+
 # T-235
 def test_t235_a_challenger_that_wins_euros_but_breaks_the_calibration_stays_out() -> None:
     days = euro_days({**SERIES, "rich": SERIES["champion"] + 8.0})

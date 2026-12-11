@@ -66,20 +66,72 @@ Every other forecast as a challenger against the champion (before any shadow):
 
 ## 3. The champion on the test period
 
-The test period (1 December 2025 to 30 November 2026) was locked since step 3.1 (D-039) and is used once, for the champion only, with nothing chosen on it: the champion, its three members, the baselines and the ceiling, in both plans. If it goes badly it is reported and nothing changes. A second run refuses to write over the first (T-236). Every run that touched the test period is in [test_runs.md](test_runs.md). Command `electricity-battery final --plan official --final`; results in `decision/final/test_<plan>/`.
+The test period (1 December 2025 to 30 November 2026) was locked since step 3.1 (D-039) and is used once, for the champion only, with nothing chosen on it: the champion, its three members, the baselines and the ceiling, in both plans. If it goes badly it is reported and nothing changes. A second run refuses to write over the first (T-236). Every backtest that touched the test period is in [test_runs.md](test_runs.md) (the six member runs; the means, their calibration and this euro run only read those forecasts, so the engine logs no line for them). Command `electricity-battery final --plan official --final`; results in `decision/final/test_<plan>/`.
 
 ### Official plan (11:00)
 
 <!-- final official -->
 
+| Strategy | EUR/day | Capture | MAE (EUR/MWh) | Cycles/day | Worst day (EUR) |
+|---|---|---|---|---|---|
+| `perfect_foresight` | 216.59 | 100.0 % | - | 1.36 | 0.25 |
+| `fixed_rule` | 188.35 | 87.0 % | 57.59 | 1.46 | -50.18 |
+| `naive` | 186.41 | 86.1 % | 22.93 | 1.35 | -69.66 |
+| `mean7` | 195.04 | 90.1 % | 26.07 | 1.40 | -59.18 |
+| `lear_ensemble` | 202.93 | 93.7 % | 17.08 | 1.39 | -55.12 |
+| `lightgbm_from_2023` | 198.42 | 91.6 % | 14.52 | 1.39 | -46.26 |
+| `mlp_lear_inputs_from_2019` | 199.76 | 92.2 % | 16.99 | 1.37 | -48.99 |
+| `combination_with_mlp` | 203.60 | 94.0 % | 15.14 | 1.38 | -39.90 |
+
 <!-- final paired official -->
+
+| Champion against | EUR/day | 95 % interval | Clear |
+|---|---|---|---|
+| `fixed_rule` | 15.25 | [11.72; 19.02] | yes |
+| `naive` | 17.19 | [11.29; 22.73] | yes |
+| `mean7` | 8.56 | [5.85; 11.28] | yes |
 
 ### Fallback plan (10:00)
 
 <!-- final fallback -->
 
+| Strategy | EUR/day | Capture | MAE (EUR/MWh) | Cycles/day | Worst day (EUR) |
+|---|---|---|---|---|---|
+| `perfect_foresight` | 216.59 | 100.0 % | - | 1.36 | 0.25 |
+| `fixed_rule` | 188.35 | 87.0 % | 57.59 | 1.46 | -50.18 |
+| `naive` | 186.41 | 86.1 % | 22.93 | 1.35 | -69.66 |
+| `mean7` | 195.04 | 90.1 % | 26.07 | 1.40 | -59.18 |
+| `lear_from_2023` | 197.45 | 91.2 % | 20.32 | 1.44 | -42.39 |
+| `lightgbm_from_2019_weighted` | 191.02 | 88.2 % | 20.53 | 1.32 | -75.25 |
+| `mlp_extended_from_2019` | 194.36 | 89.7 % | 21.90 | 1.41 | -48.84 |
+| `combination_with_mlp` | 198.40 | 91.6 % | 19.57 | 1.39 | -50.66 |
+
 <!-- final paired fallback -->
+
+| Champion against | EUR/day | 95 % interval | Clear |
+|---|---|---|---|
+| `fixed_rule` | 10.06 | [7.04; 13.35] | yes |
+| `naive` | 11.99 | [7.22; 16.20] | yes |
+| `mean7` | 3.36 | [1.62; 5.12] | yes |
 
 ## 4. What the test says
 
-To be written from the run.
+Read against validation (step 4.3, [euros.md](euros.md)), reference battery; nothing below was used to choose anything.
+
+| | Validation, official | Test, official | Validation, fallback | Test, fallback |
+|---|---|---|---|---|
+| Ceiling (perfect foresight), EUR/day | 157.25 | 216.59 | 157.25 | 216.59 |
+| Champion, EUR/day | 148.19 | 203.60 | 145.10 | 198.40 |
+| Champion, share of the ceiling | 94.2 % | 94.0 % | 92.3 % | 91.6 % |
+| Champion against `mean7`, EUR/day | +9.78 [7.19; 12.33] | +8.56 [5.85; 11.28] | +6.68 [4.32; 9.04] | +3.36 [1.62; 5.12] |
+| Champion's MAE (EUR/MWh) | 11.54 | 15.14 | 15.67 | 19.57 |
+| Naive forecast's MAE (EUR/MWh) | 20.29 | 22.93 | 20.29 | 22.93 |
+| Calibrated 80 % interval held | 79.4 % | 78.8 % | 78.4 % | 77.5 % |
+
+1. **The share of the ceiling holds.** The test year pays more (the ceiling is 38 % higher, with wider daily spreads), and the champion keeps 94.0 % of it in the official plan (94.2 % on validation) and 91.6 % in the fallback plan (92.3 %). The same holds for the other batteries: 96.5 % with 4 MWh and 93.8 % with the tax, official plan.
+2. **It beats every baseline clearly**, in both plans: +8.56 EUR/day against the 7-day mean in the official plan, about 3,100 EUR over the year for this 1 MW battery. In the fallback plan the margin over the 7-day mean is smaller, +3.36, still with its interval above 0.
+3. **The error grows, the euros do not fall.** The MAE rises from 11.54 to 15.14 EUR/MWh (the naive forecast's from 20.29 to 22.93): the test year is harder to forecast, even relative to the naive. The share of the ceiling does not move, which is again the lesson of step 4.3: the battery needs the shape of the day more than its level.
+4. **Calibration holds**, 78.8 % and 77.5 %, inside the 77 to 83 % that D-068 asks; the fallback plan is near the lower edge.
+5. **Seen, not acted on.** On the test year LightGBM alone has a lower MAE than the champion (14.52 against 15.14) and earns 5.18 EUR/day less; LEAR alone earns 0.67 EUR/day less. The champion also has the mildest worst day of every strategy but the ceiling (-39.90 EUR, official). None of this changes the champion: choosing with the test would spend it (D-039, D-069). From now on a challenger is judged on new days, with the rule of section 1.
+
+The figure to quote is therefore the test's: **203.60 EUR/day, 94.0 % of perfect foresight, +8.56 EUR/day over the best simple rule**, official plan, reference battery, 1 December 2025 to 30 November 2026.

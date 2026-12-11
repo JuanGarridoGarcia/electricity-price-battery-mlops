@@ -24,6 +24,7 @@ Work in progress. Phases F0 (framing), F1 (foundations: repository, code quality
 | [docs/strategies.md](docs/strategies.md) | The decision strategies (fixed rule, naive, 7-day mean, perfect foresight) and their euros |
 | [docs/euros.md](docs/euros.md) | Every forecast in euros: capture of the ceiling, paired comparisons, segments, MAE against euros (step 4.3) |
 | [docs/uncertainty.md](docs/uncertainty.md) | Deciding with the scenarios: the mean and the CVaR against the point forecast, in euros (step 4.4) |
+| [docs/promotion.md](docs/promotion.md) | The promotion rule in euros, the first champion and its one run on the test period (step 4.5) |
 | [docs/data_audit.md](docs/data_audit.md) | Data sources, terms of use, when each value is known, quality checks and market regimes |
 | [docs/decisions.md](docs/decisions.md) | Every design decision and why |
 | [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |

@@ -125,10 +125,11 @@ def test_t237_the_test_run_gives_back_its_euros(plan: str) -> None:
 @pytest.mark.parametrize("plan", PLANS)
 def test_t237_the_test_mae_is_the_backtests(plan: str) -> None:
     saved = _summary("final", plan)
-    mae = {r["strategy"]: r["mae"] for r in saved["mae_and_euros"]}
     recipe = fc.FORECASTERS[plan]
-    assert set(mae) == {recipe.name, *recipe.members}
-    if saved["excluded_days"]:
+    forecasts = {recipe.name, *recipe.members}
+    mae = {r["strategy"]: r["mae"] for r in saved["mae_and_euros"] if r["strategy"] in forecasts}
+    assert set(mae) == forecasts
+    if any(saved["excluded_days"].values()):
         pytest.skip("days were left out: the MAE is over fewer days than the backtest")
     for name, value in mae.items():
         folder = compare.latest_run(DATA / "backtests", name, plan, TEST.name)

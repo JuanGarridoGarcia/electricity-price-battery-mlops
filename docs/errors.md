@@ -72,7 +72,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-060](#e-060) | 2026-12-10 | 4.4 | The CVaR hand case of T-223 was presented to Juan with a wrong switch point, and T-222 without its limit under the tax | Fixed |
 | [E-061](#e-061) | 2026-12-10 | 4.4 | Four wrong expectations in the new tests of step 4.4 | Fixed |
 | [E-062](#e-062) | 2026-12-11 | 4.5 | A run on the test period could not resume: its own entry in the test log made the code look changed | Fixed |
-| [E-063](#e-063) | 2026-12-11 | 4.5 | Two mistakes in the new tests of step 4.5 | Fixed |
+| [E-063](#e-063) | 2026-12-11 | 4.5 | Four mistakes in the new tests of step 4.5 | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -706,11 +706,11 @@ Date: 2026-12-11 · Step: 4.5 · Status: Fixed
 - **Prevention**: noted for phase F6, where runs on new periods are routine: the test log should leave the working copy clean (for example by ignoring `docs/test_runs.md` in the dirty check, or by writing the log outside the repository and copying it in). Not changed now, so the code that ran the test is the code that was committed.
 
 <a id="e-063"></a>
-## E-063. Two mistakes in the new tests of step 4.5
+## E-063. Four mistakes in the new tests of step 4.5
 
 Date: 2026-12-11 · Step: 4.5 · Status: Fixed
 
-- **Symptom**: on their first run, before the commit, two new tests failed: T-238 looked for the reason of a promotion under the key `reason` in the registry's record of moves; T-232 failed with "twin: no MAE, coverage, model tests".
-- **Cause**: slips in the tests, not in the code. The record of moves keeps the reason under `why` (step 3.7). T-232 built its days with an extra candidate, `twin`, and then cut those same days to half a year to check the common days, without giving `twin`'s evidence the second time; the code refused it, as T-232 itself asks.
-- **Fix**: T-238 reads `why`; T-232 cuts the days without `twin`.
-- **Prevention**: the tests themselves, which caught them.
+- **Symptom**: on their first run, before the commit, two new unit tests failed: T-238 looked for the reason of a promotion under the key `reason` in the registry's record of moves; T-232 failed with "twin: no MAE, coverage, model tests". On the first run over the real test results, before the commit, two checks of T-237 were wrong: one expected the MAE table to hold only the forecasts, and failed; the other skipped the MAE check on every run.
+- **Cause**: slips in the tests, not in the code. The record of moves keeps the reason under `why` (step 3.7). T-232 built its days with an extra candidate, `twin`, and then cut those same days to half a year to check the common days, without giving `twin`'s evidence the second time; the code refused it, as T-232 itself asks. The euro run's MAE table also lists the baselines (step 4.3), and T-237 tested the record of days left out, a dictionary of empty lists, as true when no day was left out.
+- **Fix**: T-238 reads `why`; T-232 cuts the days without `twin`; T-237 keeps the forecasts' rows of the MAE table and skips only when a day is listed.
+- **Prevention**: the tests themselves caught three; the fourth was caught because a test that should run was reported as skipped, so a skip in the real-data tests is read, not passed over.
