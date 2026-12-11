@@ -61,17 +61,20 @@ class ForecasterRecipe:
         return cls(**{**values, "members": tuple(values["members"])})
 
 
-# The candidate of each plan (D-053, model card): the mean of LEAR, LightGBM and the network.
+# The champion of each plan (D-069, chosen by the rules of D-068 in step 4.5): the mean of
+# LEAR, LightGBM and the network, calibrated with a window of 182 days (T-234).
 FORECASTERS = {
     "official": ForecasterRecipe(
         "combination_with_mlp",
         "official",
         ("lear_ensemble", "lightgbm_from_2023", "mlp_lear_inputs_from_2019"),
+        calibration_window=182,
     ),
     "fallback": ForecasterRecipe(
         "combination_with_mlp",
         "fallback",
         ("lear_from_2023", "lightgbm_from_2019_weighted", "mlp_extended_from_2019"),
+        calibration_window=182,
     ),
 }
 

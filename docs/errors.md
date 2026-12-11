@@ -71,6 +71,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-059](#e-059) | 2026-12-10 | 4.4 | Each results push read every saved file again, about ten minutes on the project folder | Fixed |
 | [E-060](#e-060) | 2026-12-10 | 4.4 | The CVaR hand case of T-223 was presented to Juan with a wrong switch point, and T-222 without its limit under the tax | Fixed |
 | [E-061](#e-061) | 2026-12-10 | 4.4 | Four wrong expectations in the new tests of step 4.4 | Fixed |
+| [E-062](#e-062) | 2026-12-11 | 4.5 | A run on the test period could not resume: its own entry in the test log made the code look changed | Fixed |
+| [E-063](#e-063) | 2026-12-11 | 4.5 | Two mistakes in the new tests of step 4.5 | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -479,6 +481,7 @@ Date: 2026-12-09 · Step: 3.4 · Status: Worked around
 - **Fix**: nothing was lost: a run resumes where it stopped (the fix of E-033), in the same folder, and its time counts only the parts that ran. The runs were started again at 13:22 and the session kept active, watching them in 10-minute steps, until they ended.
 - **Prevention**: a long run on the cloud machine goes with an active session that watches it to the end; an end time told to Juan accounts for that.
 - **Update (2026-12-10, step 4.3)**: it happened again without any idle wait of mine: an error of the service that runs Claude cut a turn at 13:06 Madrid, the automatic retry came about 80 minutes later, and by then the machine had restarted and both validation runs had stopped. Nothing computed was lost: the files were still on the machine and copied to the project folder (D-065), and both runs went on from their last day. A run's id includes the commit, so the network's run was resumed from a separate checkout of the commit it started with. The same happened at 16:44 Madrid (retry about 2.6 hours later), with LightGBM's fallback run at 364 of 365 days; it went on from there. Since D-065 the most such a stop can cost is 10 minutes of computing, plus the wait.
+- **Update (2026-12-11, step 4.5)**: a third cut, from 23:57 to 00:21 Madrid, restarted the machine during the one run on the test period (LEAR at 223 of 365 days, the networks at 63 and 14). Nothing was lost: each run resumed from its last day once the problem of E-062 was solved.
 
 <a id="e-041"></a>
 ## E-041. LightGBM started next to a network run oversubscribed the 4 cores and both crawled
@@ -690,4 +693,24 @@ Date: 2026-12-10 · Step: 4.4 · Status: Fixed
 - **Symptom**: on their first run, before the commit, four new tests failed: T-226 could not stack a copied scenario (a column of 32-bit integers against 64-bit); T-227 twice expected the period of a short run to be called `validation` or `test` where the code calls it `custom`; and T-227's run of the command on validation (added for the coverage of new code, D-049) gave it a table of three months, where the command needs the whole period.
 - **Cause**: slips in the tests, not in the code: polars gives a literal 9 the type Int32, and `baselines.period_use` names a run by its period only when it covers the whole period.
 - **Fix**: the copied scenario keeps the column's type; T-227 takes the period name from the run, checks the test-period run by its days and gives the command a table of the whole validation year.
+- **Prevention**: the tests themselves, which caught them.
+
+<a id="e-062"></a>
+## E-062. A run on the test period could not resume: its own entry in the test log made the code look changed
+
+Date: 2026-12-11 · Step: 4.5 · Status: Fixed
+
+- **Symptom**: after the cut of E-040 (third update) the three runs on the test period were started again from the same commit to resume, and all three stopped at once: "a final run needs committed code ... (commit: 4550fba...-dirty)".
+- **Cause**: a run with `--final` appends a line to `docs/test_runs.md` (the log of every use of the test period, D-039), in the working copy it runs from. That line is a change the commit does not have, so the next run with `--final` from the same copy, including the same run resumed, finds the code "dirty" and refuses, as the lock asks.
+- **Fix**: the lines were kept aside (they go into this pull request's `docs/test_runs.md`), the file was put back as committed and the runs were started again, together; the same before each later run on the test period. Each run resumed from its last finished day.
+- **Prevention**: noted for phase F6, where runs on new periods are routine: the test log should leave the working copy clean (for example by ignoring `docs/test_runs.md` in the dirty check, or by writing the log outside the repository and copying it in). Not changed now, so the code that ran the test is the code that was committed.
+
+<a id="e-063"></a>
+## E-063. Two mistakes in the new tests of step 4.5
+
+Date: 2026-12-11 · Step: 4.5 · Status: Fixed
+
+- **Symptom**: on their first run, before the commit, two new tests failed: T-238 looked for the reason of a promotion under the key `reason` in the registry's record of moves; T-232 failed with "twin: no MAE, coverage, model tests".
+- **Cause**: slips in the tests, not in the code. The record of moves keeps the reason under `why` (step 3.7). T-232 built its days with an extra candidate, `twin`, and then cut those same days to half a year to check the common days, without giving `twin`'s evidence the second time; the code refused it, as T-232 itself asks.
+- **Fix**: T-238 reads `why`; T-232 cuts the days without `twin`.
 - **Prevention**: the tests themselves, which caught them.

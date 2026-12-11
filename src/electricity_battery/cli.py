@@ -23,7 +23,7 @@ from electricity_battery.backtest import (
 from electricity_battery.backtest import engine as backtest
 from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
-from electricity_battery.battery import baselines, euros, uncertainty
+from electricity_battery.battery import baselines, euros, promotion, uncertainty
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.features.store import build_features
@@ -40,6 +40,7 @@ from electricity_battery.ingest.sources import (
 from electricity_battery.ingest.tables import RawStore, StoreBusyError
 from electricity_battery.ingest.timeutil import MADRID, days
 from electricity_battery.quality import validate as quality
+from electricity_battery.registry import forecaster as fc
 from electricity_battery.store import StoreError, check_store, data_dir
 
 
@@ -275,6 +276,110 @@ def _print_uncertainty(
     return _save_results(store, 0)
 
 
+def _coverage_80(folder: Path) -> float:
+    """The share of the time a calibrated run's 80 % interval held the price, on its
+    calibrated days."""
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    return float(summary["calibrated_days"]["overall"]["interval_80"])
+
+
+def _print_promotion(store: RawStore, plan: str) -> int:
+    """Step 4.5: the first champion of a plan by the rules of D-068 and D-069, on the euro
+    run of step 4.3 (validation), and every other forecast judged as a challenger."""
+    period = "validation"
+    root = store.data_dir / "backtests"
+    saved = store.data_dir / "decision" / "euros" / f"{period}_{plan}"
+    if not (saved / "summary.json").exists():
+        raise promotion.PromotionError(f"no euro run in {saved}: make euros PLAN={plan}")
+    days = pl.read_parquet(saved / "days.parquet")
+    table = json.loads((saved / "summary.json").read_text(encoding="utf-8"))["mae_and_euros"]
+    mae = {row["strategy"]: row["mae"] for row in table}
+    names = [n for n in mae if n not in baselines.STRATEGIES]
+    data = backtest.load_data(store)
+
+    def newest(recipe: str) -> Path:
+        return compare.latest_run(root, recipe, plan, period)
+
+    calibrated = {n: newest(calibration_run.name_of(n, promotion.WINDOW)) for n in names}
+    references = [
+        newest(calibration_run.name_of(model_tests.best_recipe(root, list(RECIPES), f, plan,
+                                                                 period), promotion.WINDOW))
+        for f in model_tests.FAMILIES
+    ]  # fmt: skip
+    naive, naive_q = newest(model_tests.NAIVE), newest(model_tests.NAIVE_QUANTILES)
+    calendar = backtest.calendar(data, plan)
+    tests = {
+        n: model_tests.passed(model_tests.check_runs(f, references, naive, naive_q, calendar))
+        for n, f in calibrated.items()
+    }
+    coverage = {n: _coverage_80(f) for n, f in calibrated.items()}
+    summary = promotion.judge(days, mae, coverage, tests)
+    summary |= {
+        "plan": plan,
+        "period": period,
+        "sources": {n: f.name for n, f in calibrated.items()},
+    }
+    folder = promotion.save_json(
+        summary, store.data_dir / "decision" / "promotion" / f"{period}_{plan}"
+    )
+    print(f"{plan}: champion {summary['champion']} (best baseline {summary['best_baseline']})")
+    for row in summary["candidates"]:  # type: ignore[attr-defined]
+        verdict = "eligible" if row["eligible"] else "not eligible: " + "; ".join(row["reasons"])
+        print(f"  {row['name']:<28} {row['euros_per_day']:8.2f} EUR/day  {verdict}")
+    for row in summary["challengers"]:  # type: ignore[attr-defined]
+        print(
+            f"  as challenger {row['challenger']:<28} {row['verdict']}: {'; '.join(row['reasons'])}"
+        )
+    print(f"results in {folder}")
+    return _save_results(store, 0)
+
+
+def _print_final(store: RawStore, plan: str, final: bool) -> int:
+    """Step 4.5: the one run of the champion on the test period (D-039, D-069)."""
+    chosen = PERIODS["test"]
+    decided = store.data_dir / "decision" / "promotion" / f"validation_{plan}" / "summary.json"
+    if not decided.exists():
+        raise promotion.PromotionError(f"no champion chosen yet: make promotion PLAN={plan}")
+    champion = json.loads(decided.read_text(encoding="utf-8"))["champion"]
+    recipe = fc.FORECASTERS[plan]
+    if champion != recipe.name or recipe.calibration_window != promotion.WINDOW:
+        raise promotion.PromotionError(
+            f"the champion chosen ({champion}) is not the registry's recipe ({recipe.name}, "
+            f"window {recipe.calibration_window})"
+        )
+    target = promotion.final_target(store.data_dir / "decision" / "final", plan)
+    clean = read_clean(store)
+    root = store.data_dir / "backtests"
+    names = [*recipe.members, champion]
+    folders = {n: compare.latest_run(root, n, plan, chosen.name) for n in names}
+    calibrated = compare.latest_run(
+        root, calibration_run.name_of(champion, promotion.WINDOW), plan, chosen.name
+    )
+    run = euros.run_euros(
+        clean.table,
+        chosen.first,
+        chosen.last,
+        {n: euros.forecast_prices(f) for n, f in folders.items()},
+        plan,
+        sources={n: f.name for n, f in folders.items()} | {"calibrated": calibrated.name},
+        final=final,
+    )
+    summary = promotion.final_report(run, champion, _coverage_80(calibrated), recipe.members)
+    summary |= {"plan": plan, "data_version": clean.version}
+    folder = promotion.save_final(run, summary, target)
+    print(f"{chosen.name} ({chosen.use}), plan {plan}, {summary['days']} days")
+    for row in (
+        euros.summarise(run.days).filter(pl.col("battery") == "reference").iter_rows(named=True)
+    ):
+        print(
+            f"  {row['strategy']:<28} {row['euros_per_day']:8.2f} EUR/day"
+            f"  capture {row['capture_rate']:6.1%}"
+        )
+    print(f"  80 % interval of the calibrated champion held {summary['coverage_80']:.1%}")
+    print(f"results in {folder}")
+    return _save_results(store, 0)
+
+
 def _print_backtest(
     store: RawStore, recipe: str, period: str, plans: list[str], final: bool
 ) -> int:
@@ -449,7 +554,6 @@ def _print_track(store: RawStore) -> int:
 
 def _print_registry(store: RawStore, args: argparse.Namespace) -> int:
     """The `registry` commands (D-060, D-061). Imported here: MLflow takes seconds to load."""
-    from electricity_battery.registry import forecaster as fc
     from electricity_battery.registry import store as registry
 
     reg = registry.Registry(store.data_dir)
@@ -569,6 +673,16 @@ def _parser() -> argparse.ArgumentParser:
     money.add_argument("--period", choices=list(PERIODS), default="validation")
     money.add_argument("--plan", choices=sorted(query.PLANS), default="official")
     money.add_argument("--final", action="store_true", help="the test period (D-039, D-064)")
+
+    promote_cmd = commands.add_parser(
+        "promotion", help="the first champion by the rules of D-068 and D-069 (step 4.5)"
+    )
+    promote_cmd.add_argument("--plan", choices=sorted(query.PLANS), default="official")
+    final_cmd = commands.add_parser(
+        "final", help="the one run of the champion on the test period (step 4.5, D-039)"
+    )
+    final_cmd.add_argument("--plan", choices=sorted(query.PLANS), default="official")
+    final_cmd.add_argument("--final", action="store_true", help="the test period (D-039)")
 
     risk = commands.add_parser(
         "uncertainty", help="plans on the price scenarios against the point plan (step 4.4)"
@@ -744,6 +858,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print_baselines(store, args.period, args.plan, args.final)
         if args.command == "euros":
             return _print_euros(store, args.period, args.plan, args.final)
+        if args.command == "promotion":
+            return _print_promotion(store, args.plan)
+        if args.command == "final":
+            return _print_final(store, args.plan, args.final)
         if args.command == "uncertainty":
             windows = args.window or list(calibrate.WINDOWS)
             return _print_uncertainty(store, args.period, args.plan, windows, args.final)
@@ -782,6 +900,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         baselines.BaselineError,
         euros.EuroError,
         uncertainty.UncertaintyError,
+        promotion.PromotionError,
         backtest.BacktestError,
         compare.CompareError,
         combine.CombineError,

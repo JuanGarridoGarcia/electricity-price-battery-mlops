@@ -363,38 +363,57 @@ def test_t175_rollback_without_an_earlier_champion_is_a_clear_error(
         reg.promote(rs.PLAN, 9, "a version that does not exist")
 
 
-# ---------------------------------------------------------------- T-176
+# ---------------------------------------------------------------- T-231, T-238 (D-068)
 
 GOOD = rules.ChallengerEvidence(
-    backtest_gain=0.6, backtest_p=0.01, model_tests_passed=True, shadow_days=56,
-    shadow_mae=11.0, champion_mae=11.5,
+    days=365, euros_gain=2.48, euros_low=1.38, euros_high=3.45, challenger_mae=11.0,
+    champion_mae=11.5, coverage_80=0.80, model_tests_passed=True, shadow_days=56,
+    shadow_euros_high=1.0,
 )  # fmt: skip
 
 
-# T-176
-def test_t176_the_challenger_is_promoted_only_when_every_rule_holds() -> None:
+# T-231
+def test_t231_the_challenger_is_promoted_only_when_every_rule_holds() -> None:
     assert rules.challenger_verdict(GOOD) == ("promote", [])
-    edge = dataclasses.replace(GOOD, shadow_mae=11.0 * 1.10, champion_mae=11.0)
-    assert rules.challenger_verdict(edge)[0] == "promote"  # at most 10 % worse
-    cases = {
-        "no gain": dataclasses.replace(GOOD, backtest_gain=-0.1),
-        "noise": dataclasses.replace(GOOD, backtest_p=0.05),
-        "model tests": dataclasses.replace(GOOD, model_tests_passed=False),
-        "shadow": dataclasses.replace(GOOD, shadow_mae=12.7, champion_mae=11.5),
+    edges = {
+        "MAE 5.0 % worse": dataclasses.replace(GOOD, challenger_mae=10.5, champion_mae=10.0),
+        "coverage 77.0 %": dataclasses.replace(GOOD, coverage_80=0.770),
+        "coverage 83.0 %": dataclasses.replace(GOOD, coverage_80=0.830),
+        "a year to the day": dataclasses.replace(GOOD, days=365),
+        "shadow interval reaching 0": dataclasses.replace(GOOD, shadow_euros_high=0.0),
     }
-    for name, evidence in cases.items():
+    for name, evidence in edges.items():
+        assert rules.challenger_verdict(evidence) == ("promote", []), name
+    cases = {
+        "noise": (dataclasses.replace(GOOD, euros_gain=0.34, euros_low=-0.20, euros_high=0.78),
+                  "not above 0"),
+        "MAE 5.1 % worse": (dataclasses.replace(GOOD, challenger_mae=10.51, champion_mae=10.0),
+                            "MAE 10.51"),
+        "coverage 76.9 %": (dataclasses.replace(GOOD, coverage_80=0.769), "76.9%"),
+        "coverage 83.1 %": (dataclasses.replace(GOOD, coverage_80=0.831), "83.1%"),
+        "model tests": (dataclasses.replace(GOOD, model_tests_passed=False), "D-056"),
+        "too few days": (dataclasses.replace(GOOD, days=364), "364 of 365"),
+        "shadow loss": (dataclasses.replace(GOOD, shadow_euros_high=-0.1), "in shadow"),
+    }  # fmt: skip
+    for name, (evidence, text) in cases.items():
         verdict, reasons = rules.challenger_verdict(evidence)
         assert verdict == "keep", name
         assert len(reasons) == 1, name
+        assert text in reasons[0], name
     assert rules.challenger_verdict(dataclasses.replace(GOOD, shadow_days=55)) == (
         "wait", ["55 of 56 days in shadow"],
     )  # fmt: skip
-    failing_early = dataclasses.replace(GOOD, shadow_days=10, model_tests_passed=False)
-    assert rules.challenger_verdict(failing_early)[0] == "keep"
+    every = dataclasses.replace(
+        GOOD, days=300, euros_low=-1.0, challenger_mae=20.0, coverage_80=0.5,
+        model_tests_passed=False, shadow_days=10,
+    )  # fmt: skip
+    verdict, reasons = rules.challenger_verdict(every)
+    assert verdict == "keep"
+    assert len(reasons) == 5  # every reason at once, even before the shadow
 
 
-# T-176
-def test_t176_a_challenger_that_meets_the_rules_becomes_champion(
+# T-238
+def test_t238_a_challenger_that_meets_the_euro_rule_becomes_champion(
     data: engine.BacktestData, reg: Registry
 ) -> None:
     assert store.promote_challenger(reg, rs.PLAN, GOOD)[0] == "keep"  # none yet
@@ -404,11 +423,14 @@ def test_t176_a_challenger_that_meets_the_rules_becomes_champion(
                                       rs.recipes()))  # fmt: skip
     reg.set_challenger(rs.PLAN, challenger, "a new recipe")
 
+    noise = dataclasses.replace(GOOD, euros_gain=0.34, euros_low=-0.20, euros_high=0.78)
+    assert store.promote_challenger(reg, rs.PLAN, noise)[0] == "keep"
     waiting = dataclasses.replace(GOOD, shadow_days=20)
     assert store.promote_challenger(reg, rs.PLAN, waiting)[0] == "wait"
     assert reg.alias(rs.PLAN, CHAMPION) == champion
     assert store.promote_challenger(reg, rs.PLAN, GOOD) == ("promote", [])
     assert (reg.alias(rs.PLAN, CHAMPION), reg.alias(rs.PLAN, CHALLENGER)) == (challenger, None)
+    assert "D-068" in reg.moves(rs.PLAN)[-1]["why"]
 
 
 # ---------------------------------------------------------------- T-177

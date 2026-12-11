@@ -45,8 +45,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 4.1 Battery model and optimiser | Done | #28 | D-062; E-053, E-054; T-186 to T-194 (T-87 to T-89 kept). One formulation for forecasts and perfect foresight, battery scenarios, [battery.md](battery.md#6-the-daily-optimiser-step-41) |
 | 4.2 Baseline decision strategies | Done | #29 | D-063, D-064; E-055, E-056; T-195 to T-203. Fixed rule, naive and 7-day mean on validation and diagnostic; test period in step 4.5 (D-064). [strategies.md](strategies.md) |
 | 4.3 Decision backtest in euros | Done | #30, #31 | D-065, D-066; E-057, E-058; T-204 to T-219. Results kept in the project folder (#30); every forecast in euros on validation, both plans: the mean of LEAR, LightGBM and the network makes 148.19 EUR/day (94.2 % of the ceiling, official). [euros.md](euros.md) |
-| 4.4 Deciding with uncertainty | In progress | | D-067; E-059 to E-061; T-220 to T-230. Planning on the scenarios (mean or CVaR) earns no more than the point forecast on validation: production keeps the point plan. [uncertainty.md](uncertainty.md) |
-| 4.5 Promotion rules for forecast and strategy | Pending | | |
+| 4.4 Deciding with uncertainty | Done | #32 | D-067; E-059 to E-061; T-220 to T-230. Planning on the scenarios (mean or CVaR) earns no more than the point forecast on validation: production keeps the point plan. [uncertainty.md](uncertainty.md) |
+| 4.5 Promotion rules for forecast and strategy | In progress | | D-068, D-069; E-062, E-063; T-231 to T-238 (T-176 replaced by T-231). The challenger's rule in euros, the first champion (the mean of LEAR, LightGBM and the network, calibrated on 182 days) and its one run on the test period. [promotion.md](promotion.md) |
 | 5.1 Orchestrated daily flow | Pending | | |
 | 5.2 API and public dashboard | Pending | | |
 | 5.3 Published image and CD | Pending | | |
