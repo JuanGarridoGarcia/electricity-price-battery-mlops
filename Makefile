@@ -18,7 +18,7 @@ DOCKER_BUILD_FLAGS ?=
 
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
 	test-network ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
-	results-push results-pull \
+	results-push results-pull daily daily-report infra-test \
 	backtest baselines euros uncertainty promotion compare combine calibrate model-check registry track mlflow-ui
 
 help: ## List the available commands
@@ -149,6 +149,15 @@ results-push: ## Add the results (backtests, decision) to RESULTS_KEEP (never de
 
 results-pull: ## Take the results kept in RESULTS_KEEP that are not here yet (never replaces)
 	$(UV) electricity-battery results-pull --from $(RESULTS_KEEP)
+
+daily: ## Run the slot of the daily flow due now on DATA_DIR (step 5.1): make daily [ARGS="--slot morning --state s3://..."]
+	$(UV) electricity-battery daily run $(ARGS)
+
+daily-report: ## The last days of the daily flow (T-256): make daily-report [DAYS=7]
+	$(UV) electricity-battery daily report --days $(or $(DAYS),7)
+
+infra-test: ## Check the AWS bootstrap with a mock provider, nothing is created (T-250; needs terraform)
+	$(UV) pytest tests/repo/test_infra.py -p no:cacheprovider
 
 check: lint test coverage-new ## Everything a pull request must pass, in one command
 

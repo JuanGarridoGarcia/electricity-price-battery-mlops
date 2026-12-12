@@ -180,10 +180,16 @@ def fit(
     previous: Forecaster | None = None,
     *,
     final: bool = False,
+    schema_rows: pl.DataFrame | None = None,
 ) -> Forecaster:
     """The forecaster of `recipe` on `decision_day`, for the next delivery day. Each member
     is fitted again only when its calendar says so; otherwise it is the previous version's
-    fit. Refused on a day of the locked test period unless `final` (D-039, test T-174)."""
+    fit. Refused on a day of the locked test period unless `final` (D-039, test T-174).
+
+    The daily flow fits the version of day D in the evening before (step 5.1): everything a
+    fit uses is known once D's prices are published, but D's own rows to forecast are not
+    built yet, so `schema_rows` (rows of an earlier day of the plan) give the signature
+    (test T-255)."""
     check_lock(decision_day, decision_day + timedelta(days=1), final=final)
     same = previous is not None and previous.recipe == recipe
     parts = []
@@ -201,7 +207,8 @@ def fit(
         model = member.fit(train, tuning)
         tuned_on = decision_day if retune or old is None else old.tuned_on
         parts.append(FittedPart(name, model, decision_day, tuned_on))
-    rows = engine.prediction_rows(data, decision_day, recipe.plan)
+    rows = (engine.prediction_rows(data, decision_day, recipe.plan)
+            if schema_rows is None else schema_rows)  # fmt: skip
     if rows.is_empty():
         raise RegistryError(f"no rows to forecast on {decision_day} ({recipe.plan})")
     return Forecaster(recipe, decision_day, tuple(parts), schema_of(rows, recipe.plan))

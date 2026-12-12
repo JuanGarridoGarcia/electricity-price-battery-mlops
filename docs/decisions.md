@@ -82,6 +82,12 @@ Rules (tests T-36 to T-38):
 | [D-067](#d-067) | 2026-12-10 | 4.4 | The battery is planned on the point forecast; planning on the scenarios (mean and CVaR) stays a measured experiment | Active |
 | [D-068](#d-068) | 2026-12-10 | 4.5 | A challenger replaces the champion only when it earns more euros by more than noise over a year and meets the requirements | Active |
 | [D-069](#d-069) | 2026-12-10 | 4.5 | The first champion is the calibrated mean of LEAR, LightGBM and the network (182 days) with the point plan; the test period reports it once | Active |
+| [D-070](#d-070) | 2026-12-11 | 5.1 | The daily flow runs on GitHub Actions and keeps its state in a private S3 bucket (C-15) | Active |
+| [D-071](#d-071) | 2026-12-11 | 5.1 | A new AWS member account only for this project (C-16, part 1) | Active |
+| [D-072](#d-072) | 2026-12-11 | 5.1 | Our own orchestrator: the `daily` command with idempotent steps, retries and a run record (C-14, part 2) | Active |
+| [D-073](#d-073) | 2026-12-11 | 5.1 | Schedule: one morning run that waits for 10:00 and 11:00, a relief run, an evening run | Active |
+| [D-074](#d-074) | 2026-12-11 | 5.1 | Failures: a chain of prepared plans down to a safety plan, seven days of catch-up, one issue per problem | Active |
+| [D-075](#d-075) | 2026-12-11 | 5.1 | The AWS side is created once with Terraform from CloudShell, with a 1 $ budget before credits (C-16, part 2) | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -845,3 +851,69 @@ Date: 2026-12-10 · Step: 4.5 · Status: Active
 - **Alternatives**: B, A plus both windows and the scenario experiment of step 4.4 on the test period (about 20 minutes more, numbers nothing could be decided with); C, the mean of LEAR and LightGBM without the network as champion (simpler and faster to train; its euros are not clearly lower, but it is behind in euros and MAE, and leaves PyTorch out).
 - **Why**: Juan chose A: it follows D-068, keeps the forecast that is best in euros and in MAE and passes every requirement, and uses the test period only for the honest figure of the champion.
 - **Consequences**: the other forecasts are not eligible in the official plan because they fail D-056's model tests (each single model is more than 10 % worse than another family in some segment); in the fallback plan the mean without the network is also eligible and earns less (144.34 against 145.10 EUR/day). Results in `decision/promotion/` and `decision/final/` of the results copy (D-065), report in docs/promotion.md. Tests T-233, T-234, T-236, T-237.
+
+<a id="d-070"></a>
+## D-070. The daily flow runs on GitHub Actions and keeps its state in a private S3 bucket (C-15)
+
+Date: 2026-12-11 · Step: 5.1 · Status: Active
+
+- **Context**: phase F5 runs the system every day on its own: download the data, check it, forecast, plan the battery, evaluate the past days and keep the model registry (D-060, D-061). It needs a machine on a schedule and a place for the state between runs (landing files, raw tables, the MLflow registry of about 22.6 MB per official version and 7.6 MB per fallback version, the live forecasts and plans); about 1 GB with D-061's 30-day clean-up. The cost must be zero (C-15). Measured on 11 December from a GitHub runner (ubuntu-24.04): ESIOS answered 30 of 30 requests normally, with no block of its anti-bot layer (about one in three from the cloud machine of the project, E-002); OMIE and MIBGAS answered.
+- **Decision**: A. A scheduled workflow of this public repository (unlimited minutes, 4 cores and 16 GB) runs the flow; the state lives in a private S3 bucket in eu-north-1, reached by GitHub's OIDC login (no stored keys). Each run pulls only the areas it needs (`live/remote.py`: about 25 MB of landing files, the raw tables, the quality folder, the MLflow database, the live folder and the registry files of the champion, the challenger and the newest version), works on a local folder and pushes back with `aws s3 sync` (never `--delete`).
+- **Alternatives**: B, GitHub Actions with the state in a private GitHub repository (0 EUR, but git keeps everything: about 11 GB a year of registry files, the registry would need rework, and a personal token to write that expires); C, AWS Lambda started by EventBridge, with S3 (punctual, but about 0.30 $ a month for the image in ECR, a limit of 15 minutes per run that the network's re-tuning does not fit in, and more pieces; it belongs to F7); D, both, one running and the other watching (the most robust and the most complex; also F7).
+- **Why**: Juan chose A: free compute, a few cents of storage paid by credits, and no secret that expires.
+- **Consequences**: GitHub turns off the crons of a public repository after 60 days without activity: a weekly job enables the workflow again through the API (the method of the widely used keepalive-workflow action; GitHub does not document that it restarts the count, so docs/daily.md says how to check it). GitHub may delay scheduled runs: minute 0 is avoided and a relief run exists (D-073). Code in `src/electricity_battery/live/`, workflow `.github/workflows/daily.yml`. Tests T-239 to T-256.
+
+<a id="d-071"></a>
+## D-071. A new AWS member account only for this project (C-16, part 1)
+
+Date: 2026-12-11 · Step: 5.1 · Status: Active
+
+- **Context**: the bucket and GitHub's login need an AWS account. Juan's organization already has accounts with credits; an AWS account holds a single OIDC provider for GitHub, and the account of another project already has one created by its own bootstrap, whose `destroy` would also cut this flow.
+- **Decision**: B. A new member account of Juan's organization, only for this project. Juan creates it and runs the bootstrap of D-075 there.
+- **Alternatives**: A, the member account the other project already uses (nothing new in the organization, but this flow would depend on that project's OIDC provider, so its `destroy` would stop the flow without warning, and costs and permissions would mix).
+- **Why**: Juan chose B: the projects stay independent, the credits of the organization still pay, and the budget of D-075 counts only this project.
+- **Consequences**: one step for Juan before the first run (create the account, docs/daily.md); the account id goes into GitHub as the repository variable `AWS_ACCOUNT_ID`.
+
+<a id="d-072"></a>
+## D-072. Our own orchestrator: the `daily` command with idempotent steps, retries and a run record (C-14, part 2)
+
+Date: 2026-12-11 · Step: 5.1 · Status: Active
+
+- **Context**: the playbook asks for an orchestrated daily flow (C-14 part 2: Prefect or own code). The flow is a few steps a day on one machine. Measured: Prefect 3.9.8 on Python 3.14 adds 68 packages and about 90 MB, which would take the image (about 2.96 GB) past the 3.0 GB cap of T-26.
+- **Decision**: B. A command of the package, `electricity-battery daily run`, with named steps that can run again without changing anything (idempotent: a plan, a forecast, a version or an evaluation that exists is not made again), retries where the sources publish late, a clock that can be replayed (`--now`) so tests set any hour, and a JSON record of every run (steps, times, outcome, plan used, data and model versions, commit, trigger) kept in the state. GitHub's concurrency group lets only one run touch the state at a time.
+- **Alternatives**: A, Prefect in production without a server, called from GitHub Actions (a known tool with retries and logs ready-made, but 68 packages and 90 MB more to audit, T-26 raised again, and its history lost with each machine); C, Prefect in development and B in production (Prefect is shown, but two paths to keep equal); D, the steps written in the GitHub Actions file (nothing to program, but logic in YAML is not tested locally, retries are poor and the flow is tied to GitHub).
+- **Why**: Juan chose B: no new dependency and nothing to maintain after the project (D-061), and the run record answers what a UI would.
+- **Consequences**: `daily report` shows the last days (T-256); a step that fails becomes a problem and the run goes on with the next step.
+
+<a id="d-073"></a>
+## D-073. Schedule: one morning run that waits for 10:00 and 11:00, a relief run, an evening run
+
+Date: 2026-12-11 · Step: 5.1 · Status: Active
+
+- **Context**: the fallback plan is made at 10:00 and the official one at 11:00 with retries until 11:30 (D-031); the day-ahead auction closes at 12:00. GitHub schedules in UTC, often late, and Madrid moves between UTC+1 and UTC+2.
+- **Decision**: B. A morning run from about 09:35 Madrid waits for 10:00 (fallback plan, its inputs retried every 5 minutes until 10:55) and for 11:00 (official plan, retried until 11:30); a relief run about 10:20 does the morning if the first one never started and leaves at once if it did; an evening run about 16:05 (after OMIE's prices of tomorrow) evaluates the past days, makes the safety plan of the day after tomorrow (D-074) and fits tomorrow's versions (everything a fit of day D uses is known on the afternoon before, test T-255). Each cron names both UTC hours (`35 7,8`, `20 8,9`, `5 14,15`) and the command drops the run that falls outside its slot (09:00-12:00, from 15:45). A run's plans are made with the data as known at the plan's hour, so a late run makes the same plans as a punctual one.
+- **Alternatives**: A, three separate runs about 10:05, 11:05 and 16:05 (the simplest, but a run 30 minutes late leaves the day on the fallback plan, and a lost 10:05 run leaves no fallback); C, an external punctual clock (AWS EventBridge starting the workflow), which needs a GitHub token stored in AWS that expires; it fits F7 as a watcher.
+- **Why**: Juan chose B: the long morning run absorbs GitHub's delays and the relief covers a run that never comes.
+- **Consequences**: the morning job may last 150 minutes and the evening job 60 (T-34 changed with Juan's approval); credentials of the morning last 3 hours. Tests T-245 to T-247, T-249.
+
+<a id="d-074"></a>
+## D-074. Failures: a chain of prepared plans down to a safety plan, seven days of catch-up, one issue per problem
+
+Date: 2026-12-11 · Step: 5.1 · Status: Active
+
+- **Context**: a source can publish late or wrong, a run can fail or not come, and a plan made after 12:00 is useless. Someone must hear of it without watching.
+- **Decision**: C. The plan used for each delivery day is the first that exists of: official, fallback, safety (the 7-day mean of D-063's step 4.2, made the evening two days before, or the morning before if that evening failed: it uses what is known at 10:00), and otherwise the battery stays idle. A plan made at or after 12:00 the day before is never used. Data and evaluations are recovered up to 7 days back. A data day that fails a critical check goes to the quarantine (D-029) and the plans that need it are not made. Each problem opens one GitHub issue titled `[daily flow] <problem>`; a repeat adds a comment, and the issue closes on its own once the check passes; a failed run also sends GitHub's own email.
+- **Alternatives**: A, no plan that day: the battery stays idle (0 EUR) and an alert is sent (the simplest, but each failure costs about 150 EUR); B, the champion with whatever is there, filling a missing input with the last known value (inputs the backtest never tried, with unknown euros).
+- **Why**: Juan chose C: the safety plan earns 88 % of the ceiling on validation (step 4.2) with inputs known a day ahead, so a bad morning costs little.
+- **Consequences**: the evaluation of every day records which plan was used and why. Tests T-241 to T-243, T-248, T-254.
+
+<a id="d-075"></a>
+## D-075. The AWS side is created once with Terraform from CloudShell, with a 1 $ budget before credits (C-16, part 2)
+
+Date: 2026-12-11 · Step: 5.1 · Status: Active
+
+- **Context**: D-070 and D-071 need, in the new account, the bucket, GitHub's login, a role for the workflow and a budget. Official S3 prices in eu-north-1 (11 December 2026): 0.023 $ per GB and month, 0.005 $ per 1,000 writes, 0.004 $ per 10,000 reads; the flow should cost about 6 cents a month.
+- **Decision**: A. A Terraform bootstrap in `infra/bootstrap`, run once by Juan from AWS CloudShell with `bootstrap.sh`: a private bucket (public access blocked, encrypted with SSE-S3, no versioning, incomplete uploads dropped after a day, TLS only), GitHub's OIDC provider, a role that only runs of `main` of this repository can assume (named with the numeric ids of the owner and the repository, GitHub's immutable subject claims) and that only reaches the flow's areas of the bucket (deleting only old registry files), and a monthly budget of 1 $ counted before credits with alerts at 25, 50 and 100 % of the cost and at 100 % of the forecast. Terraform's own state then moves into the bucket, out of the role's reach.
+- **Alternatives**: B, by hand in the console now, written in Terraform and imported in F7 (faster today, but easy to get a permission wrong or leave the bucket public, and the work is done twice).
+- **Why**: Juan chose A: what exists is written down, tested without touching AWS (T-250) and can be removed with one command.
+- **Consequences**: Juan creates the account, runs `bootstrap.sh`, and adds the variable `AWS_ACCOUNT_ID` and the secret `ESIOS_API_TOKEN` in GitHub (docs/daily.md). A CI job runs `make infra-test`; Dependabot follows the AWS provider.

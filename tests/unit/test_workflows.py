@@ -1,4 +1,5 @@
-"""T-31 to T-35: the CI and the supply-chain rules of step 1.3 (D-020, D-021), in code.
+"""T-31 to T-35: the CI and the supply-chain rules of step 1.3 (D-020, D-021), in code; and
+T-249 (with the workflow side of T-246): the rules of the daily flow (step 5.1, D-070, D-073).
 
 Each test checks the real files and, on a small sample, that its rule can fail.
 """
@@ -9,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from electricity_battery.live import slots
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
@@ -27,6 +30,16 @@ REQUIRED_JOBS = {
 }
 MAX_TIMEOUT_MINUTES = 15
 MAX_EXCEPTION_DAYS = 60
+DAILY = "Daily flow"
+# The exceptions to T-32 and T-34 that Juan approved on 11 Dec 2026, by workflow and job:
+# OIDC login to AWS and one issue per problem; the weekly keepalive enables the workflow;
+# the morning waits from about 09:35 for the 11:00 plan and its retries until 11:30.
+WRITE_EXCEPTIONS = {
+    (DAILY, "morning"): {"id-token", "issues"},
+    (DAILY, "evening"): {"id-token", "issues"},
+    (DAILY, "keepalive"): {"actions"},
+}
+TIMEOUT_EXCEPTIONS = {(DAILY, "morning"): 150, (DAILY, "evening"): 60}
 
 
 def load(path: Path) -> dict[str, Any]:
@@ -65,8 +78,10 @@ def privilege_problems(workflow: dict[Any, Any]) -> list[str]:
         problems.append("uses pull_request_target")
     for name, job in workflow.get("jobs", {}).items():
         permissions = job.get("permissions", {})
+        allowed = WRITE_EXCEPTIONS.get((str(workflow.get("name")), name), set())
         if permissions == "write-all" or (
-            isinstance(permissions, dict) and "write" in permissions.values()
+            isinstance(permissions, dict)
+            and {scope for scope, level in permissions.items() if level == "write"} - allowed
         ):
             problems.append(f"job {name} asks for write permissions")
     return problems
@@ -92,9 +107,10 @@ def budget_problems(workflows: list[dict[str, Any]]) -> list[str]:
     for workflow in workflows:
         for key, job in workflow.get("jobs", {}).items():
             names.add(job.get("name", key))
+            limit = TIMEOUT_EXCEPTIONS.get((str(workflow.get("name")), key), MAX_TIMEOUT_MINUTES)
             minutes = job.get("timeout-minutes")
-            if not isinstance(minutes, int) or minutes > MAX_TIMEOUT_MINUTES:
-                problems.append(f"job {key} has no timeout of at most {MAX_TIMEOUT_MINUTES}")
+            if not isinstance(minutes, int) or minutes > limit:
+                problems.append(f"job {key} has no timeout of at most {limit}")
     for missing in sorted(REQUIRED_JOBS - names):
         problems.append(f"required job missing: {missing}")
     return problems
@@ -115,6 +131,73 @@ def dependabot_problems(config: dict[str, Any]) -> list[str]:
     if "version-update:semver-minor" not in blocked:
         problems.append("Dependabot may move Python to a new minor version")
     return problems
+
+
+CRON_IN_IF = re.compile(r"github\.event\.schedule == '([^']+)'")
+KEEPALIVE_CALL = "actions/workflows/daily.yml/enable"
+
+
+def crons_of(job: dict[str, Any]) -> list[str]:
+    """The schedules a job of the daily workflow runs on, read from its `if:`."""
+    return CRON_IN_IF.findall(str(job.get("if", "")))
+
+
+def daily_problems(workflow: dict[str, Any]) -> list[str]:
+    """T-249: the shape the daily flow relies on (D-073, D-074)."""
+    problems = []
+    on = triggers(workflow)
+    schedule = [entry["cron"] for entry in on.get("schedule", [])]
+    jobs = workflow.get("jobs", {})
+    if "workflow_dispatch" not in on:
+        problems.append("no manual run")
+    for cron in schedule:
+        minute, hour, _, _, weekday = cron.split()
+        if minute == "0":
+            problems.append(f"{cron} runs at minute 0")
+        hours = [int(h) for h in hour.split(",")]
+        if weekday == "*" and (len(hours) != 2 or hours[1] - hours[0] != 1):
+            problems.append(f"{cron} does not name both UTC hours of a Madrid hour")
+    used = [cron for job in jobs.values() for cron in crons_of(job)]
+    for cron in sorted(set(schedule) ^ set(used)):
+        problems.append(f"{cron} is scheduled but runs no job, or the reverse")
+    groups = []
+    for name in ("morning", "evening"):
+        job = jobs.get(name, {})
+        concurrency = job.get("concurrency", {})
+        groups.append(concurrency.get("group"))
+        if concurrency.get("cancel-in-progress") is not False:
+            problems.append(f"job {name} may cancel a run that holds the state")
+        if f"inputs.slot == '{name}'" not in str(job.get("if", "")):
+            problems.append(f"job {name} cannot be run by hand")
+    if None in groups or len(set(groups)) != 1:
+        problems.append("morning and evening do not share one concurrency group")
+    keepalive = jobs.get("keepalive", {})
+    if not any(KEEPALIVE_CALL in str(step.get("run", "")) for step in keepalive.get("steps", [])):
+        problems.append("no weekly keepalive")
+    if any(cron.split()[4] == "*" for cron in crons_of(keepalive)):
+        problems.append("the keepalive is not weekly")
+    for name, job in jobs.items():
+        for step in job.get("steps", []):
+            if "secrets." in str(step.get("run", "")):
+                problems.append(f"job {name} puts a secret on a command line")
+            if "aws-access-key-id" in step.get("with", {}):
+                problems.append(f"job {name} uses a stored AWS key instead of OIDC")
+            if "configure-aws-credentials" in str(step.get("uses", "")):
+                seconds = step.get("with", {}).get("role-duration-seconds", 3600)
+                if seconds < 60 * job.get("timeout-minutes", 360):
+                    problems.append(f"job {name} may lose its AWS credentials before it ends")
+    return problems
+
+
+def fires(cron: str, day: date) -> list[datetime]:
+    """The UTC moments a daily cron fires on `day`."""
+    minute, hours, *_ = cron.split()
+    return [
+        datetime.combine(day, datetime.min.time(), tzinfo=UTC).replace(
+            hour=int(h), minute=int(minute)
+        )
+        for h in hours.split(",")
+    ]
 
 
 # T-31
@@ -157,6 +240,31 @@ def test_privilege_problems_are_detected() -> None:
         "top-level permissions are not 'contents: read'",
         "uses pull_request_target",
         "job publish asks for write permissions",
+    ]
+
+
+# T-32
+def test_only_the_daily_jobs_may_write_and_only_what_was_approved() -> None:
+    sample = {
+        "name": DAILY,
+        "permissions": {"contents": "read"},
+        "jobs": {
+            "morning": {"permissions": {"id-token": "write", "issues": "write"}},
+            "evening": {"permissions": {"id-token": "write", "contents": "write"}},
+            "keepalive": {"permissions": {"actions": "write", "issues": "write"}},
+            "other": {"permissions": {"id-token": "write"}},
+        },
+    }
+
+    assert privilege_problems(sample) == [
+        "job evening asks for write permissions",
+        "job keepalive asks for write permissions",
+        "job other asks for write permissions",
+    ]
+    assert privilege_problems({**sample, "name": "CI"})[1:] == [
+        "job evening asks for write permissions",
+        "job keepalive asks for write permissions",
+        "job other asks for write permissions",
     ]
 
 
@@ -205,6 +313,91 @@ def test_budget_problems_are_detected() -> None:
         "job secrets has no timeout of at most 15",
         "required job missing: tests (unit, repository, hooks)",
     ]
+
+
+# T-34
+def test_only_the_daily_slots_may_run_longer() -> None:
+    sample = {
+        "name": DAILY,
+        "jobs": {
+            "morning": {"timeout-minutes": 150},
+            "evening": {"timeout-minutes": 90},
+            "keepalive": {"timeout-minutes": 20},
+        },
+    }
+
+    assert budget_problems([sample])[:2] == [
+        "job evening has no timeout of at most 60",
+        "job keepalive has no timeout of at most 15",
+    ]
+
+
+DAILY_WORKFLOW = ROOT / ".github" / "workflows" / "daily.yml"
+
+
+# T-249
+def test_the_daily_workflow_has_the_shape_the_flow_relies_on() -> None:
+    assert daily_problems(load(DAILY_WORKFLOW)) == []
+
+
+# T-249
+def test_daily_problems_are_detected() -> None:
+    sample: dict[str, Any] = {
+        "on": {"schedule": [{"cron": "0 8 * * *"}, {"cron": "17 4 * * *"}]},
+        "jobs": {
+            "morning": {
+                "if": "github.event.schedule == '0 8 * * *'",
+                "concurrency": {"group": "a", "cancel-in-progress": True},
+                "steps": [{"run": "echo ${{ secrets.ESIOS_API_TOKEN }}"}],
+            },
+            "evening": {
+                "if": "inputs.slot == 'evening'",
+                "concurrency": {"group": "b", "cancel-in-progress": False},
+                "timeout-minutes": 60,
+                "steps": [
+                    {"with": {"aws-access-key-id": "x"}},
+                    {"uses": "aws-actions/configure-aws-credentials@x", "with": {}},
+                ],
+            },
+            "keepalive": {"if": "github.event.schedule == '17 4 * * *'", "steps": []},
+        },
+    }
+
+    assert daily_problems(sample) == [
+        "no manual run",
+        "0 8 * * * runs at minute 0",
+        "0 8 * * * does not name both UTC hours of a Madrid hour",
+        "17 4 * * * does not name both UTC hours of a Madrid hour",
+        "job morning may cancel a run that holds the state",
+        "job morning cannot be run by hand",
+        "morning and evening do not share one concurrency group",
+        "no weekly keepalive",
+        "the keepalive is not weekly",
+        "job morning puts a secret on a command line",
+        "job evening uses a stored AWS key instead of OIDC",
+    ]
+    sample["jobs"]["evening"]["timeout-minutes"] = 61
+    assert daily_problems(sample)[-1] == "job evening may lose its AWS credentials before it ends"
+
+
+# T-246 (the workflow side): on winter, summer and clock-change days each slot job fires at
+# least once inside its slot, early enough, and its other UTC hour falls in no slot (the
+# command drops it), never in the other slot.
+def test_every_slot_job_fires_in_its_slot_in_every_season() -> None:
+    jobs = load(DAILY_WORKFLOW)["jobs"]
+    latest_start = {slots.MORNING: (10, 0), slots.EVENING: (17, 0)}
+    for day in (date(2026, 12, 16), date(2026, 7, 15), date(2026, 3, 29), date(2026, 10, 25)):
+        for slot in slots.SLOTS:
+            moments = [m for cron in crons_of(jobs[slot]) for m in fires(cron, day)]
+            found = {slots.slot_at(moment) for moment in moments}
+            assert found <= {slot, None}, (day, slot)
+            starts = [slots.madrid(m) for m in moments if slots.slot_at(m) == slot]
+            assert min(starts).time() < datetime.min.time().replace(
+                hour=latest_start[slot][0], minute=latest_start[slot][1]
+            ), (day, slot)
+        # The relief run of the morning comes after 10:00, while the official plan is due.
+        relief = [slots.madrid(m) for m in fires("20 8,9 * * *", day) if slots.slot_at(m)]
+        assert any(10 <= moment.hour < 11 for moment in relief), day
 
 
 # T-35

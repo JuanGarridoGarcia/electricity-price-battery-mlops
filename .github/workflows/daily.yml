@@ -1,0 +1,128 @@
+# The daily flow (step 5.1, D-070 to D-075). Each run pulls the state from the private S3
+# bucket, runs one slot of `electricity-battery daily run` and pushes the state back.
+#
+# Schedule (D-073), in Madrid time; GitHub reads crons in UTC and Spain moves its clocks,
+# so each cron names both UTC hours and the command drops the run that falls outside
+# its slot (T-246):
+# - morning: from about 09:35, waits for the 10:00 fallback plan and the 11:00 official
+#   plan (retries every 5 minutes until 11:30). A relief run about 10:20 does the morning
+#   if the first one never started, and exits at once if it is done (T-247).
+# - evening: about 16:05, evaluates the past days, makes the safety plan of the day after
+#   tomorrow and refits the models for tomorrow (D-074, T-255).
+# Minute 0 is avoided: GitHub delays or drops scheduled runs most at the top of the hour.
+#
+# Exceptions to T-32 and T-34, approved by Juan on 11 Dec 2026: this workflow may write
+# `id-token` (OIDC login to AWS, no stored keys), `issues` (one issue per problem, D-074)
+# and `actions` (the weekly keepalive), and the morning job may last 150 minutes.
+
+name: Daily flow
+
+on:
+  schedule:
+    - cron: "35 7,8 * * *" # morning
+    - cron: "20 8,9 * * *" # morning relief
+    - cron: "5 14,15 * * *" # evening
+    - cron: "17 4 * * 1" # keepalive, Mondays
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Slot to run (a run after 12:00 makes no plan, D-074)"
+        type: choice
+        options: [morning, evening]
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.12"
+  AWS_REGION: eu-north-1
+  # MLflow keeps absolute paths: the data folder must be the same in every run.
+  DATA_DIR: /home/runner/data
+
+jobs:
+  morning:
+    name: morning (fallback 10:00, official 11:00)
+    if: >-
+      github.event.schedule == '35 7,8 * * *' ||
+      github.event.schedule == '20 8,9 * * *' ||
+      inputs.slot == 'morning'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    # One run at a time touches the state; a queued run waits, none is cancelled.
+    concurrency:
+      group: daily-state
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/electricity-battery-daily
+          aws-region: ${{ env.AWS_REGION }}
+          # Credentials that outlive the job (150 minutes): the push comes last.
+          role-duration-seconds: 10800
+      - name: Run the morning slot
+        env:
+          ESIOS_API_TOKEN: ${{ secrets.ESIOS_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DAILY_STATE: s3://electricity-battery-state-${{ vars.AWS_ACCOUNT_ID }}
+          DAILY_TRIGGER: ${{ github.event_name }}
+          DAILY_SLOT: ${{ inputs.slot }}
+        run: uv run --frozen --no-dev electricity-battery daily run --issues
+
+  evening:
+    name: evening (evaluation, safety plan, refits)
+    if: github.event.schedule == '5 14,15 * * *' || inputs.slot == 'evening'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: daily-state
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/electricity-battery-daily
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 3600
+      - name: Run the evening slot
+        env:
+          ESIOS_API_TOKEN: ${{ secrets.ESIOS_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DAILY_STATE: s3://electricity-battery-state-${{ vars.AWS_ACCOUNT_ID }}
+          DAILY_TRIGGER: ${{ github.event_name }}
+          DAILY_SLOT: ${{ inputs.slot }}
+        run: uv run --frozen --no-dev electricity-battery daily run --issues
+
+  keepalive:
+    # GitHub turns off the crons of a public repository after 60 days without activity.
+    # Enabling the workflow through the API each week restarts that count; it cannot be
+    # tested before 60 days pass (docs/daily.md).
+    name: keepalive (enable this workflow)
+    if: github.event.schedule == '17 4 * * 1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/daily.yml/enable"
