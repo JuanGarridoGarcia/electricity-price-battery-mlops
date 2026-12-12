@@ -11,9 +11,10 @@ Related documents: [problem and metrics](problem.md), [reference battery](batter
 3. [F1 Foundations](#3-f1-foundations) (steps 1.1 to 1.4)
 4. [F2 Data](#4-f2-data) (steps 2.1 to 2.5)
 5. [F3 Forecasting](#5-f3-forecasting) (steps 3.1 to 3.7)
-6. [F4 Decision](#6-f4-decision) (steps 4.1 to 4.5, in progress)
+6. [F4 Decision](#6-f4-decision) (steps 4.1 to 4.5)
+7. [F5 Production](#7-f5-production) (steps 5.1 to 5.3, in progress)
 
-Sections for F5 to F8 are added as each phase starts.
+Sections for F6 to F8 are added as each phase starts.
 
 ---
 
@@ -46,8 +47,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 4.2 Baseline decision strategies | Done | #29 | D-063, D-064; E-055, E-056; T-195 to T-203. Fixed rule, naive and 7-day mean on validation and diagnostic; test period in step 4.5 (D-064). [strategies.md](strategies.md) |
 | 4.3 Decision backtest in euros | Done | #30, #31 | D-065, D-066; E-057, E-058; T-204 to T-219. Results kept in the project folder (#30); every forecast in euros on validation, both plans: the mean of LEAR, LightGBM and the network makes 148.19 EUR/day (94.2 % of the ceiling, official). [euros.md](euros.md) |
 | 4.4 Deciding with uncertainty | Done | #32 | D-067; E-059 to E-061; T-220 to T-230. Planning on the scenarios (mean or CVaR) earns no more than the point forecast on validation: production keeps the point plan. [uncertainty.md](uncertainty.md) |
-| 4.5 Promotion rules for forecast and strategy | In progress | | D-068, D-069; E-062, E-063; T-231 to T-238 (T-176 replaced by T-231). The challenger's rule in euros, the first champion (the mean of LEAR, LightGBM and the network, calibrated on 182 days) and its one run on the test period. [promotion.md](promotion.md) |
-| 5.1 Orchestrated daily flow | Pending | | |
+| 4.5 Promotion rules for forecast and strategy | Done | #33 | D-068, D-069; E-062, E-063; T-231 to T-238 (T-176 replaced by T-231). The challenger's rule in euros, the first champion (the mean of LEAR, LightGBM and the network, calibrated on 182 days) and its one run on the test period. [promotion.md](promotion.md) |
+| 5.1 Orchestrated daily flow | In progress | | D-070 to D-075; E-064 to E-066; T-239 to T-256 (T-32 and T-34 changed). The `daily` command on GitHub Actions with its state in S3, the AWS bootstrap, a week live. [daily.md](daily.md) |
 | 5.2 API and public dashboard | Pending | | |
 | 5.3 Published image and CD | Pending | | |
 | 6.1 Daily metrics and drift | Pending | | |
@@ -317,3 +318,15 @@ Phase F4 turns the forecasts of F3 into battery plans and measures them in euros
 - The test run: the six member backtests with `--final` (about 4 hours, watched; a cut of the service in the middle, E-040), the means and their calibration, then the euros of the champion. Every backtest is logged in [test_runs.md](test_runs.md).
 - Errors: E-062 (a run on the test period could not resume because its own log line made the code look changed), E-063 (four mistakes in the new tests); update of E-040 (a third cut, nothing lost).
 - Decisions D-068, D-069; tests T-231 to T-238 (approved by Juan on 11 December 2026), T-176 replaced by T-231. Step 4.5 is done when Juan approves the report.
+
+## 7. F5 Production
+
+Phase F5 puts the system to work every day on its own (5.1), shows it through an API and a public dashboard (5.2) and publishes its image with continuous delivery (5.3). One pull request per step.
+
+### Step 5.1 Orchestrated daily flow
+
+- Code: `live/` (`daily.py` the orchestrator of D-072: the morning and evening slots, their steps, retries and the run record; `slots.py` the Madrid hours of D-073; `state.py` the live forecasts, plans, choices, evaluations and run records in `DATA_DIR/live`; `remote.py` the copy of the state, a folder or S3 through `aws s3 sync`; `alerts.py` one GitHub issue per problem, D-074; `clock.py` the real clock and the replayed one of `--now`; `commands.py` the command `electricity-battery daily run | report | seed`). `quality/validate.py` keeps the quarantine of the sources it does not check (E-064); `ingest/pipeline.py` skips a download whose content has not changed; `registry/forecaster.fit` takes the rows of an earlier day as the signature, so the evening fits tomorrow's version (T-255). Workflow `.github/workflows/daily.yml`; AWS bootstrap in `infra/bootstrap/` (Terraform, `bootstrap.sh` for CloudShell, D-075), checked by a new CI job `infra (terraform)`. Commands `make daily`, `make daily-report`, `make infra-test`.
+- How it runs ([daily.md](daily.md)): the morning run from about 09:35 Madrid waits for the 10:00 fallback plan and the 11:00 official plan (retries until 11:30); a relief run about 10:20; the evening run about 16:05 evaluates the past days, makes the safety plan of the day after tomorrow and fits tomorrow's versions. The plan used is the first of official, fallback, safety (7-day mean) made before 12:00 the day before; otherwise the battery stays idle.
+- Before the first run Juan creates the AWS member account (D-071), runs the bootstrap and adds the variable `AWS_ACCOUNT_ID` and the secret `ESIOS_API_TOKEN`; the state is seeded once from the backtest results.
+- Errors: E-064 (checking some sources emptied the quarantine of the others, since step 2.2), E-065 (taking results from the project folder took far too long), E-066 (the daily tests took 22 minutes at first, four were wrong); update of E-040 (a fourth cut, nothing lost).
+- Decisions D-070 to D-075; tests T-239 to T-256 (approved by Juan on 11 December 2026), with the exceptions of T-32 and T-34 for the daily workflow. Step 5.1 is done after seven days in a row live without intervention (T-256).

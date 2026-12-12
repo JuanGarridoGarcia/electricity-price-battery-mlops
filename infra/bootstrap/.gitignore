@@ -1,0 +1,7 @@
+# Made by bootstrap.sh in CloudShell: Terraform's working files and the backend it writes
+# after the first apply. The state itself moves to the bucket (terraform/bootstrap.tfstate).
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+backend.tf

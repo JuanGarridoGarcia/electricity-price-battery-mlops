@@ -73,6 +73,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-061](#e-061) | 2026-12-10 | 4.4 | Four wrong expectations in the new tests of step 4.4 | Fixed |
 | [E-062](#e-062) | 2026-12-11 | 4.5 | A run on the test period could not resume: its own entry in the test log made the code look changed | Fixed |
 | [E-063](#e-063) | 2026-12-11 | 4.5 | Four mistakes in the new tests of step 4.5 | Fixed |
+| [E-064](#e-064) | 2026-12-12 | 5.1 | Checking some sources emptied the quarantine of the others | Fixed |
+| [E-065](#e-065) | 2026-12-12 | 5.1 | Taking the results from the project folder took far too long | Worked around |
+| [E-066](#e-066) | 2026-12-12 | 5.1 | The first run of the daily flow's tests took 22 minutes, and four of them were wrong | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -482,6 +485,7 @@ Date: 2026-12-09 · Step: 3.4 · Status: Worked around
 - **Prevention**: a long run on the cloud machine goes with an active session that watches it to the end; an end time told to Juan accounts for that.
 - **Update (2026-12-10, step 4.3)**: it happened again without any idle wait of mine: an error of the service that runs Claude cut a turn at 13:06 Madrid, the automatic retry came about 80 minutes later, and by then the machine had restarted and both validation runs had stopped. Nothing computed was lost: the files were still on the machine and copied to the project folder (D-065), and both runs went on from their last day. A run's id includes the commit, so the network's run was resumed from a separate checkout of the commit it started with. The same happened at 16:44 Madrid (retry about 2.6 hours later), with LightGBM's fallback run at 364 of 365 days; it went on from there. Since D-065 the most such a stop can cost is 10 minutes of computing, plus the wait.
 - **Update (2026-12-11, step 4.5)**: a third cut, from 23:57 to 00:21 Madrid, restarted the machine during the one run on the test period (LEAR at 223 of 365 days, the networks at 63 and 14). Nothing was lost: each run resumed from its last day once the problem of E-062 was solved.
+- **Update (2026-12-12, step 5.1)**: a fourth cut: an error of the service cut a turn at 22:34 Madrid on 11 December and the machine stayed off until 06:05. It stopped a copy of results from the project folder running in the background (E-065); nothing computed was lost, and the copy was made again in about a minute. Told to Juan in the morning. The daily flow itself does not run on this machine (D-070).
 
 <a id="e-041"></a>
 ## E-041. LightGBM started next to a network run oversubscribed the 4 cores and both crawled
@@ -714,3 +718,34 @@ Date: 2026-12-11 · Step: 4.5 · Status: Fixed
 - **Cause**: slips in the tests, not in the code. The record of moves keeps the reason under `why` (step 3.7). T-232 built its days with an extra candidate, `twin`, and then cut those same days to half a year to check the common days, without giving `twin`'s evidence the second time; the code refused it, as T-232 itself asks. The euro run's MAE table also lists the baselines (step 4.3), and T-237 tested the record of days left out, a dictionary of empty lists, as true when no day was left out.
 - **Fix**: T-238 reads `why`; T-232 cuts the days without `twin`; T-237 keeps the forecasts' rows of the MAE table and skips only when a day is listed.
 - **Prevention**: the tests themselves caught three; the fourth was caught because a test that should run was reported as skipped, so a skip in the real-data tests is read, not passed over.
+
+<a id="e-064"></a>
+## E-064. Checking some sources emptied the quarantine of the others
+
+Date: 2026-12-12 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: in the made-up world of the daily flow's tests, a gas price that fails a critical check (T-241) was quarantined by the morning's data step, yet the official plan at 11:00 was made with it, where the safety plan was expected.
+- **Cause**: `quality.validate` writes the quarantine of the days it checks (step 2.2, D-029). It filtered its findings by the sources asked for, but replaced the quarantine rows of the whole range, whatever their source. The official plan's retries check only ESIOS (REE's forecasts), so each retry removed the gas day from the quarantine and the clean table took it back. It was there since step 2.2; until now every check covered all the sources.
+- **Fix**: the result of a check records its sources, and the quarantine keeps the rows of the sources it did not check.
+- **Prevention**: T-241 (bad data leads to the safety plan) runs the morning's real sequence of checks; told to Juan when found.
+
+<a id="e-065"></a>
+## E-065. Taking the results from the project folder took far too long
+
+Date: 2026-12-12 · Step: 5.1 · Status: Worked around
+
+- **Symptom**: `make results-pull`, run to have the validation runs on a new machine, had copied only part of them after a long time, and was stopped by the cut of E-040.
+- **Cause**: the project folder is a network mount where each file costs a round trip, and `results-pull` goes file by file, one at a time, and reads the folders of unfinished runs too. The runs hold thousands of small day files.
+- **Fix**: only the runs needed were copied, with 32 copies at a time (7,805 files in about a minute).
+- **Prevention**: none automatic yet. From phase 5 the daily flow keeps its state in S3 (D-070), not in the project folder; if `results-pull` is needed again it should copy in parallel.
+- **Update (2026-12-12)**: a copy does not keep the files' times, and "the newest run" of a recipe is chosen by time (`compare.latest_run`). After the copy, the oldest run of the fallback mean (with LEAR and LightGBM of the official plan, replaced on 10 December) looked the newest, and the first run of T-244 took it. `daily seed` and the tests of step 5.1 choose the run whose members are the champion's; the other commands still go by time, so after a copy their run is checked by its members.
+
+<a id="e-066"></a>
+## E-066. The first run of the daily flow's tests took 22 minutes, and four of them were wrong
+
+Date: 2026-12-12 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: the first run of `tests/unit/test_daily.py` took 22 minutes (the CI's test job stops at 15) and four tests failed: T-239 put `pytest.approx` in a set, T-241 gave the made-up settings an argument they did not take, T-251 wrote the bucket's key twice in its fake answer, and T-253 counted the numbers of the whole run record as one line.
+- **Cause**: the made-up ESIOS client was built without waits between retries but with the real pause of 2 s between requests, so every download in every test slept for real; and the official plan's retries rebuilt the clean and feature tables every 5 minutes of the replayed clock even when nothing new had come. The four failures were slips in the tests (one of them, T-241's, hid the real error E-064).
+- **Fix**: the made-up client has no pause; a retry that downloads nothing new does not check or rebuild again (also faster in production). The tests were corrected. The file now takes about 4 minutes.
+- **Prevention**: the duration of the slowest tests is looked at before a pull request (`--durations`); a test file of the flow over 5 minutes is reviewed.

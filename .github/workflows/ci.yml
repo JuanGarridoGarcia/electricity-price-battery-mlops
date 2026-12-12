@@ -86,6 +86,25 @@ jobs:
           zricethezav/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
           git --redact --verbose /repo
 
+  infra:
+    # T-250: the AWS bootstrap of the daily flow (D-075) with a mock provider; creates nothing.
+    name: infra (terraform)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - run: uv sync --frozen
+      # The same test the tests job skips for want of Terraform.
+      - run: uv run --frozen pytest tests/repo/test_infra.py -p no:cacheprovider
+
   docker:
     name: docker (image, store, compose)
     runs-on: ubuntu-24.04

@@ -59,6 +59,7 @@ class Result:
     run_at: datetime
     findings: list[Finding] = field(default_factory=list)
     report: Path | None = None
+    sources: tuple[str, ...] = ("omie", "esios", "mibgas")
 
     @property
     def critical(self) -> list[Finding]:
@@ -137,7 +138,7 @@ def validate(
         raise ValueError(f"the range starts ({first}) after it ends ({last})")
     ctx = Context(load_data(store, first, last), first, last, store.landing)
     findings = [f for f in check_rules(ctx) if source_of(f.series) in sources]
-    result = Result(first, last, now(), findings)
+    result = Result(first, last, now(), findings, sources=sources)
     with store.lock():
         result.report = write_report(quality_dir(store), result)
         update_quarantine(store, result)
@@ -160,11 +161,13 @@ def read_quarantine(store: RawStore) -> pl.DataFrame:
 
 
 def update_quarantine(store: RawStore, result: Result) -> None:
-    """Replace the quarantine rows of the validated range with this run's critical findings
-    (those tied to a day). Must be called inside `store.lock()`."""
-    kept = read_quarantine(store).filter(
-        ~pl.col("delivery_day").is_between(result.first, result.last)
-    )
+    """Replace the quarantine rows of the validated range and sources with this run's
+    critical findings (those tied to a day); the rows of sources not validated stay (E-064).
+    Must be called inside `store.lock()`."""
+    validated = pl.col("delivery_day").is_between(result.first, result.last) & pl.col(
+        "series"
+    ).str.split("_").list.first().is_in(result.sources)
+    kept = read_quarantine(store).filter(~validated)
     new = pl.DataFrame(
         [
             (f.series, f.table, f.delivery_day, f.rule, f.detail, result.run_at)
