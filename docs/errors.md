@@ -76,6 +76,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-064](#e-064) | 2026-12-12 | 5.1 | Checking some sources emptied the quarantine of the others | Fixed |
 | [E-065](#e-065) | 2026-12-12 | 5.1 | Taking the results from the project folder took far too long | Worked around |
 | [E-066](#e-066) | 2026-12-12 | 5.1 | The first run of the daily flow's tests took 22 minutes, and four of them were wrong | Fixed |
+| [E-067](#e-067) | 2026-12-12 | 5.1 | The daily workflow ran and failed before AWS was set up | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -749,3 +750,13 @@ Date: 2026-12-12 · Step: 5.1 · Status: Fixed
 - **Cause**: the made-up ESIOS client was built without waits between retries but with the real pause of 2 s between requests, so every download in every test slept for real; and the official plan's retries rebuilt the clean and feature tables every 5 minutes of the replayed clock even when nothing new had come. The four failures were slips in the tests (one of them, T-241's, hid the real error E-064).
 - **Fix**: the made-up client has no pause; a retry that downloads nothing new does not check or rebuild again (also faster in production). The tests were corrected. The file now takes about 4 minutes.
 - **Prevention**: the duration of the slowest tests is looked at before a pull request (`--durations`); a test file of the flow over 5 minutes is reviewed.
+
+<a id="e-067"></a>
+## E-067. The daily workflow ran and failed before AWS was set up
+
+Date: 2026-12-12 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: once PR 34 was merged, the first scheduled run of the daily flow failed on `main` (12 December, 23:19 UTC; GitHub emailed Juan): "Could not assume role with OIDC: Request ARN is invalid", after 12 retries.
+- **Cause**: the workflow ran as soon as it was on `main`, but the AWS account, the bootstrap and the variable `AWS_ACCOUNT_ID` come later (docs/daily.md, section 4). With the variable empty the role is `arn:aws:iam:::role/...`, which AWS refuses. I had written that nothing would run before the variable existed, without making it so. The run also came at 00:19 Madrid, hours away from any of the flow's crons (GitHub delays scheduled runs, most of all the first ones); the command would have dropped it as in no slot.
+- **Fix**: the morning and evening jobs run only when `AWS_ACCOUNT_ID` is set; until then GitHub shows them as skipped, not failed.
+- **Prevention**: T-249 checks that both slot jobs carry that condition (extension approved by Juan).
