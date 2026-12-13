@@ -8,11 +8,13 @@ from datetime import UTC, date, datetime, timedelta
 
 import polars as pl
 
+from electricity_battery.ingest import entsoe
 from electricity_battery.ingest.landing import LandingRecord, sha256
 from electricity_battery.ingest.readers import (
     SPAIN_GEO_ID,
     ReaderError,
     keep_spain,
+    read_entsoe,
     read_esios,
     read_mibgas_csv,
     read_mibgas_excel,
@@ -21,6 +23,7 @@ from electricity_battery.ingest.readers import (
 )
 from electricity_battery.ingest.sources import (
     Download,
+    EntsoeClient,
     EsiosClient,
     MibgasClient,
     NetworkError,
@@ -28,6 +31,7 @@ from electricity_battery.ingest.sources import (
     SourceError,
 )
 from electricity_battery.ingest.tables import (
+    ENTSOE_VALUES,
     ESIOS_VALUES,
     MIBGAS_GAS,
     OMIE_PRICES,
@@ -39,7 +43,29 @@ from electricity_battery.ingest.timeutil import MADRID, days
 
 log = logging.getLogger(__name__)
 
-SOURCES = ("omie", "esios", "mibgas")
+SOURCES = ("omie", "esios", "mibgas", "entsoe")
+# A source can name some ENTSO-E queries only, as "entsoe:<query>". The official plan's
+# retries ask again only for the capacity offered on the French border (D-076), published
+# between 10:20 and 10:55 on the eve.
+ENTSOE_OFFICIAL = "entsoe:capacity_offered"
+
+
+def source_names(sources: tuple[str, ...]) -> tuple[str, ...]:
+    """The sources without their query part: ("esios", "entsoe:x") -> ("esios", "entsoe")."""
+    return tuple(dict.fromkeys(s.split(":")[0] for s in sources))
+
+
+def entsoe_queries(sources: tuple[str, ...]) -> tuple[str, ...] | None:
+    """The ENTSO-E queries `sources` asks for: None for all of them."""
+    if "entsoe" in sources:
+        return None
+    named = tuple(s.split(":", 1)[1] for s in sources if s.startswith("entsoe:"))
+    unknown = [q for q in named if q not in entsoe.QUERIES]
+    if unknown:
+        raise ValueError(f"unknown ENTSO-E queries {unknown}")
+    return named or None
+
+
 # Day-ahead price (Spain) and REE's fixed D+1 forecasts of demand, wind, PV and wind + PV
 # (D-012). REE's rolling forecasts are not loaded here (they need hourly snapshots).
 ESIOS_PRICE = 600
@@ -76,6 +102,12 @@ def read_landing(record: LandingRecord, body: bytes) -> tuple[RawTable, pl.DataF
     if record.source == "mibgas":
         reader = read_mibgas_csv if record.file.endswith(".csv.gz") else read_mibgas_excel
         return MIBGAS_GAS, reader(body, name)
+    if record.source == "entsoe":
+        try:
+            request = entsoe.request_of_key(name)
+        except KeyError as error:
+            raise ReaderError(name, str(error)) from error
+        return ENTSOE_VALUES, read_entsoe(body, name, request)
     raise ReaderError(name, f"unknown source {record.source!r}")
 
 
@@ -84,6 +116,7 @@ class Clients:
     omie: OmieClient | None = None
     esios: EsiosClient | None = None
     mibgas: MibgasClient | None = None
+    entsoe: EntsoeClient | None = None
 
 
 @dataclass
@@ -102,7 +135,7 @@ class LoadReport:
 
 
 def _year_chunks(first: date, last: date) -> list[tuple[date, date]]:
-    """[first, last] cut at each new year, so ESIOS is asked for at most a year at a time."""
+    """[first, last] cut at each new year: ESIOS and ENTSO-E are asked a year at most."""
     chunks = []
     start = first
     while start <= last:
@@ -125,19 +158,24 @@ def load(
     """Load the Madrid days `first` to `last` from each source.
 
     One day is `load(day, day)`; a backfill is a longer range. ESIOS is asked a year at a
-    time, OMIE a day at a time, MIBGAS a yearly file at a time. A failing request is
-    reported and the rest go on. With `skip_unchanged` (the daily flow, which asks for the
-    same days several times a day) a download equal to the last one of its request is not
-    landed again: it would add no row and one more file to keep.
+    time, OMIE a day at a time, MIBGAS a yearly file at a time, ENTSO-E a year of each
+    request at a time (a request with no data yet is "missing", not a failure). A failing
+    request is reported and the rest go on. With `skip_unchanged` (the daily flow, which
+    asks for the same days several times a day) a download equal to the last one of its
+    request is not landed again: it would add no row and one more file to keep.
     """
     if first > last:
         raise ValueError(f"the range starts ({first}) after it ends ({last})")
     report = LoadReport()
 
-    def land_and_add(source: str, year: int, download: Download) -> None:
-        if skip_unchanged and store.landing.last_fingerprint(
-            source, year, download.request_key
-        ) == sha256(download.body):
+    pending: list[tuple[pl.DataFrame, LandingRecord]] = []
+
+    def land_and_add(source: str, year: int, download: Download, *, later: bool = False) -> None:
+        fingerprint = download.fingerprint or sha256(download.body)
+        if (
+            skip_unchanged
+            and store.landing.last_fingerprint(source, year, download.request_key) == fingerprint
+        ):
             report.unchanged += 1
             return
         record = store.landing.save(
@@ -148,10 +186,14 @@ def load(
             body=download.body,
             file_format=download.file_format,
             downloaded_at=now(),
+            content_sha256=download.fingerprint,
         )
         report.downloads += 1
         table, rows = read_landing(record, download.body)
-        report.new_rows += store.add(table, rows, record)
+        if later:  # added with the rest of its source, in one write per year
+            pending.append((rows, record))
+        else:
+            report.new_rows += store.add(table, rows, record)
 
     def attempt(what: str, action: Callable[[], None]) -> None:
         try:
@@ -215,6 +257,27 @@ def load(
                     land_and_add("mibgas", year, mibgas.year(year, closed=year < this_year))
 
                 attempt(f"MIBGAS {year}", mibgas_year)
+        if "entsoe" in source_names(sources) and clients.entsoe is not None:
+            client = clients.entsoe
+            for request in entsoe.requests(entsoe_queries(sources)):
+                start = max(first, request.first_day)
+                if start > last:
+                    continue
+                for chunk_first, chunk_last in _year_chunks(start, last):
+
+                    def entsoe_chunk(
+                        request: entsoe.Request = request,
+                        a: date = chunk_first,
+                        b: date = chunk_last,
+                    ) -> None:
+                        download = client.fetch(request, a, b)
+                        if download is None:
+                            report.missing.append(f"ENTSOE {request.stem} {a} to {b}")
+                        else:
+                            land_and_add("entsoe", a.year, download, later=True)
+
+                    attempt(f"ENTSOE {request.stem} {chunk_first} to {chunk_last}", entsoe_chunk)
+            report.new_rows += store.add_many(ENTSOE_VALUES, pending)
     return report
 
 

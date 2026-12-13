@@ -17,6 +17,7 @@ from electricity_battery.clean.calendar import (
     REE_DEMAND,
     REE_WIND,
     SERIES,
+    Known,
     calendar_frame,
 )
 from electricity_battery.clean.query import (
@@ -92,10 +93,13 @@ def test_t65_known_hours_follow_the_madrid_calendar(
 # T-65
 def test_t65_first_values_get_their_calendar_hour_on_short_and_long_days() -> None:
     tab = table()
-    first = tab.filter(pl.col("revision") == 0).join(
+    # French realised values and demand forecast have their own times (T-263, T-265).
+    on_calendar = [s.name for s in SERIES.values() if s.known is Known.CALENDAR]
+    tab_calendar = tab.filter(pl.col("series").is_in(on_calendar))
+    first = tab_calendar.filter(pl.col("revision") == 0).join(
         calendar_frame(tab["delivery_day"]), on=["series", "delivery_day"]
     )
-    assert first.height == tab.height
+    assert first.height == tab_calendar.height
     assert (first["known_at"] == first["calendar_at"]).all()
     counts = dict(
         tab.filter(pl.col("series") == OMIE_ES.name).group_by("delivery_day").len().iter_rows()
@@ -177,8 +181,13 @@ def test_t07_the_target_is_never_among_the_inputs(plan: str) -> None:
         known_prices = seen.known.filter(pl.col("series").is_in(prices))
         assert known_prices.filter(pl.col("delivery_day") > day).is_empty(), day
         assert seen.known.filter(pl.col("delivery_day") > day + timedelta(days=1)).is_empty()
-        if plan == "fallback":  # 10:00: REE's forecasts for D+1 are not out yet
-            assert seen.known.filter(pl.col("delivery_day") > day).is_empty()
+        if plan == "fallback":  # 10:00: REE's forecasts for D+1 are not out yet; of
+            # France, only the forecast capacity of the border (08:00, D-076)
+            tomorrow = seen.known.filter(pl.col("delivery_day") > day)
+            assert set(tomorrow["series"].unique()) <= FORECAST_CAPACITY, day
+
+
+FORECAST_CAPACITY = {"capacity_forecast_fr_es", "capacity_forecast_es_fr"}
 
 
 # ---------------------------------------------------------------- T-71: knowledge only grows

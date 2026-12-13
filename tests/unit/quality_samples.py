@@ -6,8 +6,9 @@ from pathlib import Path
 
 import polars as pl
 
+from electricity_battery.ingest import entsoe
 from electricity_battery.ingest.landing import Landing
-from electricity_battery.ingest.tables import ESIOS_VALUES, MIBGAS_GAS, OMIE_PRICES
+from electricity_battery.ingest.tables import ENTSOE_VALUES, ESIOS_VALUES, MIBGAS_GAS, OMIE_PRICES
 from electricity_battery.ingest.timeutil import (
     MADRID,
     day_end_utc,
@@ -106,6 +107,54 @@ def gas_rows(day: date, price: float | None = 30.0, excel: bool = True) -> pl.Da
     ).cast(MIBGAS_GAS.schema)
 
 
+def fr_value(series: entsoe.Series, start: datetime) -> float:
+    """Made-up French values inside every rule's usual range."""
+    fixed = {
+        "fr_load_forecast": 55000.0,
+        "fr_load_actual": 56000.0,
+        "fr_wind_onshore_forecast": 7000.0,
+        "fr_wind_offshore_forecast": 500.0,
+        "fr_generation_forecast": 60000.0,
+        "fr_nuclear_actual": 40000.0,
+        "fr_wind_onshore_actual": 7200.0,
+        "fr_wind_offshore_actual": 450.0,
+        "capacity_offered_fr_es": 2500.0,
+        "capacity_offered_es_fr": 1500.0,
+        "capacity_forecast_fr_es": 2600.0,
+        "capacity_forecast_es_fr": 1600.0,
+    }
+    if series.name == "fr_price":
+        return price_at(start) + 10.0
+    if series.psr_type == "B16":
+        return solar_at(start) / 2
+    return fixed[series.name]
+
+
+def entsoe_rows(day: date) -> pl.DataFrame:
+    """Every French series of `day`, hourly before the quarter-hour market and in
+    quarter-hours from then on."""
+    res = market_resolution_minutes(day)
+    starts = periods(day, res)
+    parts = []
+    for series in entsoe.SERIES:
+        parts.append(
+            pl.DataFrame(
+                {
+                    "query": [series.query] * len(starts),
+                    "psr_type": [series.psr_type] * len(starts),
+                    "direction": [series.direction] * len(starts),
+                    "delivery_day": [day] * len(starts),
+                    "delivery_start": starts,
+                    "resolution_min": [res] * len(starts),
+                    "value": [fr_value(series, s) for s in starts],
+                    "landing_file": [f"entsoe/{day.year}/{series.query}.xml.gz"] * len(starts),
+                    **{k: [v] * len(starts) for k, v in PROVENANCE.items()},
+                }
+            )
+        )
+    return pl.concat(parts).cast(ENTSOE_VALUES.schema)
+
+
 def clean_data(first: date, last: date) -> Data:
     """Every series for `first - 1` to `last` (the day before is read for day-to-day rules)."""
     checked = days(first - timedelta(days=1), last)
@@ -113,6 +162,7 @@ def clean_data(first: date, last: date) -> Data:
         omie_raw=pl.concat([omie_rows(d) for d in checked]),
         esios_raw=pl.concat([esios_rows(d) for d in checked]),
         gas_raw=pl.concat([gas_rows(d) for d in checked]),
+        entsoe_raw=pl.concat([entsoe_rows(d) for d in checked]),
     )
 
 

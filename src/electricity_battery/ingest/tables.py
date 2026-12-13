@@ -26,7 +26,13 @@ from pathlib import Path
 import polars as pl
 
 from electricity_battery.ingest.landing import Landing, LandingRecord
-from electricity_battery.ingest.readers import ESIOS_SCHEMA, MIBGAS_SCHEMA, OMIE_SCHEMA, UTC_TIME
+from electricity_battery.ingest.readers import (
+    ENTSOE_SCHEMA,
+    ESIOS_SCHEMA,
+    MIBGAS_SCHEMA,
+    OMIE_SCHEMA,
+    UTC_TIME,
+)
 
 PROVENANCE = pl.Schema(
     {"landing_file": pl.String(), "landing_sha256": pl.String(), "downloaded_at": UTC_TIME}
@@ -55,7 +61,8 @@ class RawTable:
 OMIE_PRICES = RawTable("omie_prices", OMIE_SCHEMA)
 ESIOS_VALUES = RawTable("esios_values", ESIOS_SCHEMA, ignored=("values_updated_at",))
 MIBGAS_GAS = RawTable("mibgas_gas", MIBGAS_SCHEMA, ignored=("issued_at",))
-TABLES = {t.name: t for t in (OMIE_PRICES, ESIOS_VALUES, MIBGAS_GAS)}
+ENTSOE_VALUES = RawTable("entsoe_values", ENTSOE_SCHEMA)
+TABLES = {t.name: t for t in (OMIE_PRICES, ESIOS_VALUES, MIBGAS_GAS, ENTSOE_VALUES)}
 
 
 class StoreBusyError(RuntimeError):
@@ -147,10 +154,25 @@ class RawStore:
 
         Must be called inside `lock()`. Only the years present in `rows` are rewritten.
         """
-        rows = rows.with_columns(
-            landing_file=pl.lit(record.file),
-            landing_sha256=pl.lit(record.sha256),
-            downloaded_at=pl.lit(record.downloaded, UTC_TIME),
+        return self.add_many(table, [(rows, record)])
+
+    def add_many(self, table: RawTable, downloads: list[tuple[pl.DataFrame, LandingRecord]]) -> int:
+        """`add` for several downloads at once: each year is rewritten once, not once per
+        download (ENTSO-E brings a dozen downloads for the same year). The result is the
+        same as adding them one by one, since the first download of a fact always wins."""
+        if not downloads:
+            return 0
+        rows = pl.concat(
+            [
+                part.select(table.data.names())
+                .cast(table.data)
+                .with_columns(
+                    landing_file=pl.lit(record.file),
+                    landing_sha256=pl.lit(record.sha256),
+                    downloaded_at=pl.lit(record.downloaded, UTC_TIME),
+                )
+                for part, record in downloads
+            ]
         )
         added = 0
         for (year,), part in rows.group_by(pl.col("delivery_day").dt.year(), maintain_order=True):

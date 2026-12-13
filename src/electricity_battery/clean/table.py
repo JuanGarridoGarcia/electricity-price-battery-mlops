@@ -12,12 +12,14 @@ Columns (test T-12: times in UTC, with their time zone):
 | value | EUR/MWh for prices, MW for forecasts |
 | known_at | from when the value could be used, UTC |
 | revision | 0 for the first value seen for that period, 1 for the next change, ... |
-| source | omie, esios or mibgas |
+| source | omie, esios, mibgas or entsoe |
 | landing_file | the download the value comes from |
 | flag | `first_version_not_seen` on an OMIE day whose version 1 we never downloaded |
 
 How `known_at` is set:
-- the first value of a period: the calendar hour of its series (`calendar.py`);
+- the first value of a period: the calendar hour of its series (`calendar.py`); for realised
+  French values, two hours after the start of the period's last quarter-hour (D-076); for
+  the French demand forecast, our own download time (D-077);
 - a later, different value (a revision): our download time, never before the calendar hour,
   read from the landing card of the download (a copy of the data folder keeps it, T-67);
 - `known_at` never goes back within a period (test T-71).
@@ -41,13 +43,23 @@ from pathlib import Path
 import polars as pl
 
 from electricity_battery.clean.calendar import (
+    AFTER_PERIOD_LAG,
     ESIOS_INDICATORS,
+    LAST_QUARTER,
     ROLLING_INDICATORS,
     SERIES,
+    Known,
     calendar_frame,
 )
+from electricity_battery.ingest import entsoe
 from electricity_battery.ingest.readers import SPAIN_GEO_ID
-from electricity_battery.ingest.tables import ESIOS_VALUES, MIBGAS_GAS, OMIE_PRICES, RawStore
+from electricity_battery.ingest.tables import (
+    ENTSOE_VALUES,
+    ESIOS_VALUES,
+    MIBGAS_GAS,
+    OMIE_PRICES,
+    RawStore,
+)
 from electricity_battery.quality.validate import read_quarantine
 from electricity_battery.quality.views import PRICE, Data
 from electricity_battery.store import StoreError
@@ -184,6 +196,26 @@ def gas_candidates(raw: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def entsoe_candidates(raw: pl.DataFrame) -> pl.DataFrame:
+    """Every value downloaded from ENTSO-E for the French series (`entsoe.SERIES`); rows
+    of no series (none today) are left out."""
+    named = raw.join(
+        entsoe.series_frame().select("query", "psr_type", "direction", "name"),
+        on=["query", "psr_type", "direction"],
+        how="inner",
+    )
+    return (
+        named.with_columns(
+            series=pl.col("name"),
+            order=pl.lit(0, pl.Int64),
+            source=pl.lit("entsoe"),
+            flag=pl.lit(None, pl.String),
+        )
+        .select(_CANDIDATE.names())
+        .cast(_CANDIDATE)
+    )
+
+
 # ---------------------------------------------------------------- knowledge times
 
 
@@ -198,6 +230,16 @@ def with_knowledge(candidates: pl.DataFrame) -> pl.DataFrame:
     changes = changes.with_columns(revision=pl.int_range(pl.len()).over(period).cast(pl.Int16))
     changes = changes.join(
         calendar_frame(changes["delivery_day"]), on=["series", "delivery_day"], how="left"
+    )
+    modes = {name: str(s.known) for name, s in SERIES.items()}
+    mode = pl.col("series").replace_strict(modes, return_dtype=pl.String)
+    end = pl.col("delivery_start") + pl.duration(minutes=pl.col("resolution_min"))
+    changes = changes.with_columns(
+        calendar_at=pl.when(mode == str(Known.AFTER_PERIOD))
+        .then(end - LAST_QUARTER + AFTER_PERIOD_LAG)
+        .when(mode == str(Known.DOWNLOAD))
+        .then(pl.col("downloaded_at"))
+        .otherwise(pl.col("calendar_at"))
     )
     first_known = (
         pl.when(pl.col("revision") == 0)
@@ -238,7 +280,10 @@ def data_version(table: pl.DataFrame) -> str:
 
 
 def build_table(
-    omie_raw: pl.DataFrame, esios_raw: pl.DataFrame, gas_raw: pl.DataFrame
+    omie_raw: pl.DataFrame,
+    esios_raw: pl.DataFrame,
+    gas_raw: pl.DataFrame,
+    entsoe_raw: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """The clean table of the raw tables, before the quarantine."""
     parts = []
@@ -248,6 +293,8 @@ def build_table(
         parts.append(esios_candidates(esios_raw))
     if gas_raw.height:
         parts.append(gas_candidates(gas_raw))
+    if entsoe_raw is not None and entsoe_raw.height:
+        parts.append(entsoe_candidates(entsoe_raw))
     if not parts:
         return pl.DataFrame(schema=CLEAN_SCHEMA)
     return with_knowledge(pl.concat(parts))
@@ -281,7 +328,10 @@ def build_clean(store: RawStore, now: datetime | None = None) -> Build:
     built_at = now or datetime.now(UTC)
     with store.lock():
         full = build_table(
-            store.read(OMIE_PRICES), store.read(ESIOS_VALUES), store.read(MIBGAS_GAS)
+            store.read(OMIE_PRICES),
+            store.read(ESIOS_VALUES),
+            store.read(MIBGAS_GAS),
+            store.read(ENTSOE_VALUES),
         )
         table = leave_out_quarantine(full, read_quarantine(store))
         left_out = (

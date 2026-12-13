@@ -31,6 +31,7 @@ from electricity_battery.ingest import datacopy, pipeline
 from electricity_battery.ingest.landing import LandingError
 from electricity_battery.ingest.readers import ReaderError
 from electricity_battery.ingest.sources import (
+    EntsoeClient,
     EsiosClient,
     MibgasClient,
     OmieClient,
@@ -65,6 +66,10 @@ def _clients(sources: tuple[str, ...]) -> pipeline.Clients:
         if "esios" in sources
         else None,
         mibgas=MibgasClient(http) if "mibgas" in sources else None,
+        # ENTSO-E took up to 88 s for one answer in the probes (8 Dec 2026, 09:15).
+        entsoe=EntsoeClient(UrllibHttp(timeout_s=300.0), os.environ.get("ENTSOE_API_TOKEN", ""))
+        if "entsoe" in pipeline.source_names(sources)
+        else None,
     )
 
 

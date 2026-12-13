@@ -77,6 +77,10 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-065](#e-065) | 2026-12-12 | 5.1 | Taking the results from the project folder took far too long | Worked around |
 | [E-066](#e-066) | 2026-12-12 | 5.1 | The first run of the daily flow's tests took 22 minutes, and four of them were wrong | Fixed |
 | [E-067](#e-067) | 2026-12-12 | 5.1 | The daily workflow ran and failed before AWS was set up | Fixed |
+| [E-068](#e-068) | 2026-12-08 | 2.3 | ENTSO-E's gateway did not answer for a few minutes during the probe | Worked around |
+| [E-069](#e-069) | 2026-12-11 | 2.3 | A scheduled probe of France did not run | Worked around |
+| [E-070](#e-070) | 2026-12-13 | 2.3 | With France, the daily flow's tests first took more than twice as long | Fixed |
+| [E-071](#e-071) | 2026-12-13 | 2.3 | Two new tests of France expected the wrong thing at first | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -760,3 +764,44 @@ Date: 2026-12-12 · Step: 5.1 · Status: Fixed
 - **Cause**: the workflow ran as soon as it was on `main`, but the AWS account, the bootstrap and the variable `AWS_ACCOUNT_ID` come later (docs/daily.md, section 4). With the variable empty the role is `arn:aws:iam:::role/...`, which AWS refuses. I had written that nothing would run before the variable existed, without making it so. The run also came at 00:19 Madrid, hours away from any of the flow's crons (GitHub delays scheduled runs, most of all the first ones); the command would have dropped it as in no slot.
 - **Fix**: the morning and evening jobs run only when `AWS_ACCOUNT_ID` is set; until then GitHub shows them as skipped, not failed.
 - **Prevention**: T-249 checks that both slot jobs carry that condition (extension approved by Juan).
+
+<a id="e-068"></a>
+## E-068. ENTSO-E's gateway did not answer for a few minutes during the probe
+
+Date: 2026-12-08 · Step: 2.3 · Status: Worked around
+
+- **Symptom**: at 16:30 Madrid on 8 December 2026, 8 of the probe's 24 requests got HTTP 599 (a gateway timeout) from ENTSO-E, even after 4 retries over about 3 minutes; at 16:36 everything answered again. The first summary of the probe counted those requests as "not published yet".
+- **Cause**: an outage of ENTSO-E's gateway; the summary did not tell an error from an answer without data.
+- **Fix**: the summary only reads "not published" from answers that came (HTTP 200), and the probe was run again a few minutes later. Juan was told at the time.
+- **Prevention**: the client of the load retries 429, every 5xx and the 599 after 30, 60 and 90 s, tells "no data" from an error, and a failure of ENTSO-E is a warning that never stops Spain's plans (T-257, T-267).
+
+<a id="e-069"></a>
+## E-069. A scheduled probe of France did not run
+
+Date: 2026-12-11 · Step: 2.3 · Status: Worked around
+
+- **Symptom**: the probe scheduled for 23:00 Madrid on 11 December 2026 did not run.
+- **Cause**: a failure of the platform that wakes the thread at the scheduled time (outside the project).
+- **Fix**: the probe was run at 06:01 on 12 December, which still measured the first demand forecast of the 13th; Juan was told.
+- **Prevention**: none automatic: the probe was a one-off measurement. The daily flow does not depend on this scheduler (it runs on GitHub Actions, D-070).
+
+<a id="e-070"></a>
+## E-070. With France, the daily flow's tests first took more than twice as long
+
+Date: 2026-12-13 · Step: 2.3 · Status: Fixed
+
+- **Symptom**: after adding ENTSO-E, `tests/unit/test_daily.py` did not finish in 10 minutes (it took about 4 before); one test went from 13 s to 36 s.
+- **Cause**: each of ENTSO-E's dozen downloads rewrote the year's raw table on its own, the calendar of knowledge hours was built in a Python loop, and the made-up world served France in quarter-hours: four times the rows of Spain's series.
+- **Fix**: the downloads of ENTSO-E are added to the raw table together, one write per year (`RawStore.add_many`, the same result); the calendar is built with polars; the made-up world serves France hourly (a resolution the reader and the rules handle). The file takes about 5 minutes and the example test 16 s.
+- **Prevention**: as E-066, the duration of the flow's tests is looked at before the pull request; the CI stops the test job at 15 minutes.
+
+<a id="e-071"></a>
+## E-071. Two new tests of France expected the wrong thing at first
+
+Date: 2026-12-13 · Step: 2.3 · Status: Fixed
+
+- **Symptom**: before the commit, two of the new tests failed: T-262 expected a French price of -550 EUR/MWh in March 2026 to pass, and T-263 found the wrong versions in its revision case.
+- **Cause**: slips in the tests, not in the code: in March 2026 the lower limit was still -500 EUR/MWh (it is -600 from 29 May 2026), and the made-up first version of T-263 kept the download time of the other samples (6 December 2026), later than the revisions, so the versions came in another order.
+- **Fix**: T-262 uses -450 to pass and -550 to fail; T-263 gives the first version its own earlier download time.
+- **Prevention**: the tests ran before the commit, which is how they were found.
+

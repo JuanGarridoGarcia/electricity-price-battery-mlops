@@ -17,6 +17,8 @@ import pytest
 from electricity_battery.battery.baselines import run_baselines
 from electricity_battery.battery.optimiser import plan_days
 from electricity_battery.clean.table import read_clean
+from electricity_battery.ingest import pipeline
+from electricity_battery.ingest.sources import SourceError
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.live import alerts, commands, daily, remote, slots, state
 from electricity_battery.live.state import LiveStore
@@ -641,3 +643,97 @@ def test_the_seed_takes_only_the_champions_own_runs(tmp_path: Path) -> None:
     assert seeded["prediction"].to_list() == [50.0]  # not the run of other members
     assert "actual" not in seeded.columns
     assert "price" not in seeded.columns
+
+
+# ---------------------------------------------------------------- T-266, T-267: France
+
+
+def french_forecast(data_dir: Path, day: date) -> pl.DataFrame:
+    table = read_clean(RawStore(data_dir)).table
+    return table.filter(
+        (pl.col("series") == "fr_load_forecast") & (pl.col("delivery_day") == day)
+    ).sort("revision", "delivery_start")
+
+
+# T-267
+def test_t267_the_morning_downloads_france_and_keeps_the_early_demand_forecast(
+    data_dir: Path,
+) -> None:
+    evening(data_dir, YESTERDAY)
+    clock = ls.FakeClock(ls.madrid(D, 9, 35))
+    world = ls.World(clock)
+    asked: list[tuple[Any, str]] = []
+    real_get = world.get
+
+    def get(url: str, headers: dict[str, str]) -> Any:
+        asked.append((clock.now(), url))
+        return real_get(url, headers)
+
+    world.get = get  # type: ignore[method-assign]
+    record = daily.run(ls.settings(data_dir, clock, world))
+    assert not record["problems"], record["problems"]
+    assert used(data_dir) == "official"
+    # The demand forecast for tomorrow as it was in the morning, before RTE's 11:00
+    # revision, known from our own download (D-077).
+    morning_version = french_forecast(data_dir, TOMORROW)
+    assert morning_version["revision"].unique().to_list() == [0]
+    assert morning_version.height == 24
+    assert max(morning_version["known_at"].to_list()) < ls.madrid(D, 10)
+    # The official step asked ENTSO-E again for the offered capacity only.
+    late = [u for t, u in asked if "entsoe" in u and t >= ls.madrid(D, 11)]
+    assert late
+    assert all("documentType=A31" in u for u in late)
+    early = [u for t, u in asked if "entsoe" in u and t < ls.madrid(D, 10)]
+    assert any("documentType=A65" in u and "processType=A01" in u for u in early)
+    # The evening downloads the revision; the morning version stays as it was known.
+    evening(data_dir, D)
+    both = french_forecast(data_dir, TOMORROW)
+    assert both["revision"].unique().sort().to_list() == [0, 1]
+    revised = both.filter(pl.col("revision") == 1)
+    assert min(revised["known_at"].to_list()) >= ls.madrid(D, 16, 5)
+    first = both.filter(pl.col("revision") == 0)
+    assert (revised["value"] - first["value"]).unique().to_list() == [ls.FR_LOAD_REVISION]
+
+
+# T-267
+def test_t267_without_entsoe_the_plans_of_spain_are_made_with_a_warning(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    issues = ls.FakeIssues()
+    record = morning(data_dir, D, holds=ls.Holds(down={"entsoe"}), issues=issues)
+    live = LiveStore(data_dir)
+    assert live.plan("fallback", TOMORROW) is not None
+    assert live.plan("official", TOMORROW) is not None
+    assert used(data_dir) == "official"
+    assert "download-entsoe" in record["problems"]
+    assert "download-entsoe" in issues.open_issues()
+    assert {"plan-official", "plan-fallback", "plan-used"}.isdisjoint(record["problems"])
+    assert "failed" not in outcomes(record).values()
+
+
+def test_t267_without_the_entsoe_token_the_plans_of_spain_are_made(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    clock = ls.FakeClock(ls.madrid(D, 9, 35))
+    world = ls.World(clock)
+
+    def clients(sources: tuple[str, ...]) -> Any:
+        if "entsoe" in pipeline.source_names(sources):
+            raise SourceError("ENTSOE_API_TOKEN is not set")
+        return world.clients(sources)
+
+    settings = ls.settings(data_dir, clock, world)
+    settings.clients = clients
+    record = daily.run(settings)
+    assert used(data_dir) == "official"
+    assert "ENTSOE_API_TOKEN is not set" in record["problems"]["download-entsoe"]
+    assert "failed" not in outcomes(record).values()
+
+
+# T-266
+def test_t266_a_late_offered_capacity_is_a_warning_and_the_plan_goes_on(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    record = morning(data_dir, D, holds=ls.Holds(fr_offered={TOMORROW}))
+    assert used(data_dir) == "official"
+    assert "the forecast capacity is used" in record["problems"]["fr-capacity"]
+    step = next(s for s in record["steps"] if s["name"] == "fr-capacity")
+    assert step["detail"].startswith("forecast: 24 periods")
+    assert {"plan-official", "plan-fallback"}.isdisjoint(record["problems"])

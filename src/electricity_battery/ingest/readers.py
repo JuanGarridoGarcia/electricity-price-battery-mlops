@@ -5,9 +5,11 @@ file does not look as expected it raises ReaderError naming the file; it never g
 fills in values (test T-47). Content checks (ranges, missing periods) belong to step 2.2.
 """
 
+import hashlib
 import io
 import json
 import re
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -15,6 +17,7 @@ from typing import Any
 import fastexcel
 import polars as pl
 
+from electricity_battery.ingest import entsoe
 from electricity_battery.ingest.timeutil import (
     MADRID,
     QUARTER_HOUR_START,
@@ -54,6 +57,17 @@ MIBGAS_SCHEMA = pl.Schema(
         "last_price": pl.Float64(),
         "reference_price": pl.Float64(),
         "issued_at": UTC_TIME,
+    }
+)
+ENTSOE_SCHEMA = pl.Schema(
+    {
+        "query": pl.String(),
+        "psr_type": pl.String(),
+        "direction": pl.String(),
+        "delivery_day": pl.Date(),
+        "delivery_start": UTC_TIME,
+        "resolution_min": pl.Int16(),
+        "value": pl.Float64(),
     }
 )
 # The product used by the project: gas delivered the next day at the Spanish virtual point.
@@ -329,3 +343,205 @@ def read_mibgas_excel(body: bytes, name: str) -> pl.DataFrame:
     except pl.exceptions.PolarsError as error:
         raise ReaderError(name, f"a date or a price cannot be read: {error}") from error
     return _finish_mibgas(frame)
+
+
+# ----------------------------------------------------------------------------- ENTSO-E
+
+_RESOLUTIONS = {"PT15M": 15, "PT30M": 30, "PT60M": 60}
+_ROOTS = {"Publication_MarketDocument", "GL_MarketDocument"}
+
+
+def _local(tag: str) -> str:
+    """A tag without its namespace: ``{urn:...}Period`` -> ``Period``."""
+    return tag.rsplit("}", 1)[-1]
+
+
+def _child(node: ET.Element, name: str) -> ET.Element | None:
+    return next((c for c in node if _local(c.tag) == name), None)
+
+
+def _text(node: ET.Element, name: str) -> str | None:
+    found = _child(node, name)
+    return found.text.strip() if found is not None and found.text else None
+
+
+def _parse_xml(body: bytes) -> ET.Element | None:
+    try:
+        # The answers come from one official https address; Python's expat (2.4 and later)
+        # refuses entity expansion bombs and ElementTree never fetches external entities.
+        return ET.fromstring(body)  # noqa: S314
+    except ET.ParseError:
+        return None
+
+
+def entsoe_acknowledgement(body: bytes) -> str | None:
+    """The reason given by an ENTSO-E acknowledgement (the answer that carries no data or
+    an error), or None if `body` is not one."""
+    if b"Acknowledgement_MarketDocument" not in body[:1000]:
+        return None
+    root = _parse_xml(body)
+    if root is None:
+        return "an acknowledgement that cannot be read"
+    reasons = [n for n in root.iter() if _local(n.tag) == "Reason"]
+    texts = [_text(r, "text") or _text(r, "code") or "" for r in reasons]
+    return "; ".join(t for t in texts if t) or "an acknowledgement without a reason"
+
+
+_VOLATILE = re.compile(rb"<createdDateTime>[^<]*</createdDateTime>|<mRID>[0-9a-fA-F]{32}</mRID>")
+
+
+def entsoe_fingerprint(body: bytes) -> str:
+    """The SHA-256 of an answer without the parts that change on every answer (the time it
+    was made and the document's random id): two answers with the same data share it."""
+    return hashlib.sha256(_VOLATILE.sub(b"", body)).hexdigest()
+
+
+def _utc_minute(text: str | None, name: str, what: str) -> datetime:
+    if text is None:
+        raise ReaderError(name, f"{what} is missing")
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise ReaderError(name, f"{what} is not a time: {text!r}") from error
+    if moment.tzinfo is None:
+        raise ReaderError(name, f"{what} has no time zone: {text!r}")
+    return moment.astimezone(UTC)
+
+
+def _period_rows(
+    period: ET.Element, curve: str | None, value_tag: str, name: str
+) -> list[tuple[datetime, int, float]]:
+    """The values of one Period: (start, resolution in minutes, value) per slot.
+
+    Curve A03 leaves out a point equal to the one before: each point holds until the next
+    point or the end of the period (so one point can fill a whole day). Curve A01 gives
+    every point; a slot without a point stays empty (the validation finds the gap)."""
+    interval = _child(period, "timeInterval")
+    if interval is None:
+        raise ReaderError(name, "a Period has no timeInterval")
+    start = _utc_minute(_text(interval, "start"), name, "a Period start")
+    end = _utc_minute(_text(interval, "end"), name, "a Period end")
+    resolution = _text(period, "resolution")
+    if resolution not in _RESOLUTIONS:
+        raise ReaderError(name, f"unknown resolution {resolution!r}")
+    minutes = _RESOLUTIONS[resolution]
+    span = (end - start).total_seconds() / 60
+    if span <= 0 or span % minutes:
+        raise ReaderError(name, f"a Period from {start} to {end} is not whole {resolution} slots")
+    slots = int(span // minutes)
+    points: dict[int, float] = {}
+    for point in period:
+        if not point.tag.endswith("Point"):
+            continue
+        fields = {_local(c.tag): (c.text or "").strip() for c in point}
+        position_text, value_text = fields.get("position"), fields.get(value_tag)
+        try:
+            position = int(position_text or "")
+            value = float(value_text or "")
+        except ValueError as error:
+            raise ReaderError(
+                name,
+                f"a point is not numeric: position {position_text!r}, {value_tag} {value_text!r}",
+            ) from error
+        if not 1 <= position <= slots:
+            raise ReaderError(name, f"position {position} is outside its Period (1 to {slots})")
+        if position in points:
+            raise ReaderError(name, f"position {position} appears twice in a Period")
+        points[position] = value
+    if not points:
+        raise ReaderError(name, "a Period has no points")
+    step = timedelta(minutes=minutes)
+    rows = []
+    if curve == "A03":
+        positions = sorted(points)
+        if positions[0] != 1:
+            raise ReaderError(name, "a curve A03 Period does not start at position 1")
+        for here, after in zip(positions, [*positions[1:], slots + 1], strict=True):
+            rows += [(start + step * (p - 1), minutes, points[here]) for p in range(here, after)]
+    elif curve in ("A01", None):
+        rows = [(start + step * (p - 1), minutes, v) for p, v in sorted(points.items())]
+    else:
+        raise ReaderError(name, f"unknown curve type {curve!r}")
+    return rows
+
+
+def read_entsoe(body: bytes, name: str, request: entsoe.Request) -> pl.DataFrame:
+    """Read one ENTSO-E answer (XML) of `request`.
+
+    Keeps only the time series the project uses: the day-ahead contract (A01; prices also
+    come with the intraday auctions, A07), production (time series with an
+    outBiddingZone_Domain are consumption, such as pumping) and the generation types of
+    `entsoe.GENERATION_TYPES`. Two values for the same slot (overlapping periods) are an
+    error: nothing is guessed.
+    """
+    _check_not_empty_or_html(body, name)
+    if entsoe_acknowledgement(body) is not None:
+        raise ReaderError(
+            name, f"an acknowledgement instead of data: {entsoe_acknowledgement(body)}"
+        )
+    root = _parse_xml(body)
+    if root is None:
+        raise ReaderError(name, "not XML")
+    query = request.query
+    if _local(root.tag) not in _ROOTS or _text(root, "type") != query.document:
+        raise ReaderError(
+            name, f"a {_local(root.tag)} of type {_text(root, 'type')}, expected {query.document}"
+        )
+    value_tag = "price.amount" if query.document == "A44" else "quantity"
+    rows: list[tuple[Any, ...]] = []
+    for series in (c for c in root if _local(c.tag) == "TimeSeries"):
+        contract = _text(series, "contract_MarketAgreement.type")
+        if contract not in (None, "A01"):
+            continue
+        if query.production_only and _child(series, "outBiddingZone_Domain.mRID") is not None:
+            continue
+        psr = None
+        holder = _child(series, "MktPSRType")
+        if holder is not None:
+            psr = _text(holder, "psrType")
+        if query.by_type:
+            if psr not in entsoe.GENERATION_TYPES:
+                continue
+            if request.psr_type and psr != request.psr_type:
+                raise ReaderError(name, f"generation type {psr}, asked for {request.psr_type}")
+        unit = (
+            f"{_text(series, 'currency_Unit.name')}/{_text(series, 'price_Measure_Unit.name')}"
+            if query.document == "A44"
+            else _text(series, "quantity_Measure_Unit.name")
+        )
+        if unit != query.unit:
+            raise ReaderError(name, f"values in {unit}, expected {query.unit}")
+        curve = _text(series, "curveType")
+        for period in (c for c in series if _local(c.tag) == "Period"):
+            for start, minutes, value in _period_rows(period, curve, value_tag, name):
+                rows.append(
+                    (
+                        query.name,
+                        psr if query.by_type else entsoe.NONE,
+                        request.direction,
+                        start,
+                        minutes,
+                        value,
+                    )
+                )
+    if not rows:
+        raise ReaderError(name, "no time series the project uses")
+    frame = pl.DataFrame(
+        rows,
+        schema={
+            "query": pl.String(),
+            "psr_type": pl.String(),
+            "direction": pl.String(),
+            "delivery_start": UTC_TIME,
+            "resolution_min": pl.Int16(),
+            "value": pl.Float64(),
+        },
+        orient="row",
+    ).with_columns(
+        delivery_day=pl.col("delivery_start").dt.convert_time_zone(str(MADRID)).dt.date()
+    )
+    if frame.select(pl.struct("psr_type", "delivery_start").is_duplicated().any()).item():
+        raise ReaderError(name, "periods overlap: two values for the same slot")
+    return (
+        frame.select(ENTSOE_SCHEMA.names()).cast(ENTSOE_SCHEMA).sort("psr_type", "delivery_start")
+    )

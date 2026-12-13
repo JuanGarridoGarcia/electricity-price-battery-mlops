@@ -215,3 +215,51 @@ def calendar_gaps(
                 continue
             gaps.append(Gap(series.name, day, int((now - due).total_seconds() // 60)))
     return gaps
+
+
+# ---------------------------------------------------------------- the French border (D-076)
+
+OFFERED = ("capacity_offered_fr_es", "capacity_offered_es_fr")
+FORECAST = ("capacity_forecast_fr_es", "capacity_forecast_es_fr")
+
+
+@dataclass(frozen=True)
+class Capacity:
+    """The capacity of the French border for a delivery day, as a plan sees it: the
+    capacity offered to the day-ahead market (A31, out between 10:20 and 10:55 on the eve)
+    or, if it is late, the forecast capacity (A61, out overnight), with a warning."""
+
+    values: pl.DataFrame  # delivery_start, fr_es, es_fr (MW)
+    source: str | None  # "offered", "forecast" or None (neither is known)
+    message: str
+
+
+def border_capacity(table: pl.DataFrame, delivery_day: date, at: datetime) -> Capacity:
+    """The capacity of the border for `delivery_day` known at `at` (test T-266)."""
+    empty = pl.DataFrame(
+        schema={
+            "delivery_start": pl.Datetime("us", "UTC"),
+            "fr_es": pl.Float64,
+            "es_fr": pl.Float64,
+        }
+    )
+    for source, names in (("offered", OFFERED), ("forecast", FORECAST)):
+        known = as_of(table, at, names).filter(pl.col("delivery_day") == delivery_day)
+        if set(known["series"].unique().to_list()) != set(names):
+            continue
+        values = known.pivot(on="series", index="delivery_start", values="value").select(
+            "delivery_start", fr_es=pl.col(names[0]), es_fr=pl.col(names[1])
+        )
+        message = (
+            ""
+            if source == "offered"
+            else f"the capacity offered on the French border for {delivery_day} was not out "
+            f"at {at.astimezone(MADRID):%H:%M}: the forecast capacity is used"
+        )
+        return Capacity(values.sort("delivery_start"), source, message)
+    return Capacity(
+        empty,
+        None,
+        f"no capacity of the French border for {delivery_day} known at "
+        f"{at.astimezone(MADRID):%H:%M}",
+    )

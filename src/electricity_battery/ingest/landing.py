@@ -37,6 +37,9 @@ class LandingRecord:
     sha256: str  # of the original (uncompressed) bytes
     size: int  # of the original bytes
     file: str  # path of the data file, relative to the landing folder
+    # Fingerprint of what the answer says, when it differs from the bytes' (ENTSO-E stamps
+    # each answer with its own time): what the daily flow compares to skip an equal answer.
+    content_sha256: str | None = None
 
     @property
     def downloaded(self) -> datetime:
@@ -63,6 +66,7 @@ class Landing:
         body: bytes,
         file_format: str,
         downloaded_at: datetime,
+        content_sha256: str | None = None,
     ) -> LandingRecord:
         """Store one download. Never overwrites: an existing name is an error."""
         if downloaded_at.tzinfo is None:
@@ -77,6 +81,7 @@ class Landing:
             sha256=sha256(body),
             size=len(body),
             file=relative.as_posix(),
+            content_sha256=content_sha256,
         )
         target = self.root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -86,7 +91,8 @@ class Landing:
             with target.open("xb") as handle:
                 handle.write(gzip.compress(body, mtime=0))
             with card.open("x", encoding="utf-8") as handle:
-                json.dump(asdict(record), handle, indent=1, sort_keys=True)
+                card_fields = {k: v for k, v in asdict(record).items() if v is not None}
+                json.dump(card_fields, handle, indent=1, sort_keys=True)
         except FileExistsError as error:
             raise LandingError(
                 f"{relative} already exists; landing files are never replaced"
@@ -100,7 +106,8 @@ class Landing:
         cards = sorted(folder.glob(f"{request_key}__*{CARD_SUFFIX}")) if folder.is_dir() else []
         if not cards:
             return None
-        found: str = json.loads(cards[-1].read_text(encoding="utf-8"))["sha256"]
+        card = json.loads(cards[-1].read_text(encoding="utf-8"))
+        found: str = card.get("content_sha256") or card["sha256"]
         return found
 
     def records(self, source: str | None = None) -> Iterator[LandingRecord]:

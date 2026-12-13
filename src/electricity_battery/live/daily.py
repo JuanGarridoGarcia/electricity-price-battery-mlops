@@ -38,10 +38,17 @@ from electricity_battery.battery.baselines import (
 from electricity_battery.battery.model import REFERENCE
 from electricity_battery.battery.optimiser import optimise, settle
 from electricity_battery.clean.calendar import OMIE_ES, SERIES
-from electricity_battery.clean.query import as_of, calendar_gaps, missing_at
+from electricity_battery.clean.query import (
+    as_of,
+    border_capacity,
+    calendar_gaps,
+    decision_time,
+    missing_at,
+)
 from electricity_battery.clean.table import build_clean, read_clean
 from electricity_battery.features.store import build_features
 from electricity_battery.ingest import pipeline, timeutil
+from electricity_battery.ingest.sources import SourceError
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.live import alerts as alerting
 from electricity_battery.live import remote as remotes
@@ -206,9 +213,18 @@ class Run:
         parts = []
         changed = True
         if self.s.clients is not None:
+            try:
+                clients = self.s.clients(sources)
+            except SourceError as error:  # a missing ENTSO-E token: Spain goes on (D-076)
+                if "entsoe" not in pipeline.source_names(sources):
+                    raise
+                self.problems["download-entsoe"] = f"Download failed: {error}"
+                self.checked.add("download-entsoe")
+                sources = tuple(s for s in sources if not s.startswith("entsoe"))
+                clients = self.s.clients(sources)
             loaded = pipeline.load(
                 self.store,
-                self.s.clients(sources),
+                clients,
                 first,
                 last,
                 sources,
@@ -219,13 +235,15 @@ class Run:
             parts.append(f"{loaded.downloads} downloads, {loaded.unchanged} unchanged")
             for item in loaded.failures:
                 self.problems[f"download-{item.split()[0].lower()}"] = f"Download failed: {item}"
-            for source in sources:
+            for source in pipeline.source_names(sources):
                 self.checked.add(f"download-{source}")
         if changed:
             self.validated.clear()
         key = (first, check_to, sources)
         if key not in self.validated:
-            result = quality.validate(self.store, first, check_to, sources, now=self.clock.now)
+            result = quality.validate(
+                self.store, first, check_to, pipeline.source_names(sources), now=self.clock.now
+            )
             self.checked.add("validation")
             serious = [f for f in result.critical if not not_due(f, self.clock.now())]
             if serious:
@@ -354,6 +372,18 @@ class Run:
                 return f"not made: missing {', '.join(missing)}"
             self.sleep(slots.RETRY_MINUTES * 60)
 
+    def border_capacity(self, delivery_day: date) -> str:
+        """Which capacity of the French border the official plan of `delivery_day` sees
+        (D-076): the offered one, or the forecast one with a warning while it is late."""
+        key = "fr-capacity"
+        self.checked.add(key)
+        at = decision_time(self.day, "official")
+        table = self.table if self.table is not None else read_clean(self.store).table
+        seen = border_capacity(table, delivery_day, at)
+        if seen.source != "offered":
+            self.problems[key] = seen.message
+        return f"{seen.source or 'none'}: {seen.values.height} periods"
+
     def choose(self, delivery_day: date) -> str:
         """Record which plan the battery uses (D-074)."""
         plans = {kind: self.live.plan(kind, delivery_day) for kind in KINDS}
@@ -465,9 +495,13 @@ def morning(r: Run) -> None:
     r.step(
         "official",
         lambda: r.plan_with_retries(
-            "official", slots.at(d, slots.OFFICIAL_LAST_TRY), ("esios",), tomorrow
+            "official",
+            slots.at(d, slots.OFFICIAL_LAST_TRY),
+            ("esios", pipeline.ENTSOE_OFFICIAL),
+            tomorrow,
         ),
     )
+    r.step("fr-capacity", lambda: r.border_capacity(tomorrow))
     r.step("choose", lambda: r.choose(tomorrow))
     compute = (r.clock.now() - r.started).total_seconds() - r.waited
     r.checked.add("compute-time")

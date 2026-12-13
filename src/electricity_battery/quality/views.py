@@ -4,19 +4,22 @@ The raw tables keep every download (D-025); here each series keeps one row per p
 - OMIE: the highest file version of each day (test T-02);
 - ESIOS: the latest download of each value;
 - MIBGAS: the Excel workbook of a closed year over the CSV (D-030, E-015), then the latest
-  download.
+  download;
+- ENTSO-E: the latest download of each value, named ``entsoe_<series>`` (`entsoe.SERIES`).
 
 Every view has the columns `series`, `delivery_day` and, for the hourly ones,
 `delivery_start` and `resolution_min`. A series is the unit of quarantine (D-029): a bad
 gas day does not set aside the electricity of that day.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 import polars as pl
 
+from electricity_battery.ingest import entsoe
 from electricity_battery.ingest.tables import (
+    ENTSOE_VALUES,
     ESIOS_VALUES,
     MIBGAS_GAS,
     OMIE_PRICES,
@@ -42,11 +45,13 @@ FIRST_DAY = {
     esios_series(PRICE): date(2014, 1, 1),
     **{esios_series(i): date(2019, 1, 1) for i in FORECASTS},
     GAS_SERIES: date(2015, 12, 17),
+    **{s.checked_as: s.first_day for s in entsoe.SERIES},
 }
 SERIES_TABLE = {
     OMIE_SERIES: OMIE_PRICES.name,
     GAS_SERIES: MIBGAS_GAS.name,
     **{esios_series(i): ESIOS_VALUES.name for i in (PRICE, *FORECASTS)},
+    **{s.checked_as: ENTSOE_VALUES.name for s in entsoe.SERIES},
 }
 
 
@@ -58,6 +63,9 @@ class Data:
     omie_raw: pl.DataFrame
     esios_raw: pl.DataFrame
     gas_raw: pl.DataFrame
+    entsoe_raw: pl.DataFrame = field(
+        default_factory=lambda: pl.DataFrame(schema=ENTSOE_VALUES.schema)
+    )
 
     @property
     def omie(self) -> pl.DataFrame:
@@ -80,6 +88,17 @@ class Data:
         current = ranked.unique(subset=["delivery_day"], keep="first", maintain_order=True)
         return current.drop("from_excel").with_columns(series=pl.lit(GAS_SERIES))
 
+    @property
+    def entsoe(self) -> pl.DataFrame:
+        """The French series: the latest download of each value, with its series name
+        (``series`` as the validation names it, ``name`` as the clean table does)."""
+        keys = ["query", "psr_type", "direction"]
+        latest = self.entsoe_raw.sort("downloaded_at", descending=True).unique(
+            subset=[*keys, "delivery_start"], keep="first"
+        )
+        named = latest.join(entsoe.series_frame(), on=keys, how="inner")
+        return named.rename({"checked_as": "series"}).sort("series", "delivery_start")
+
 
 def load_data(store: RawStore, first: date, last: date) -> Data:
     """Read the raw tables of `first - 1` to `last`."""
@@ -89,4 +108,4 @@ def load_data(store: RawStore, first: date, last: date) -> Data:
         frame = store.read(table)
         return frame.filter(pl.col("delivery_day").is_between(since, last))
 
-    return Data(part(OMIE_PRICES), part(ESIOS_VALUES), part(MIBGAS_GAS))
+    return Data(part(OMIE_PRICES), part(ESIOS_VALUES), part(MIBGAS_GAS), part(ENTSOE_VALUES))

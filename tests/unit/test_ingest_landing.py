@@ -10,7 +10,13 @@ import pytest
 
 from electricity_battery.ingest import pipeline
 from electricity_battery.ingest.landing import Landing, LandingError, sha256
-from electricity_battery.ingest.sources import EsiosClient, MibgasClient, OmieClient, Pacer
+from electricity_battery.ingest.sources import (
+    EntsoeClient,
+    EsiosClient,
+    MibgasClient,
+    OmieClient,
+    Pacer,
+)
 from electricity_battery.ingest.tables import RawStore
 from tests.unit.ingest_samples import FakeTime, Ticker, fake_internet, omie_file
 
@@ -85,6 +91,7 @@ def test_a_planted_token_never_reaches_files_or_logs(
         omie=OmieClient(http, pacer),
         esios=EsiosClient(http, token, sleep=time.sleep, pacer=pacer),
         mibgas=MibgasClient(http, pacer),
+        entsoe=EntsoeClient(http, "fake-token", sleep=time.sleep, pacer=pacer),
     )
     store = RawStore(tmp_path / "data")
     with caplog.at_level("DEBUG"):

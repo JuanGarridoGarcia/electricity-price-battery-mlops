@@ -10,7 +10,13 @@ import pytest
 
 from electricity_battery.cli import _day, main
 from electricity_battery.ingest import pipeline
-from electricity_battery.ingest.sources import EsiosClient, MibgasClient, OmieClient, Pacer
+from electricity_battery.ingest.sources import (
+    EntsoeClient,
+    EsiosClient,
+    MibgasClient,
+    OmieClient,
+    Pacer,
+)
 from electricity_battery.ingest.tables import TABLES, RawStore
 from electricity_battery.ingest.timeutil import MADRID, days
 from tests.unit.ingest_samples import FakeHttp, FakeTime, Ticker, fake_internet
@@ -23,6 +29,7 @@ def _clients(http: FakeHttp) -> pipeline.Clients:
         omie=OmieClient(http, pacer),
         esios=EsiosClient(http, "fake-token", sleep=time.sleep, pacer=pacer),
         mibgas=MibgasClient(http, pacer),
+        entsoe=EntsoeClient(http, "fake-token", sleep=time.sleep, pacer=pacer),
     )
 
 

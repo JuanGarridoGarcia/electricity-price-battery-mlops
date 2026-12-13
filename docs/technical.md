@@ -33,7 +33,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
 | 2.1 Idempotent daily ingestion | Done | #13 | D-024 to D-027; E-011 to E-014; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
 | 2.2 Data validation | Done | #14 | D-028 to D-030; E-015; T-58 to T-64 with T-01, T-03, T-04, T-06 and part of T-11 |
-| 2.3 Store with knowledge time | Done | #16, #18 | D-032 to D-034; E-017 (logged in #18); T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
+| 2.3 Store with knowledge time | Done | #16, #18 | D-032 to D-034; E-017 (logged in #18); T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12. France from ENTSO-E (extension of 2.1 to 2.3, after measuring its publication hours): D-076, D-077; E-068 to E-071; T-257 to T-268 |
 | 2.4 Features without leakage | Done | #17, #18 | D-035, D-036; E-018, E-019 (logged in #18); T-73 to T-86 |
 | 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
 | 3.1 Rolling-origin backtest | Done | #19 | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
@@ -189,6 +189,24 @@ The question of the phase: do the data arrive right every day, and do we know wh
 - Not in the clean table: MIBGAS's reference price (only in the workbook of a closed year, so it cannot be had live: it stays in the raw table, D-032) and REE's rolling forecasts (refused, T-08).
 - Limit: the hours were measured in December 2026. ENTSO-E's API does not give submission times (see the correction to D-032), so REE's hours of earlier years cannot be checked; the margin and D-031's retries until 11:30 are the guard.
 - Tests: T-65 to T-72, plus T-07, T-08, T-15 and the decision-time parts of T-09, T-11 and T-12. The test list had two review passes; the second, asked by Juan, looked for every way leakage could slip in. Five faults were planted in the code (a query one minute too generous, revisions with the calendar hour, no wait for OMIE's hour before the fallback, knowledge going back in time, hours read as UTC): each one made tests fail.
+
+### France (ENTSO-E): an extension of steps 2.1 to 2.3
+
+```
+ ENTSO-E REST API (token in the URL, never stored: T-258)
+   --(EntsoeClient: a year per request, retries 30/60/90 s, "no data" is a missing day)-->
+   landing/entsoe/<year>/<query>[_<type or direction>]_<first>_<last>__<time>.xml.gz
+   --(read_entsoe: curves A01 and A03, 15 or 60 min, day-ahead contract, production only)-->
+   raw/entsoe_values   one row per query, generation type, direction and period
+   --(rules R-20 to R-28, R-05, R-16; quarantine per French series)--> clean table, series fr_* and capacity_*
+```
+
+- Code: `ingest/entsoe.py` (the queries and series), `EntsoeClient` in `ingest/sources.py`, `read_entsoe` in `ingest/readers.py`; source `entsoe` of `make ingest` and `make backfill` (needs `ENTSOE_API_TOKEN`). A source can name some queries only (`entsoe:capacity_offered`): the official plan's retries ask only for that.
+- Series (D-076): the French price, demand (forecast and realised), wind and solar forecasts, the generation forecast, realised nuclear, wind (onshore, offshore) and solar generation, and the capacity of the border both ways (offered A31 and forecast A61). From January 2015; offshore wind from June 2023 (realised) and August 2023 (forecast).
+- Knowledge (`calendar.Known`): a calendar hour for most series (D-076: forecast capacity 08:00, offered capacity 11:00, price 18:00, wind, solar and generation 18:30 on the eve); realised values two hours after the start of each quarter-hour; the demand forecast for D+1 only from our own download (D-077), because ENTSO-E keeps only RTE's last version, revised at 11:00 and in the afternoon.
+- The daily flow downloads ENTSO-E in the morning (keeping the version of the demand forecast from before 11:00) and the evening; the official step asks again for the offered capacity and records which capacity the plan saw (`border_capacity`: the forecast one, with a warning, when the offered one is late). A failure of ENTSO-E, or a missing token, is a problem `download-entsoe` and never stops Spain's plans.
+- Equal answers: ENTSO-E stamps each answer with its own time and id, so the daily flow compares a fingerprint without them (`content_sha256` on the landing card) and does not land the same data twice. Downloads of one load are written to the raw table together, once per year (E-070).
+- Not yet: the "France" feature group and its ablation in euros (next pull request). The models do not read the French series yet.
 
 ### Step 2.4 Features without leakage
 

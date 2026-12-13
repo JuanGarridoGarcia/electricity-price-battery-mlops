@@ -1,6 +1,7 @@
 """T-63: the gas of a closed year comes from MIBGAS's Excel workbook and the current year's
 from the CSV (D-030), so January 2021, empty in the CSV, is complete (E-015)."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -12,7 +13,6 @@ from electricity_battery.ingest.readers import ReaderError, read_mibgas_excel
 from electricity_battery.ingest.sources import MibgasClient, Pacer
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.quality.validate import check_rules
-from electricity_battery.quality.views import Data
 from tests.unit.ingest_samples import FakeHttp, FakeTime, fake_mibgas, gas_rows, mibgas_excel
 from tests.unit.quality_samples import clean_data, context
 from tests.unit.quality_samples import gas_rows as clean_gas_rows
@@ -91,6 +91,6 @@ def test_january_2021_takes_the_workbook_price_over_the_empty_csv(tmp_path: Path
     csv_empty = clean_gas_rows(day, price=None, excel=False).with_columns(
         downloaded_at=pl.lit(datetime(2026, 12, 7, tzinfo=UTC))  # even if downloaded later
     )
-    data = Data(data.omie_raw, data.esios_raw, pl.concat([data.gas_raw, csv_empty]))
+    data = replace(data, gas_raw=pl.concat([data.gas_raw, csv_empty]))
     assert data.gas.filter(pl.col("delivery_day") == day)["last_price"].to_list() == [30.0]
     assert check_rules(context(data, day, day, tmp_path)) == []

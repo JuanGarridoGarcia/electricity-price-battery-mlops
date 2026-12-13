@@ -3,7 +3,7 @@
 limits by date), T-06 (forecasts) and the "no missing day" part of T-11."""
 
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -294,8 +294,152 @@ def test_r19_gas_day_without_a_price(tmp_path: Path) -> None:
     assert [(f.rule, f.level) for f in findings] == [("R-19", Level.WARNING)]
 
 
+# ---------------------------------------------------------------- T-262: France
+
+
+def french(
+    data: Data, query: str, where: pl.Expr, value: float, psr_type: str | None = None
+) -> Data:
+    """`data` with the French `query` (and generation type) set to `value` where `where`."""
+    chosen = pl.col("query") == query
+    if psr_type is not None:
+        chosen &= pl.col("psr_type") == psr_type
+    return replace(data, entsoe_raw=set_value(data.entsoe_raw, chosen & where, "value", value))
+
+
+def rules_found(findings: list[Finding]) -> list[tuple[str, str, Level]]:
+    return sorted({(f.rule, f.series, f.level) for f in findings})
+
+
+# T-262, R-20 and R-21: periods per day and their grid, clock changes included.
+def test_t262_r20_r21_french_periods_per_day_and_time_grid(tmp_path: Path) -> None:
+    first, last = date(2026, 3, 28), date(2026, 3, 30)  # 29 Mar: 92 quarter-hours
+    data = clean_data(first, last)
+    assert run(data, first, last, tmp_path) == []
+    short = replace(
+        data,
+        entsoe_raw=data.entsoe_raw.filter(
+            ~((pl.col("query") == "price") & at(date(2026, 3, 29), 5, 15))
+        ),
+    )
+    (finding,) = found(run(short, first, last, tmp_path), "R-20")
+    assert (finding.series, finding.delivery_day) == ("entsoe_fr_price", date(2026, 3, 29))
+    assert finding.detail == "91 periods of 15 min, expected 92"
+    assert finding.level is Level.CRITICAL
+    one_day = clean_data(D, D)
+    shifted = one_day.entsoe_raw.with_columns(
+        delivery_start=pl.when((pl.col("query") == "load_actual") & at(D, 3))
+        .then(pl.col("delivery_start") + pl.duration(minutes=7))
+        .otherwise(pl.col("delivery_start"))
+    )
+    findings = run(replace(one_day, entsoe_raw=shifted), D, D, tmp_path)
+    assert rules_found(findings) == [("R-21", "entsoe_fr_load_actual", Level.CRITICAL)]
+
+
+# T-262, R-20: a day of realised values still being published is not short.
+def test_t262_r20_realised_values_of_today_are_not_counted_yet(tmp_path: Path) -> None:
+    data = clean_data(D, D)
+    noon = datetime(2026, 3, 10, 11, 0, tzinfo=UTC)
+    partial = data.entsoe_raw.filter(
+        ~(pl.col("query").str.ends_with("_actual") & (pl.col("delivery_start") >= noon))
+    )
+    today = context(replace(data, entsoe_raw=partial), D, D, tmp_path)
+    assert check_rules(replace(today, now=noon + timedelta(hours=1))) == []
+    done = replace(today, now=datetime(2026, 3, 11, 1, 0, tzinfo=UTC))  # day end + 2 h
+    assert {f.rule for f in check_rules(done)} == {"R-20"}
+
+
+# T-262, R-22: the French price inside the harmonised limits of its day (-500 to 4,000
+# EUR/MWh in March 2026).
+@pytest.mark.parametrize(
+    ("price", "fails"), [(4500.0, True), (-550.0, True), (-450.0, False), (3900.0, False)]
+)
+def test_t262_r22_french_price_limits(price: float, fails: bool, tmp_path: Path) -> None:
+    data = french(clean_data(D, D), "price", at(D, 12), price)
+    findings = run(data, D, D, tmp_path)
+    assert bool(found(findings, "R-22")) is fails
+    assert all(f.rule == "R-22" for f in findings)
+
+
+# T-262, R-23 and R-24: capacity, 0 included, and unusually large.
+@pytest.mark.parametrize(
+    ("capacity", "expected"),
+    [
+        (-1.0, [("R-23", "entsoe_capacity_offered_fr_es", Level.CRITICAL)]),
+        (0.0, []),
+        (6000.0, []),
+        (7000.0, [("R-24", "entsoe_capacity_offered_fr_es", Level.WARNING)]),
+    ],
+)
+def test_t262_r23_r24_capacity(
+    capacity: float, expected: list[tuple[str, str, Level]], tmp_path: Path
+) -> None:
+    data = clean_data(D, D)
+    where = (pl.col("direction") == "FR>ES") & at(D, 12)
+    findings = run(french(data, "capacity_offered", where, capacity), D, D, tmp_path)
+    assert rules_found(findings) == expected
+
+
+# T-262, R-25 and R-26: French demand possible, then usual.
+LOAD_CRITICAL = ("R-25", "entsoe_fr_load_forecast", Level.CRITICAL)
+LOAD_WARNING = ("R-26", "entsoe_fr_load_forecast", Level.WARNING)
+
+
+@pytest.mark.parametrize(
+    ("demand", "expected"),
+    [
+        (9000.0, [LOAD_CRITICAL, LOAD_WARNING]),
+        (140000.0, [LOAD_CRITICAL, LOAD_WARNING]),
+        (25000.0, [LOAD_WARNING]),
+        (105000.0, [LOAD_WARNING]),
+        (95000.0, []),
+    ],
+)
+def test_t262_r25_r26_french_demand(
+    demand: float, expected: list[tuple[str, str, Level]], tmp_path: Path
+) -> None:
+    findings = run(french(clean_data(D, D), "load_forecast", at(D, 12), demand), D, D, tmp_path)
+    assert rules_found(findings) == expected
+
+
+# T-262, R-27: generation is never negative.
+@pytest.mark.parametrize(("value", "fails"), [(-5.0, True), (0.0, False)])
+def test_t262_r27_french_generation(value: float, fails: bool, tmp_path: Path) -> None:
+    data = french(clean_data(D, D), "generation_actual", at(D, 12), value, psr_type="B14")
+    expected = [("R-27", "entsoe_fr_nuclear_actual", Level.CRITICAL)] if fails else []
+    assert rules_found(run(data, D, D, tmp_path)) == expected
+
+
+# T-262, R-28: no French sun at night.
+@pytest.mark.parametrize(("value", "warns"), [(80.0, True), (40.0, False)])
+def test_t262_r28_french_sun_at_night(value: float, warns: bool, tmp_path: Path) -> None:
+    data = french(clean_data(D, D), "wind_solar_forecast", at(D, 1), value, psr_type="B16")
+    expected = [("R-28", "entsoe_fr_solar_forecast", Level.WARNING)] if warns else []
+    assert rules_found(run(data, D, D, tmp_path)) == expected
+
+
+# T-262, R-16: no French day missing from a series' first day.
+def test_t262_r16_a_missing_french_day_and_series_that_did_not_exist(tmp_path: Path) -> None:
+    first, last = date(2026, 3, 9), date(2026, 3, 11)
+    data = clean_data(first, last)
+    missing = (pl.col("query") == "capacity_forecast") & (pl.col("direction") == "ES>FR")
+    gone = replace(data, entsoe_raw=data.entsoe_raw.filter(~(missing & on_day(data.entsoe_raw, D))))
+    findings = run(gone, first, last, tmp_path)
+    assert [(f.rule, f.series, f.delivery_day) for f in findings] == [
+        ("R-16", "entsoe_capacity_forecast_es_fr", D)
+    ]
+    # Offshore wind is only expected once it exists (June and August 2023).
+    early = date(2023, 5, 1)
+    data = clean_data(early, early)
+    offshore = pl.col("psr_type") == "B18"
+    assert (
+        run(replace(data, entsoe_raw=data.entsoe_raw.filter(~offshore)), early, early, tmp_path)
+        == []
+    )
+
+
 def test_every_rule_has_a_test_here() -> None:
     source = Path(__file__).read_text(encoding="utf-8")
     untested = [r.id for r in RULES if f"_{r.id.lower().replace('-', '')}_" not in source]
     # R-18 (damaged original files) needs files on disk: tests/unit/test_quality_validate.py.
-    assert untested == ["R-18"]
+    assert untested == ["R-18"], untested
