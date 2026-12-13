@@ -8,14 +8,15 @@ the same fields (test T-62).
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 
 import pandera.polars as pa
 import polars as pl
 
+from electricity_battery.ingest import entsoe
 from electricity_battery.ingest.landing import Landing, LandingError
-from electricity_battery.ingest.tables import ESIOS_VALUES, MIBGAS_GAS, OMIE_PRICES
+from electricity_battery.ingest.tables import ENTSOE_VALUES, ESIOS_VALUES, MIBGAS_GAS, OMIE_PRICES
 from electricity_battery.ingest.timeutil import (
     MADRID,
     day_end_utc,
@@ -50,6 +51,9 @@ class Context:
     first: date
     last: date
     landing: Landing
+    # When the check runs: a day of realised French data still being published is not
+    # counted as short (rule R-20). None: every day is complete.
+    now: datetime | None = None
 
     @property
     def calendar(self) -> pl.DataFrame:
@@ -181,6 +185,11 @@ def _duplicates(ctx: Context) -> pl.DataFrame:
             flag(data.omie_raw, OMIE_PRICES.identity, pl.lit(OMIE_SERIES)),
             flag(data.esios_raw, ESIOS_VALUES.identity, pl.format("esios_{}", "indicator")),
             flag(data.gas_raw, MIBGAS_GAS.identity, pl.lit(GAS_SERIES)),
+            flag(
+                data.entsoe_raw,
+                ENTSOE_VALUES.identity,
+                pl.format("entsoe_{}", "query"),
+            ),
         ]
     )
 
@@ -341,6 +350,7 @@ def _coverage(ctx: Context) -> pl.DataFrame:
         [
             _hourly(ctx.data).select("series", "delivery_day"),
             ctx.data.gas.select("series", "delivery_day"),
+            ctx.data.entsoe.select("series", "delivery_day"),
         ]
     ).unique()
     rows = []
@@ -408,6 +418,91 @@ def _landing_files(ctx: Context) -> pl.DataFrame:
         orient="row",
     )
     return frame.with_columns(delivery_day=pl.lit(None, pl.Date))
+
+
+# ---------------------------------------------------------------- R-20 to R-28: France
+
+# Realised values arrive about an hour after each quarter; a day counts as complete two
+# hours after it ends (the same margin as their knowledge hour, D-076).
+ACTUAL_LAG = timedelta(hours=2)
+FR_ACTUALS = tuple(s.checked_as for s in entsoe.SERIES if s.name.endswith("_actual"))
+FR_CAPACITY = tuple(s.checked_as for s in entsoe.SERIES if s.query.startswith("capacity"))
+FR_LOAD = tuple(s.checked_as for s in entsoe.SERIES if s.query.startswith("load"))
+FR_GENERATION = tuple(
+    s.checked_as
+    for s in entsoe.SERIES
+    if s.query in ("wind_solar_forecast", "generation_forecast", "generation_actual")
+)
+FR_SOLAR = tuple(s.checked_as for s in entsoe.SERIES if s.psr_type == "B16")
+FR_PRICE = entsoe.SERIES[0].checked_as
+# Possible and usual values, in MW. The French interconnection with Spain has offered up to
+# about 3,300 MW; French demand peaked near 102,000 MW (February 2012).
+CAPACITY_USUAL_MAX = 6_000.0
+LOAD_POSSIBLE = (10_000.0, 130_000.0)
+LOAD_USUAL = (28_000.0, 100_000.0)
+NIGHT_SOLAR_MAX = 50.0
+
+
+def _fr_detail(unit: str) -> pl.Expr:
+    return pl.format(
+        "{} {} at {} UTC",
+        "value",
+        pl.lit(unit),
+        pl.col("delivery_start").dt.strftime("%Y-%m-%d %H:%M"),
+    )
+
+
+def _fr_values(ctx: Context, series: tuple[str, ...], unit: str = "MW") -> pl.DataFrame:
+    values = ctx.data.entsoe.filter(pl.col("series").is_in(series))
+    return values.with_columns(detail=_fr_detail(unit))
+
+
+def _fr_period_counts(ctx: Context) -> pl.DataFrame:
+    counts = ctx.data.entsoe.group_by("series", "delivery_day").agg(
+        n=pl.len(), res=pl.col("resolution_min").min()
+    )
+    joined = counts.join(ctx.calendar, on="delivery_day")
+    if ctx.now is not None:
+        unfinished = pl.col("day_end") + ACTUAL_LAG > ctx.now
+        joined = joined.filter(~(pl.col("series").is_in(FR_ACTUALS) & unfinished))
+    joined = joined.with_columns(expected=(pl.col("minutes") // pl.col("res")).cast(pl.UInt32))
+    return _with_detail(
+        joined, pl.format("{} periods of {} min, expected {}", "n", "res", "expected")
+    )
+
+
+def _fr_grid(ctx: Context) -> pl.DataFrame:
+    rows = ctx.data.entsoe.join(ctx.calendar, on="delivery_day")
+    offset = (pl.col("delivery_start") - pl.col("day_start")).dt.total_minutes()
+    return rows.with_columns(
+        ok=(pl.col("delivery_start") >= pl.col("day_start"))
+        & (pl.col("delivery_start") < pl.col("day_end"))
+        & (offset % pl.col("resolution_min") == 0),
+        detail=pl.format(
+            "period at {} UTC of {} min, not on its grid inside the day",
+            pl.col("delivery_start").dt.strftime("%Y-%m-%d %H:%M"),
+            "resolution_min",
+        ),
+    )
+
+
+def _fr_price_limits(ctx: Context) -> pl.DataFrame:
+    prices = _fr_values(ctx, (FR_PRICE,), "EUR/MWh").sort("delivery_day")
+    joined = prices.join_asof(limits_frame(), left_on="delivery_day", right_on="first_day")
+    return joined.with_columns(
+        detail=pl.format(
+            "France {} outside the official limits {} to {}", "detail", "limit_min", "limit_max"
+        )
+    )
+
+
+def _fr_night_solar(ctx: Context) -> pl.DataFrame:
+    hour = pl.col("delivery_start").dt.convert_time_zone(str(MADRID)).dt.hour()
+    return (
+        _fr_values(ctx, FR_SOLAR)
+        .filter(hour < 4)
+        .with_columns(detail=pl.format("solar {} (between 0:00 and 4:00 in Madrid)", "detail"))
+    )
 
 
 # ---------------------------------------------------------------- the rules
@@ -609,5 +704,96 @@ RULES: tuple[Rule, ...] = (
         "Happens on days with no trades (26 days, 2015 to 2019); the last price is carried (T-09)",
         _gas_without_price,
         pa.DataFrameSchema({"last_price": pa.Column(nullable=False)}),
+    ),
+    Rule(
+        "R-20",
+        "Periods per day (France)",
+        C,
+        "every French series (ENTSO-E)",
+        "the day's length over the series' period length (15 or 60 min), clock changes "
+        "included; a day of realised values counts from two hours after it ends",
+        "A short day leaves gaps; a long one shifts the daily profile",
+        _fr_period_counts,
+        check("R-20", pl.col("n") == pl.col("expected")),
+    ),
+    Rule(
+        "R-21",
+        "Time grid (France)",
+        C,
+        "every French series (ENTSO-E)",
+        "every period starts inside its Madrid day, on a multiple of its length",
+        "A time zone shift moves every value by an hour",
+        _fr_grid,
+        check("R-21", pl.col("ok")),
+    ),
+    Rule(
+        "R-22",
+        "Official price limits (France)",
+        C,
+        "French day-ahead price",
+        "inside the harmonised limits of that day, the same as Spain's (quality/limits.py)",
+        "Both markets clear in the same European auction: a price outside them is an error",
+        _fr_price_limits,
+        check("R-22", pl.col("value").is_between(pl.col("limit_min"), pl.col("limit_max"))),
+    ),
+    Rule(
+        "R-23",
+        "Possible capacity",
+        C,
+        "capacity of the French border, both directions (offered and forecast)",
+        "0 MW or more (0 is real: an outage or maintenance)",
+        "A negative capacity is a reading error",
+        lambda ctx: _fr_values(ctx, FR_CAPACITY),
+        pa.DataFrameSchema({"value": pa.Column(checks=pa.Check.ge(0.0))}),
+    ),
+    Rule(
+        "R-24",
+        "Usual capacity",
+        W,
+        "capacity of the French border, both directions (offered and forecast)",
+        f"at most {CAPACITY_USUAL_MAX:,.0f} MW",
+        "Above twice the largest seen: a unit change or a new line worth knowing about",
+        lambda ctx: _fr_values(ctx, FR_CAPACITY),
+        pa.DataFrameSchema({"value": pa.Column(checks=pa.Check.le(CAPACITY_USUAL_MAX))}),
+    ),
+    Rule(
+        "R-25",
+        "Possible French demand",
+        C,
+        "French demand, forecast and realised",
+        f"{LOAD_POSSIBLE[0]:,.0f} to {LOAD_POSSIBLE[1]:,.0f} MW",
+        "Outside it the value is a unit or reading error (record about 102,000 MW)",
+        lambda ctx: _fr_values(ctx, FR_LOAD),
+        pa.DataFrameSchema({"value": pa.Column(checks=pa.Check.in_range(*LOAD_POSSIBLE))}),
+    ),
+    Rule(
+        "R-26",
+        "Usual French demand",
+        W,
+        "French demand, forecast and realised",
+        f"{LOAD_USUAL[0]:,.0f} to {LOAD_USUAL[1]:,.0f} MW",
+        "Possible, but worth a look before trusting it",
+        lambda ctx: _fr_values(ctx, FR_LOAD),
+        pa.DataFrameSchema({"value": pa.Column(checks=pa.Check.in_range(*LOAD_USUAL))}),
+    ),
+    Rule(
+        "R-27",
+        "Possible French generation",
+        C,
+        "French wind, solar, nuclear and total generation, forecast and realised",
+        "0 MW or more",
+        "Generation cannot be negative (consumption such as pumping is left out when read)",
+        lambda ctx: _fr_values(ctx, FR_GENERATION),
+        pa.DataFrameSchema({"value": pa.Column(checks=pa.Check.ge(0.0))}),
+    ),
+    Rule(
+        "R-28",
+        "No French sun at night",
+        W,
+        "French solar, forecast and realised",
+        f"at most {NIGHT_SOLAR_MAX:.0f} MW between 0:00 and 4:00 in Madrid",
+        "Solar power at night means the hours are shifted",
+        _fr_night_solar,
+        pa.DataFrameSchema({"value": pa.Column(checks=pa.Check.le(NIGHT_SOLAR_MAX))}),
     ),
 )

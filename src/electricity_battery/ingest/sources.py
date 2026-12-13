@@ -15,7 +15,12 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Protocol
 
-from electricity_battery.ingest.readers import looks_like_html
+from electricity_battery.ingest import entsoe
+from electricity_battery.ingest.readers import (
+    entsoe_acknowledgement,
+    entsoe_fingerprint,
+    looks_like_html,
+)
 from electricity_battery.ingest.timeutil import day_end_utc, day_start_utc
 
 log = logging.getLogger(__name__)
@@ -23,6 +28,7 @@ log = logging.getLogger(__name__)
 OMIE_URL = "https://www.omie.es/es/file-download?parents=marginalpdbc&filename={name}"
 ESIOS_URL = "https://api.esios.ree.es/indicators/{indicator}"
 MIBGAS_URL = "https://www.mibgas.es/es/file-access/MIBGAS_Data_{year}.{ext}?path=AGNO_{year}/XLS"
+ENTSOE_URL = "https://web-api.tp.entsoe.eu/api"
 # MIBGAS publishes yearly Excel files from 2015 and CSV files from 2021 (data audit).
 
 
@@ -89,6 +95,9 @@ class Download:
     url: str
     body: bytes
     file_format: str
+    # What "the same answer" means for the daily flow's skip_unchanged, when it is not the
+    # bytes themselves (ENTSO-E stamps every answer with a new id and time).
+    fingerprint: str | None = None
 
 
 # ---------------------------------------------------------------------------------- OMIE
@@ -235,3 +244,76 @@ class MibgasClient:
         if answer.status != 200 or looks_like_html(answer.body):
             raise SourceError(f"MIBGAS has no {ext} file for {year} (HTTP {answer.status})")
         return Download(f"MIBGAS_Data_{year}", url, answer.body, ext)
+
+
+# ------------------------------------------------------------------------------- ENTSO-E
+
+
+class EntsoeClient:
+    """ENTSO-E's Transparency Platform (D-076). The API takes the token only in the URL, so
+    the URL kept with a download (its landing card) is built without it, and the token is
+    struck out of every message (test T-258).
+
+    "No data" (an answer with an acknowledgement saying no matching data was found) returns
+    None: a day not published yet is not a failure. Busy or failing servers (429, 5xx, the
+    599 gateway timeout seen on 8 December 2026) and cuts are retried after 30, 60 and 90 s.
+    """
+
+    def __init__(
+        self,
+        http: Http,
+        token: str,
+        waits_s: tuple[float, ...] = (30.0, 60.0, 90.0),
+        sleep: Callable[[float], None] = time.sleep,
+        pacer: Pacer | None = None,
+    ) -> None:
+        if not token:
+            raise SourceError("ENTSOE_API_TOKEN is not set")
+        self.http = http
+        self._token = token
+        self.waits_s = waits_s
+        self.sleep = sleep
+        self.pacer = pacer or Pacer(1.0)
+
+    def __repr__(self) -> str:  # never show the token, even in a traceback
+        return "EntsoeClient(token=***)"
+
+    def _hide(self, text: str) -> str:
+        return text.replace(self._token, "***")
+
+    def fetch(self, request: entsoe.Request, first: date, last: date) -> Download | None:
+        """The answer of `request` for the Madrid days `first` to `last` (at most a year),
+        or None if the platform has no data for them."""
+        if first > last or (last - first).days > 365:
+            raise ValueError(f"ENTSO-E is asked at most a year at a time, not {first} to {last}")
+        params = {
+            **request.params(),
+            "periodStart": day_start_utc(first).strftime("%Y%m%d%H%M"),
+            "periodEnd": day_end_utc(last).strftime("%Y%m%d%H%M"),
+        }
+        public = f"{ENTSOE_URL}?{urllib.parse.urlencode(params)}"
+        secret = f"{public}&{urllib.parse.urlencode({'securityToken': self._token})}"
+        key = f"{request.stem}_{first:%Y%m%d}_{last:%Y%m%d}"
+        attempts = len(self.waits_s) + 1
+        problem = ""
+        for attempt in range(1, attempts + 1):
+            self.pacer.wait()
+            try:
+                answer = self.http.get(secret, {})
+            except NetworkError as error:
+                problem = self._hide(str(error))
+            else:
+                reason = entsoe_acknowledgement(answer.body)
+                if answer.status == 200 and reason is None and not looks_like_html(answer.body):
+                    return Download(
+                        key, public, answer.body, "xml", entsoe_fingerprint(answer.body)
+                    )
+                if reason is not None and "no matching data" in reason.lower():
+                    return None
+                problem = self._hide(f"HTTP {answer.status}, {reason or 'no data document'}")
+                if reason is not None and answer.status not in (429,) and answer.status < 500:
+                    break  # the platform refused the request itself: asking again won't help
+            log.warning("ENTSO-E %s attempt %d of %d failed: %s", key, attempt, attempts, problem)
+            if attempt < attempts:
+                self.sleep(self.waits_s[attempt - 1])
+        raise SourceError(f"ENTSO-E {key}: the request failed; last: {problem}")

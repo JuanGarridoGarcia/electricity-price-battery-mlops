@@ -298,4 +298,4 @@ def test_every_rule_has_a_test_here() -> None:
     source = Path(__file__).read_text(encoding="utf-8")
     untested = [r.id for r in RULES if f"_{r.id.lower().replace('-', '')}_" not in source]
     # R-18 (damaged original files) needs files on disk: tests/unit/test_quality_validate.py.
-    assert untested == ["R-18"]
+    assert untested == ["R-18"], untested

@@ -13,6 +13,7 @@ import pytest
 
 from electricity_battery import cli
 from electricity_battery.clean import query
+from electricity_battery.clean.calendar import FRENCH
 from electricity_battery.clean.table import (
     FIRST_VERSION_NOT_SEEN,
     VERSION_KEY,
@@ -90,6 +91,7 @@ def test_t68_series_days_in_quarantine_are_left_out_and_listed(tmp_path: Path) -
         "ree_solar",
         "ree_wind_solar",
         "gas_price",
+        *(s.name for s in FRENCH),
     }
     assert set(build.left_out.select("series", "delivery_day").iter_rows()) == {
         ("omie_price_es", BAD),

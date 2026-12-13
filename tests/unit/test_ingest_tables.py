@@ -11,6 +11,7 @@ import pytest
 
 from electricity_battery.ingest import pipeline
 from electricity_battery.ingest.sources import (
+    EntsoeClient,
     EsiosClient,
     MibgasClient,
     OmieClient,
@@ -34,6 +35,7 @@ def _clients(http: FakeHttp) -> pipeline.Clients:
         omie=OmieClient(http, pacer),
         esios=EsiosClient(http, "fake-token", sleep=time.sleep, pacer=pacer),
         mibgas=MibgasClient(http, pacer),
+        entsoe=EntsoeClient(http, "fake-token", sleep=time.sleep, pacer=pacer),
     )
 
 

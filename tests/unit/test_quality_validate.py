@@ -29,6 +29,7 @@ def store_with(tmp_path: Path, data: Data) -> RawStore:
                 "omie_prices": data.omie_raw,
                 "esios_values": data.esios_raw,
                 "mibgas_gas": data.gas_raw,
+                "entsoe_values": data.entsoe_raw,
             }
         )
     return store

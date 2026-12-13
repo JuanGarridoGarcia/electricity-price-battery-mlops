@@ -59,7 +59,7 @@ class Result:
     run_at: datetime
     findings: list[Finding] = field(default_factory=list)
     report: Path | None = None
-    sources: tuple[str, ...] = ("omie", "esios", "mibgas")
+    sources: tuple[str, ...] = ("omie", "esios", "mibgas", "entsoe")
 
     @property
     def critical(self) -> list[Finding]:
@@ -129,16 +129,17 @@ def validate(
     store: RawStore,
     first: date,
     last: date,
-    sources: tuple[str, ...] = ("omie", "esios", "mibgas"),
+    sources: tuple[str, ...] = ("omie", "esios", "mibgas", "entsoe"),
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Result:
     """Check the days `first` to `last` of `sources`, write the report and update the
     quarantine."""
     if first > last:
         raise ValueError(f"the range starts ({first}) after it ends ({last})")
-    ctx = Context(load_data(store, first, last), first, last, store.landing)
+    run_at = now()
+    ctx = Context(load_data(store, first, last), first, last, store.landing, run_at)
     findings = [f for f in check_rules(ctx) if source_of(f.series) in sources]
-    result = Result(first, last, now(), findings, sources=sources)
+    result = Result(first, last, run_at, findings, sources=sources)
     with store.lock():
         result.report = write_report(quality_dir(store), result)
         update_quarantine(store, result)

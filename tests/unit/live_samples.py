@@ -2,8 +2,12 @@
 
 The fake sources publish each value at its hour of the publication calendar, measured on
 the clock the flow runs on: OMIE's prices of day X at 14:30 on X - 1, ESIOS's at 14:00,
-REE's forecasts for X at 10:55 on X - 1 and the gas of X at 09:35 on X (Madrid). A test can
-hold any of them back (`Holds`) to make a source fail to publish.
+REE's forecasts for X at 10:55 on X - 1 and the gas of X at 09:35 on X (Madrid). France
+(ENTSO-E) as measured in December 2026: the forecast capacity of the border and the first
+demand forecast at 06:00 on X - 1, the demand forecast revised at 11:00, the offered
+capacity at 10:25, the price at 13:00, wind, solar and generation at 17:00, and realised
+values an hour after each period. A test can hold any of them back (`Holds`) to make a
+source fail to publish.
 
 The forecasters are the small made-up pair of the registry tests (`registry_samples`):
 fitting LEAR, LightGBM and the network would take minutes.
@@ -17,8 +21,9 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from electricity_battery.ingest import pipeline
+from electricity_battery.ingest import entsoe, pipeline
 from electricity_battery.ingest.sources import (
+    EntsoeClient,
     EsiosClient,
     MibgasClient,
     OmieClient,
@@ -33,8 +38,12 @@ from electricity_battery.live.remote import FolderRemote
 from electricity_battery.registry.forecaster import ForecasterRecipe
 from tests.unit.ingest_samples import (
     GasRow,
+    entsoe_ack,
+    entsoe_request_of,
+    entsoe_xml,
     esios_json,
     hourly_starts,
+    made_up_fr,
     mibgas_csv,
     mibgas_excel,
     omie_file,
@@ -82,6 +91,21 @@ class Holds:
     omie: set[date] = field(default_factory=set)
     ree_late_minutes: int = 0
     down: set[str] = field(default_factory=set)  # sources that answer nothing at all
+    fr_offered: set[date] = field(default_factory=set)  # days without offered capacity
+
+
+# When each French query of delivery day X is out: (days before X, Madrid hour, minute).
+FR_PUBLISHED = {
+    "capacity_forecast": (1, 6, 0),
+    "load_forecast": (1, 6, 0),
+    "capacity_offered": (1, 10, 25),
+    "price": (1, 13, 0),
+    "wind_solar_forecast": (1, 17, 0),
+    "generation_forecast": (1, 17, 0),
+}
+FR_LOAD_REVISION = 500.0  # RTE's 11:00 revision of the demand forecast (D-077), in MW
+FR_REALISED_LAG = timedelta(hours=1)
+FR_MINUTES = 60  # hourly French values (allowed, and four times fewer rows to process)
 
 
 def gas_price(day: date) -> float:
@@ -146,12 +170,44 @@ class World:
             return Response(200, mibgas_csv(rows))
         return Response(200, mibgas_excel(rows))
 
+    def fr_value(self, series: entsoe.Series, start: datetime) -> float:
+        """The made-up French value as the world shows it now: the demand forecast is
+        revised at 11:00 on the eve (D-077)."""
+        value = made_up_fr(series, start)
+        if series.query == "load_forecast":
+            eve = start.astimezone(MADRID).date() - timedelta(days=1)
+            if self._published(madrid(eve, 11)):
+                value += FR_LOAD_REVISION
+        return value
+
+    def _entsoe(self, url: str) -> Response:
+        request, first, last = entsoe_request_of(url)
+        name = request.query.name
+        now = self.clock.now()
+        if name in FR_PUBLISHED:
+            before, hour, minute = FR_PUBLISHED[name]
+            visible = [
+                d
+                for d in days(first, last)
+                if self._published(madrid(d - timedelta(days=before), hour, minute))
+                and not (name == "capacity_offered" and d in self.holds.fr_offered)
+            ]
+            return Response(200, entsoe_xml(request, visible, self.fr_value, minutes=FR_MINUTES))
+        until = now - FR_REALISED_LAG
+        started = [d for d in days(first, last) if madrid(d, 0) < until]
+        if not started:
+            return Response(200, entsoe_ack())
+        return Response(
+            200, entsoe_xml(request, started, self.fr_value, until=until, minutes=FR_MINUTES)
+        )
+
     def get(self, url: str, headers: dict[str, str]) -> Response:
         self.calls.append(url)
         for source, prefix, answer in (
             ("omie", "https://www.omie.es/", self._omie),
             ("esios", "https://api.esios.ree.es/", self._esios_answer),
             ("mibgas", "https://www.mibgas.es/", self._mibgas),
+            ("entsoe", "https://web-api.tp.entsoe.eu/", self._entsoe),
         ):
             if url.startswith(prefix):
                 if source in self.holds.down:
@@ -169,6 +225,11 @@ class World:
             if "esios" in sources
             else None,
             mibgas=MibgasClient(self, no_wait) if "mibgas" in sources else None,
+            entsoe=EntsoeClient(
+                self, "made-up-entsoe-token", waits_s=(), sleep=lambda s: None, pacer=no_wait
+            )
+            if "entsoe" in pipeline.source_names(sources)
+            else None,
         )
 
 
