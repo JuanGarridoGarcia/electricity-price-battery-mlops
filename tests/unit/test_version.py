@@ -7,12 +7,15 @@ import tomllib
 from importlib.metadata import version
 from pathlib import Path
 
+import pytest
+
 import electricity_battery
 
 PYPROJECT = Path(__file__).parents[2] / "pyproject.toml"
 
 
 # T-16
+@pytest.mark.image
 def test_package_version_matches_pyproject() -> None:
     declared = tomllib.loads(PYPROJECT.read_text())["project"]["version"]
 

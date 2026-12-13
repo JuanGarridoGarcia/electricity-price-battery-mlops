@@ -38,3 +38,13 @@ updates:
     groups:
       actions-minor-and-patch:
         update-types: [minor, patch]
+
+  # The AWS provider of the bootstrap of the daily flow (infra/bootstrap, D-075).
+  - package-ecosystem: terraform
+    directory: /infra/bootstrap
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      terraform-minor-and-patch:
+        update-types: [minor, patch]

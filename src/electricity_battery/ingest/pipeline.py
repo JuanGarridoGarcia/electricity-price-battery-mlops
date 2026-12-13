@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import polars as pl
 
-from electricity_battery.ingest.landing import LandingRecord
+from electricity_battery.ingest.landing import LandingRecord, sha256
 from electricity_battery.ingest.readers import (
     SPAIN_GEO_ID,
     ReaderError,
@@ -92,6 +92,7 @@ class LoadReport:
 
     downloads: int = 0
     new_rows: int = 0
+    unchanged: int = 0  # downloads equal to the last landed one, not landed again
     missing: list[str] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
 
@@ -118,18 +119,27 @@ def load(
     last: date,
     sources: tuple[str, ...] = SOURCES,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    *,
+    skip_unchanged: bool = False,
 ) -> LoadReport:
     """Load the Madrid days `first` to `last` from each source.
 
     One day is `load(day, day)`; a backfill is a longer range. ESIOS is asked a year at a
     time, OMIE a day at a time, MIBGAS a yearly file at a time. A failing request is
-    reported and the rest go on.
+    reported and the rest go on. With `skip_unchanged` (the daily flow, which asks for the
+    same days several times a day) a download equal to the last one of its request is not
+    landed again: it would add no row and one more file to keep.
     """
     if first > last:
         raise ValueError(f"the range starts ({first}) after it ends ({last})")
     report = LoadReport()
 
     def land_and_add(source: str, year: int, download: Download) -> None:
+        if skip_unchanged and store.landing.last_fingerprint(
+            source, year, download.request_key
+        ) == sha256(download.body):
+            report.unchanged += 1
+            return
         record = store.landing.save(
             source=source,
             request_key=download.request_key,

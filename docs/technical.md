@@ -2,7 +2,7 @@
 
 The full detail of the project, one section per step of the playbook: what was built, which decisions and errors came up, which tests cover it and how the step was checked. The [README](../README.md) is the short version; this is the manual. Format decided in [D-022](decisions.md#d-022).
 
-Related documents: [problem and metrics](problem.md), [reference battery](battery.md), [data audit](data_audit.md), [decision log](decisions.md), [error log](errors.md), [test catalogue](tests.md).
+Related documents: [problem and metrics](problem.md), [reference battery](battery.md), [decision strategies](strategies.md), [euros of every forecast](euros.md), [data audit](data_audit.md), [decision log](decisions.md), [error log](errors.md), [test catalogue](tests.md).
 
 ## Contents
 
@@ -10,8 +10,11 @@ Related documents: [problem and metrics](problem.md), [reference battery](batter
 2. [F0 Framing](#2-f0-framing) (steps 0.1 to 0.3)
 3. [F1 Foundations](#3-f1-foundations) (steps 1.1 to 1.4)
 4. [F2 Data](#4-f2-data) (steps 2.1 to 2.5)
+5. [F3 Forecasting](#5-f3-forecasting) (steps 3.1 to 3.7)
+6. [F4 Decision](#6-f4-decision) (steps 4.1 to 4.5)
+7. [F5 Production](#7-f5-production) (steps 5.1 to 5.3, in progress)
 
-Sections for F3 to F8 are added as each phase starts.
+Sections for F6 to F8 are added as each phase starts.
 
 ---
 
@@ -30,22 +33,22 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 1.4 Documentation skeleton | Done | #11 | D-022; T-36 to T-42 |
 | 2.1 Idempotent daily ingestion | Done | #13 | D-024 to D-027; E-011 to E-014; T-44 to T-56 with T-02, T-05, T-10, T-13 and parts of T-09, T-12 |
 | 2.2 Data validation | Done | #14 | D-028 to D-030; E-015; T-58 to T-64 with T-01, T-03, T-04, T-06 and part of T-11 |
-| 2.3 Store with knowledge time | Done | #16 | D-032 to D-034; T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
-| 2.4 Features without leakage | Pending | | |
-| 2.5 Exploration guided by the decision | Pending | | |
-| 3.1 Rolling-origin backtest | Pending | | |
-| 3.2 Baselines and tracking | Pending | | |
-| 3.3 Strong classical models | Pending | | |
-| 3.4 PyTorch model | Pending | | |
-| 3.5 Probabilistic calibration and scenarios | Pending | | |
-| 3.6 Model tests and explainability | Pending | | |
-| 3.7 Forecast model registry | Pending | | |
-| 4.1 Battery model and optimiser | Pending | | |
-| 4.2 Baseline decision strategies | Pending | | |
-| 4.3 Decision backtest in euros | Pending | | |
-| 4.4 Deciding with uncertainty | Pending | | |
-| 4.5 Promotion rules for forecast and strategy | Pending | | |
-| 5.1 Orchestrated daily flow | Pending | | |
+| 2.3 Store with knowledge time | Done | #16, #18 | D-032 to D-034; E-017 (logged in #18); T-65 to T-72 with T-07, T-08, T-15 and the decision-time parts of T-09, T-11, T-12 |
+| 2.4 Features without leakage | Done | #17, #18 | D-035, D-036; E-018, E-019 (logged in #18); T-73 to T-86 |
+| 2.5 Exploration guided by the decision | Done | #18 | D-037, D-038; T-87 to T-89. Conclusions in [exploration.md](exploration.md), reviewed by Juan |
+| 3.1 Rolling-origin backtest | Done | #19 | D-039 to D-041; E-020 to E-022; T-90 to T-102. Engine, naive baseline and [backtest.md](backtest.md) |
+| 3.2 Baselines and tracking | Done | #20 | D-042, D-043; E-023 to E-027; T-103 to T-111 and the new T-26 budget. Weekly, mixed and probabilistic naive baselines, quantile scores, MLflow |
+| 3.3 Strong classical models | Done | #21 | D-044 to D-048; E-028 to E-034; T-112 to T-124 and T-96 extended. LEAR, quantile LightGBM, quarter-hour profile, Diebold-Mariano |
+| 3.4 PyTorch model | Done | #22, #23 | Test coverage first, in its own pull request (#22: D-049; E-035, E-036; T-125 to T-129 and T-30 changed). The network: D-050 to D-053; E-037 to E-042; T-130 to T-142. Quantile MLP in PyTorch, LightGBM ablation, combinations |
+| 3.5 Probabilistic calibration and scenarios | Done | #24 | D-054, D-055; E-043, E-044; T-143 to T-155. Conformal recalibration of the intervals, empirical-copula scenarios of whole days, windows of 56 and 182 days |
+| 3.6 Model tests and explainability | Done | #25 | D-056 to D-058; E-045 to E-047; T-156 to T-168. Model tests by segment, behaviour tests, explanations (TreeSHAP, integrated gradients by hand), [model card](model_card.md) |
+| 3.7 Forecast model registry | Done | #26, #27 | Faster Docker job first, in its own pull request (#26: D-059; E-048; T-169, T-170). Registry (#27): D-060, D-061; E-049 to E-052; T-171 to T-185. [registry.md](registry.md) |
+| 4.1 Battery model and optimiser | Done | #28 | D-062; E-053, E-054; T-186 to T-194 (T-87 to T-89 kept). One formulation for forecasts and perfect foresight, battery scenarios, [battery.md](battery.md#6-the-daily-optimiser-step-41) |
+| 4.2 Baseline decision strategies | Done | #29 | D-063, D-064; E-055, E-056; T-195 to T-203. Fixed rule, naive and 7-day mean on validation and diagnostic; test period in step 4.5 (D-064). [strategies.md](strategies.md) |
+| 4.3 Decision backtest in euros | Done | #30, #31 | D-065, D-066; E-057, E-058; T-204 to T-219. Results kept in the project folder (#30); every forecast in euros on validation, both plans: the mean of LEAR, LightGBM and the network makes 148.19 EUR/day (94.2 % of the ceiling, official). [euros.md](euros.md) |
+| 4.4 Deciding with uncertainty | Done | #32 | D-067; E-059 to E-061; T-220 to T-230. Planning on the scenarios (mean or CVaR) earns no more than the point forecast on validation: production keeps the point plan. [uncertainty.md](uncertainty.md) |
+| 4.5 Promotion rules for forecast and strategy | Done | #33 | D-068, D-069; E-062, E-063; T-231 to T-238 (T-176 replaced by T-231). The challenger's rule in euros, the first champion (the mean of LEAR, LightGBM and the network, calibrated on 182 days) and its one run on the test period. [promotion.md](promotion.md) |
+| 5.1 Orchestrated daily flow | In progress | | D-070 to D-075; E-064 to E-066; T-239 to T-256 (T-32 and T-34 changed). The `daily` command on GitHub Actions with its state in S3, the AWS bootstrap, a week live. [daily.md](daily.md) |
 | 5.2 API and public dashboard | Pending | | |
 | 5.3 Published image and CD | Pending | | |
 | 6.1 Daily metrics and drift | Pending | | |
@@ -94,7 +97,7 @@ The question of the phase: on which technical base. Every later step relies on i
 ### Step 1.1 Repository, environment and code quality
 
 - uv with a lock file and Python 3.14 (D-015); package `electricity_battery` in `src/`; PyTorch CPU from its own index. polars in system code (D-016). What was reused from `credit-risk-mlops` and how (D-017).
-- Quality: ruff, strict mypy, strict pytest (a warning is an error), branch coverage; pre-commit with gitleaks, nbstripout and no commits to `main`. `analysis/f0` stays as it was run, outside lint and type checks.
+- Quality: ruff, strict mypy, strict pytest (a warning is an error), branch coverage with two floors of 90 % (the total, and the lines each pull request changes, by `diff-cover`; D-049); pre-commit with gitleaks, nbstripout and no commits to `main`. `analysis/f0` stays as it was run, outside lint and type checks.
 - Errors: E-006 (PyTorch files on a second host), E-007 (the ruff hooks rewrote the F0 evidence), E-008 (pip-audit and the `+cpu` label).
 - Tests: T-14, T-16 to T-22.
 - Check on a clean clone: `make install` 11 s, `make check` 39 s.
@@ -145,6 +148,7 @@ The question of the phase: do the data arrive right every day, and do we know wh
 - Code: `src/electricity_battery/ingest/` (`sources.py` clients, `readers.py`, `landing.py`, `tables.py`, `pipeline.py`, `datacopy.py`); commands `make ingest DATE=...`, `make backfill FROM=... TO=...`, `make raw`, `make data-pull`, `make data-push`, and `electricity-battery delete-day --date ...`.
 - What is loaded: OMIE day-ahead prices of Spain and Portugal (yearly zips for 2018 to 2022, daily files from 2023, E-012); ESIOS price for Spain (600, from 2014) and REE's fixed D+1 forecasts of demand, wind, solar PV and wind + PV (1775, 1777, 1779, 10358, from 2019), asked a year at a time; MIBGAS day-ahead gas `GDAES_D+1` (Excel 2015 to 2020, CSV from 2021; changed in step 2.2 by D-030: Excel for every closed year). REE's rolling forecasts are not loaded: they only make sense as hourly snapshots, which depend on the review of the decision time (D-004).
 - Decisions: raw data as bytes plus a Parquet table rebuilt from them (D-025); a copy of the landing files in the project folder between threads (D-026); one Parquet file per year, written safely under a lock (D-027).
+- Results (D-065): the backtest runs and the decision results (`backtests/` and `decision/` of `DATA_DIR`) are kept in the project folder (`datos/resultados/`) with `make results-push`; the commands that compute them push on their own, a backtest also every 10 minutes while it goes. A new machine starts with `make data-pull results-pull`. Code `src/electricity_battery/results.py`.
 - A raw table keeps what was received: identical values downloaded again change nothing, so loading twice is a no-op (T-13); a revision keeps both versions with their download times, and step 2.3 chooses what counted at each hour. For OMIE, `latest_omie_prices` uses the highest file version of each day and records it (T-02).
 - Finding on MIBGAS: the price of the yearly CSV files is the closing price of the day ("Last Daily Price" in the Excel files, equal to the cent on every day of 2021); the Excel files also give the weighted average ("Daily Reference Price"), which differs by up to 16 €/MWh. Both are kept (`last_price`, `reference_price`); which one the model uses is decided with the features (step 2.4). The disclaimer sheet of the Excel files states that public and free information may be used freely if its original content is respected.
 - Errors: E-011 (a new cloud machine with uv 0.11; fixed with a setup script for the environment), E-012 (no OMIE daily files before 2023), E-013 (gitleaks took an OMIE file name in a test for a key), E-014 (a unit test read the Makefile, absent from the test image). E-002 and E-003 got their update: the ingestion retries ESIOS and handles OMIE versions.
@@ -183,5 +187,146 @@ The question of the phase: do the data arrive right every day, and do we know wh
 - The query (D-033) returns, for each series and period, the last value known at hour H (inclusive). It refuses an hour without a time zone. Plans: fallback 10:00 and official 11:00 on decision day D (D-031). At 11:00 on D a plan sees the prices of D and earlier, the gas of D and REE's forecasts for D+1; never a price of D+1, which is the target. OMIE's price falls back to ESIOS only when OMIE is still missing after its 15:30 hour (T-15); gas older than 3 days warns, older than 7 is critical (T-09).
 - Real history (7 Dec 2026): 645,728 rows in 4 MB, built in about 4 s, version `data-2026-12-07-c6a90843` at that date (it changes with each new day). No revision in the history: it was all downloaded on 6 December 2026, so every value is a first version. Four OMIE days only exist as version 2 or 3 (7 Jan 2020, 28 May 2023, 30 Oct 2025, 27 Nov 2025): flagged `first_version_not_seen` and kept (Juan's choice). The network test T-07 checks the whole history: no value before its calendar hour, no price of X known at 11:00 on X - 1, and every 29th day through the daily query for both plans (45 s).
 - Not in the clean table: MIBGAS's reference price (only in the workbook of a closed year, so it cannot be had live: it stays in the raw table, D-032) and REE's rolling forecasts (refused, T-08).
-- Limit: the hours were measured in December 2026. Whether REE published at the same hour in earlier years is checked against ENTSO-E's record of submission times when that source is loaded.
+- Limit: the hours were measured in December 2026. ENTSO-E's API does not give submission times (see the correction to D-032), so REE's hours of earlier years cannot be checked; the margin and D-031's retries until 11:30 are the guard.
 - Tests: T-65 to T-72, plus T-07, T-08, T-15 and the decision-time parts of T-09, T-11 and T-12. The test list had two review passes; the second, asked by Juan, looked for every way leakage could slip in. Five faults were planted in the code (a query one minute too generous, revisions with the calendar hour, no wait for OMIE's hour before the fallback, knowledge going back in time, hours read as UTC): each one made tests fail.
+
+### Step 2.4 Features without leakage
+
+```
+ clean table --(clean/query.py: as_of_many, at the plan's hour)--> features/build.py
+   one row per decision day D, plan (10:00 or 11:00) and period of D+1 (D-035)
+   --> data/features/features.parquet   with the data version (D-034) in its metadata
+ features/labels.py: OMIE's final price of each period, joined for training and evaluation only
+```
+
+- Code: `src/electricity_battery/features/` (`build.py` the features and their groups, `holidays_es.py` holidays, `labels.py` the target, `store.py` the stored table); command `make features FROM=... TO=...` (`electricity-battery features`). Every feature, with its group, plans, formula and knowledge time: [features.md](features.md).
+- Groups (D-012): calendar (with holidays, D-036), prices of Spain, REE's forecasts, gas, regimes, and Portugal, off in the base model and kept for the ablation. France will be a group once ENTSO-E's publication hours are measured (thread of probes, 7 Dec 2026).
+- The fallback plan differs from the official one only by REE's forecasts for D+1, empty in its rows. Not features: the price of the delivery day (same auction), the gas crisis and the blackout (dated after the fact; evaluation only), MIBGAS's reference price and REE's rolling forecasts (not known live).
+- Real history (7 Dec 2026, data `data-2026-12-07-c6a90843`): decision days 1 Jan 2019 to 5 Dec 2026, 201,222 rows in 2.7 s. Empty values only where expected: the D+1 forecasts in the 100,611 fallback rows and `gas_change_7d` in 48 rows (gas missing a week before). Every price of D came from OMIE. The network test T-85 checks the whole history and poisons the future on 20 real days (25 s).
+- Tests: T-73 to T-86. T-73 replaces everything known after the plan's hour with nonsense, plus a made-up later version of every period, on 50 days (clock changes and the move to quarter-hours included), and no feature may change. The made-up prices say where they come from (day, hour and quarter), so every lookup is checked by hand. Faults planted in the code to check the tests: reading one hour after the plan's hour (T-73, T-75, T-78 fail), no spring clock-change rule (T-76), a week mean that counts periods instead of time (T-77). Writing the tests found one fault: a day without any price gave a mean of NaN instead of empty; fixed.
+
+### Step 2.5 Exploration guided by the decision
+
+- Code: `src/electricity_battery/battery/perfect.py` (D-037): the programme of [battery.md](battery.md) solved with HiGHS (`highspy`); `perfect_foresight` gives a day's best plan with the actual prices, `settle` the euros of any plan, `daily_maximum` one result per delivery day (about 2 ms per day, 5 s for the history). Step 4.1 builds the optimiser on it.
+- Notebook: `analysis/f2/exploration.ipynb` (`make exploration`, uses the `notebooks` dependency group), kept with its outputs (aggregates only, T-14). Conclusions: [exploration.md](exploration.md).
+- Main facts: the ceiling went from 3 to 4 EUR/day (2018 to 2020) to 227 (2026); the spread is solar against gas; negative prices since 2024 (8.6 % of periods in 2026); Portugal adds nothing to a linear forecast on validation; the planned test period has a ceiling 38 % higher than validation and is all quarter-hours (D-038).
+- Tests: T-87 to T-89. The maximum matches the hand cases of step 0.3 to the cent and the 209.8 EUR/day that F0 found with other code.
+
+---
+
+## 5. F3 Forecasting
+
+The forecast of the price of every period of the next day, with its uncertainty, evaluated the way it will be used live. The method and the results are in [backtest.md](backtest.md).
+
+### Step 3.1 Rolling-origin backtest
+
+- Code: `src/electricity_battery/backtest/` (`periods.py`, `recipes.py`, `engine.py`, `metrics.py`); command `electricity-battery backtest` and `make backtest`.
+- Periods by delivery day (D-039): diagnostic 2020 to November 2024 (never to choose), validation December 2024 to November 2025, test December 2025 to November 2026, locked in the code (`--final`, committed code, a line in [test_runs.md](test_runs.md)). Window (D-040) and retraining calendar (D-041) are part of each recipe; budget 2 hours per validation run.
+- Leakage: training rows only up to the decision day with the target as known at the plan's hour; a leak audit in every run that poisons the future on 5 days.
+- Errors: E-020 to E-022. Tests: T-90 to T-102.
+- Check: the naive baseline on the real data, validation MAE 20.29 EUR/MWh in about 15 s per plan.
+
+### Step 3.2 Baselines and tracking
+
+- Code: `recipes.py` (`naive_weekly`, `naive_mixed`, `naive_quantiles`), `probabilistic.py` (the seven levels of D-043, the pinball loss, the checks), quantile scores in `metrics.py`, `tracking.py` (MLflow, D-042); commands `electricity-battery track`, `make track`, `make mlflow-ui`.
+- MLflow 3.18 is a dependency of the package with an SQLite store in `DATA_DIR/mlflow` (D-042); the image went from 2.17 to 2.96 GB and T-26's budget from 2.5 to 3.0 GB. pandas arrives as a dependency of MLflow; T-111 keeps it out of our code (D-016).
+- Results on validation: daily naive MAE 20.29, weekly 30.62, mixed 23.90 EUR/MWh; the probabilistic naive's 80 % interval held 77.7 % of the time (pinball 6.67). Details in [backtest.md](backtest.md#8-results).
+- Errors: E-023 (a SQLAlchemy warning from MLflow), E-024 (made-up data of two tests), E-025 (a half-logged MLflow run), E-026 (Docker on the cloud machine), E-027 (an unchecked cause told to Juan). Tests: T-103 to T-111, T-26.
+
+### Step 3.3 Strong classical models
+
+- Code: `features/catalogue.py` (the list of features, moved out of `build.py` so that LightGBM can ask for its columns without reaching the builder, T-86), `backtest/quarters.py` (periods to hours and back, the quarter-hour profile of D-044), `backtest/lear.py` (D-045, D-048), `backtest/gbm.py` (D-046, D-047), `backtest/compare.py` (Diebold-Mariano), `backtest/catalogue.py` (every recipe); commands `electricity-battery compare`, `make compare`. Three feature columns for LEAR: `price_lag3`, `demand_fc_lag7`, `wind_solar_fc_lag7`.
+- New dependencies: scikit-learn, LightGBM (with `libgomp1` in the image), joblib and SciPy.
+- The test period stays locked (D-039): the playbook's "results on test" are given on validation; the test is run once at the end of the phase.
+- Results on validation: every recipe beats the naive forecasts by more than noise (Diebold-Mariano, p below 0.0001). Official plan: LightGBM 11.69 to 11.86 EUR/MWh, LEAR 13.65 to 14.85 (daily naive 20.29); fallback plan: all between 16.69 and 17.36. LightGBM's ranges are too narrow (80 % interval held 66 to 69 %), LEAR's close (74 to 77 %): calibration in 3.5. Details in [backtest.md](backtest.md#8-results).
+- Errors: E-028 (an example of a decision told to Juan), E-029 (a quarter profile that was not the same twice, caught by the leak audit), E-030 (two expected values in tests), E-031 (bugs found while writing), E-032 (an import that T-86 forbids), E-033 (time and fits of a resumed run, fixed with T-96 extended), E-034 (a network test of step 2.3). Tests: T-112 to T-124.
+
+### Step 3.4 PyTorch model
+
+- Before the network, in its own pull request (#22): test coverage in every pull request (D-049), with two floors of 90 % (the total with branches, and the lines each pull request changes, with `diff-cover`); the test image only runs the tests marked `image`. Errors E-035, E-036; tests T-125 to T-129 and T-30 changed.
+- Code: `backtest/mlp.py` (the network of D-050 to D-052: inputs, scaling, `QuantileMLP`, the pinball loss, the training loop with early stopping and refit, tuning, five seeds), `backtest/combine.py` (the combinations of D-053, pure) run by `engine.run_combination`; the ablation `lightgbm_from_2023_lear_information` in `backtest/gbm.py`; per-seed scores (`members`) in `metrics.py`; commands `electricity-battery combine`, `make combine`. No new dependency: PyTorch (CPU) is in the package since step 1.1.
+- The network trains with 2 threads per run (`mlp.THREADS`): one refit of five seeds took 139, 107 and 89 s with 1, 2 and 4 threads, so two runs side by side use the 4-core machine best.
+- Results on validation (details in [backtest.md](backtest.md#what-the-network-adds-step-34)): the network adds information the classical models lack: the mean of LEAR, LightGBM and the network beats the mean of LEAR and LightGBM in both plans and on both losses (official MAE 11.54 against 12.02, pinball 3.39 against 3.70; Diebold-Mariano p below 0.0001). Alone, the network with LEAR's inputs gives 12.26 in the official plan (LEAR 13.65, LightGBM 11.69) with honest ranges (80 % interval held 79.8 %) and the best single pinball loss (3.50); in the fallback plan it is the best family (16.30 with extended inputs). The ablation puts most of LightGBM's lead over LEAR on the algorithm (official: 12.13 with LEAR's information against 14.10 for LEAR from 2023). Seeds: 12.52 to 12.79 alone, 12.26 averaged. Each network run took 60 to 105 minutes.
+- Errors: E-037 (the wrong reference for "the network adds something", corrected by Juan), E-038 (the running time estimated from the prototype), E-039 (four bugs caught by the tests before the commit), E-040 (runs stopped when the session went idle), E-041 (LightGBM next to a network run oversubscribed the cores), E-042 (no forecast on the spring clock-change day with extended inputs). Tests: T-130 to T-142.
+
+### Step 3.5 Probabilistic calibration and scenarios
+
+- Code: `backtest/calibrate.py` (the conformal recalibration of D-054, pure), `backtest/scenarios.py` (PIT, the quantile curve with its tails, matching days by local clock time, the draws and the energy and variogram scores of D-055), `backtest/calibration_run.py` (a calibrated run as a folder of its own, with its audit by poisoning the future, and the correlation check of T-154); `electricity-battery calibrate` and `make calibrate`. Nothing is fitted: half a minute per run with a 56-day window, a minute with 182.
+- Results on validation (details in [backtest.md](backtest.md#what-calibration-and-scenarios-show-step-35)): on the 337 calibrated days every run's 50, 80 and 90 % intervals held within 3 points of their size (LightGBM's 80 % interval from 67 % to 80 %); the pinball loss improves by more than noise only for LightGBM; the mean of LEAR, LightGBM and the network stays the best recipe. The copula's scenarios keep the correlation between hours of the history (within 0.09) and beat independent scenarios on the energy score by more than noise in 19 of 20 runs; 182 days gave slightly better scenarios than 56 in all 10 pairs and no better calibration. Honest on average, not in every month (June 61 %): Juan's reservation about windows that ignore the season stays open for phase 6.
+- Errors: E-043 (the prototype's copula carried the bias of past weeks; ranks fix it), E-044 (two wrong expected values in new tests).
+- Decisions D-054, D-055; tests T-143 to T-155 (approved by Juan on 9 December 2026, with the done-when tolerance of 3 points).
+
+### Step 3.6 Model tests and explainability
+
+- Code: `backtest/model_tests.py` (the 14 segments and the rule of D-056, on run folders), `backtest/behaviour.py` (the coherent changes of D-057, their verdicts and the holiday check), `backtest/explain.py` (TreeSHAP for LightGBM, integrated gradients written in PyTorch for the network and LEAR, the mean for the combination, the seven families and the permutation importance of D-058); in the engine, `fitted_members` fits a combination's members again as in their runs, and `explain_forecast`, `behaviour_changes` and `importance` use them. `electricity-battery model-check` and `make model-check` print the model tests and exit with 1 on a failure. The [model card](model_card.md) sums up the candidate.
+- Results on validation (details in [backtest.md](backtest.md#what-the-model-tests-and-explanations-show-step-36)): the calibrated mean of LEAR, LightGBM and the network passes the model tests in both plans and with both windows (one warning: summer, 5.4 % above LightGBM's MAE), and the deliberately bad models fail (the naive forecast, LightGBM without calibration, the candidate with the naive in its solar hours). Solar, wind and demand move the forecast the right way on every sample day for every member; the gas only on average (only LightGBM sees it and trees are not monotonic). The forecast of Tuesday 16 September 2025 at 21:00 (134.9 against an actual 198.95) is explained by the residual demand and little wind and sun in the evening, and the past prices; overall, the past prices matter most.
+- Errors: E-045 (the importance's weeks could reach the test period; bounded and locked), E-046 (four slips in new unit tests), E-047 (a wrong count of holidays told to Juan).
+- Decisions D-056 to D-058; tests T-156 to T-168 (approved by Juan on 9 December 2026).
+
+### Step 3.7 Forecast model registry
+
+- Docker first (#26, D-059): the locked libraries in a layer of their own and the project as a wheel on top, so a change in `src/` no longer makes a new 2 GB layer (a code change rebuilt in 2.6 s on the cloud machine with the libraries cached).
+- Code: `registry/forecaster.py` (the forecaster of a plan: its fitted members, signature and calibration recipe, `fit` on each member's own calendar, refused on the locked test period without `--final`), `registry/rules.py` (the gates, the challenger's rule, rollback targets and the clean-up rule of D-061, pure), `registry/store.py` (MLflow pyfunc versions, aliases `champion` and `challenger`, the record of moves, freeze, rollback, clean-up and `auto_promote`); `electricity-battery registry` and `make registry`. How to use it and the rollback procedure: [registry.md](registry.md). In the backtest, `refit_policies` adds the same recipes refitted every 7, 91 or 365 days.
+- Results: on the real data, versions registered for three days of validation forecast exactly what the backtest forecast (largest difference 0), weigh 22.6 MB (official) and 7.6 MB (fallback), and pass the gates (0.41 and 1.08 EUR/MWh from the champion). A fresh model wins by more than noise ([backtest.md](backtest.md#refit-policies)): LightGBM 11.69 refitted weekly against 13.39 never refitted, LEAR 13.65 daily against 17.26 never.
+- Errors: E-049 (a version's size said before measuring), E-050 (weekly versions said; they are daily), E-051 (MLflow's warnings under the tests), E-052 (two slips in new tests and code).
+- Decisions D-060, D-061; tests T-171 to T-185 (approved by Juan on 10 December 2026). Where the daily job runs and where the store lives in production is left to C-15 (step 5.1).
+
+---
+
+## 6. F4 Decision
+
+Phase F4 turns the forecasts of F3 into battery plans and measures them in euros with the actual prices: the optimiser (4.1), the baseline strategies (4.2), the euro backtest (4.3), deciding with the scenarios (4.4) and the promotion rules of the pair forecast and strategy (4.5). One pull request per step, as in F3.
+
+### Step 4.1 Battery model and optimiser
+
+- Code: `battery/model.py` (the `Battery` parameters in one place, `REFERENCE`, `FOUR_HOURS` of D-008 and `TAXED` of D-006), `battery/optimiser.py` (the programme of [battery.md](battery.md) written with HiGHS's modelling layer, D-062: `optimise`, `settle`, `daily_maximum`, `plan_days`), `battery/perfect.py` (perfect foresight is now the optimiser given the actual prices). The hand-written matrix of D-037 is gone; the solver is the same.
+- Debates of the playbook already closed in F0: degradation (D-009) and the state at the end of the day (D-010). The only new decision is how the programme is written (C-07, D-062): four ways were measured on the same day (matrix 1.4 ms, HiGHS's layer 3.3 ms, cvxpy 8.3 ms and about 165 MB more in the image, over T-26's 3.0 GB budget; PuLP 3.5 ms with an API that changed in its version 4), all with the same euros.
+- Results: on the 3,263 real days, the same euros as D-037 on every day (largest difference 0.0), 209.77 EUR/day over F0's 430 days, about 6 s in all. No real day charges and discharges in the same period: it only pays below about -110 EUR/MWh and the lowest real price is -15 ([battery.md](battery.md#6-the-daily-optimiser-step-41)).
+- A finding for step 4.4: with one plan for all scenarios, maximising the mean euros over the scenarios gives the plan of the mean price, because the euros are linear in the price (checked: 153.59 EUR both ways on a test day). The value of uncertainty can only come from risk aversion (CVaR) or from bids that depend on the price.
+- Errors: E-053 (a data copy rebuilt from the wrong folder), E-054 (the first tax scenario refunded tax at negative prices).
+- Decision D-062; tests T-186 to T-194 (approved by Juan on 10 December 2026), with T-87 to T-89 kept unchanged as a check of the rewrite.
+
+### Step 4.2 Baseline decision strategies
+
+- Code: `battery/baselines.py` (the fixed rule of D-063, the naive and the 7-day mean from the prices known at the decision time, the actual prices, `run_baselines` with the lock of the test period, `save` and `resettle`), `features/build.py` gains `recent_prices` (the last seven days of each period, looked up as the feature table's lags; the feature table itself does not change), reached through the feature store (T-86), `optimiser.plan_days` keeps each period's length in the plans. Command `electricity-battery baselines`, `make baselines PERIOD=validation`: about 11 s for validation, 34 s for the diagnostic period.
+- Results ([strategies.md](strategies.md)): on validation the ceiling is 157.25 EUR/day, the 7-day mean 138.42 (88.0 %), the fixed rule 133.34 (84.8 %) and the naive 132.27 (84.1 %). A timetable by month is as good as "tomorrow like today"; the fixed rule falls to 78 % on the quarter-hour days.
+- Step 4.2 closes on validation: the playbook asks for the test period, which D-064 leaves for the final run of step 4.5.
+- Errors: E-055 (two wrong expectations in new tests), E-056 (an import past the feature store, caught by T-86).
+- Decisions D-063, D-064; tests T-195 to T-203 (approved by Juan on 10 December 2026).
+
+### Step 4.3 Decision backtest in euros
+
+- Results kept (D-065, #30): `results.py`, `make results-push` / `make results-pull`; backtest, combine, calibrate, baselines and euros push to the project folder on their own, a backtest also every 10 minutes while it goes. A new machine starts with `make data-pull results-pull`.
+- Code: `battery/euros.py` (the point forecast of each F3 run planned by the optimiser of step 4.1 and settled with the actual prices, next to the baselines of step 4.2, for the reference, 4 MWh and taxed batteries; days a forecast misses are left out for everyone and counted; paired differences with a 7-day moving-block bootstrap; the segments of D-066; MAE against euros; `resettle`). Command `electricity-battery euros`, `make euros PLAN=official`: about a minute per plan. Results in `DATA_DIR/decision/euros/validation_<plan>/`.
+- The forecasts are the best recipe of each family in each plan and the two means of D-053 built from them. The validation runs of F3 were lost with its machine (E-057) and computed again; every MAE is F3's to 0.01 (T-218).
+- Results ([euros.md](euros.md)), validation, reference battery: official plan, `combination_with_mlp` 148.19 EUR/day (94.2 %), `combination_classics` 147.85, the single models 145.06 to 145.90, against 138.42 for the 7-day mean and 132.27 for the naive; fallback plan, 145.10 (92.3 %). Lower MAE goes with more euros across strategies (rank correlation -0.81 official) but not one for one: the 7-day mean has a worse MAE than the naive and earns 6.14 EUR/day more; day by day the MAE explains little of the euros lost.
+- Errors: E-057 (results lost with a machine), E-058 (a rank correlation that failed on ties, caught by T-211); updates of E-040 (two turns cut by service errors stopped the runs; nothing lost) and E-041 (LightGBM started next to the networks again, stopped within a minute).
+- Decisions D-065, D-066; tests T-204 to T-219 (approved by Juan on 10 December 2026). Step 4.3 is done when Juan approves the report.
+
+### Step 4.4 Deciding with uncertainty
+
+- Code: `battery/optimiser.py` gains `optimise_scenarios` (one plan over equally likely scenarios: the mean, the CVaR at 10 % written as a linear programme, and a risk weight between them) and `tail_mean`; both optimisers build the battery's constraints with the same functions (`_programme`, `_earnings`, `_solved`). `battery/uncertainty.py` runs the point plan and the scenario plans for weights 0, 0.1, 0.3, 0.5, 0.7 and 1 over a period, settles them with the actual prices and pairs each with the point plan. Command `electricity-battery uncertainty`, `make uncertainty PLAN=official`: about 3.5 minutes per plan for both windows. Results in `DATA_DIR/decision/uncertainty/validation_<plan>_w<window>/`, pushed to the project folder (D-065).
+- Results ([uncertainty.md](uncertainty.md)), validation, 337 days with scenarios: official plan, the point plan 153.46 EUR/day, the plan of the mean over the scenarios -1.27 (clear), more weight on the worst scenarios costs more (-10.79 at weight 1) and lowers the worst real days too; fallback plan, -0.66 (not clear). Windows of 56 and 182 days agree.
+- Results push (E-059): a push reads no file of a finished run already in the copy, 11 s instead of about 10 minutes.
+- Errors: E-059 (the slow results push), E-060 (the hand case of T-223 presented with a wrong switch point, T-222 without its limit under the tax), E-061 (four wrong expectations in new tests).
+- Decision D-067; tests T-220 to T-230 and the extension of T-204 (approved by Juan on 10 December 2026). Step 4.4 is done when Juan approves the report.
+
+### Step 4.5 Promotion rules for forecast and strategy
+
+- Code: `registry/rules.py` holds the challenger's rule of D-068 (`ChallengerEvidence`, `requirements`, `challenger_verdict`: clear euros over 365 backtest days, MAE at most 5 % worse, 80 % interval held 77 to 83 %, the model tests of D-056, 56 shadow days without a clear loss), replacing the MAE rule of D-061; the registry's automatic promotion uses it. `battery/promotion.py` builds the evidence from saved runs (`candidates`, `challenger_evidence`), picks the first champion (`first_champion`, D-069) and writes the one run on the test period (`final_target`, `final_report`, `save_final`). `registry/forecaster.py`: `FORECASTERS` calibrates with 182 days. Commands `electricity-battery promotion` (`make promotion PLAN=official`, about 30 s) and `electricity-battery final --plan <plan> --final` (about 80 s per plan, refuses a second run). Results in `DATA_DIR/decision/promotion/validation_<plan>/` and `DATA_DIR/decision/final/test_<plan>/`, pushed to the project folder (D-065).
+- Results ([promotion.md](promotion.md)): on validation the rules pick `combination_with_mlp` (the mean of LEAR, LightGBM and the network, calibrated with 182 days) in both plans; every other forecast as a challenger is kept out. On the test period, used once: 203.60 EUR/day, 94.0 % of perfect foresight (94.2 % on validation), +8.56 EUR/day over the 7-day mean with its interval above 0, official plan; fallback 198.40 (91.6 %); calibrated 80 % interval 78.8 % and 77.5 %. The MAE rises from 11.54 to 15.14 EUR/MWh and the share of the ceiling does not move.
+- The test run: the six member backtests with `--final` (about 4 hours, watched; a cut of the service in the middle, E-040), the means and their calibration, then the euros of the champion. Every backtest is logged in [test_runs.md](test_runs.md).
+- Errors: E-062 (a run on the test period could not resume because its own log line made the code look changed), E-063 (four mistakes in the new tests); update of E-040 (a third cut, nothing lost).
+- Decisions D-068, D-069; tests T-231 to T-238 (approved by Juan on 11 December 2026), T-176 replaced by T-231. Step 4.5 is done when Juan approves the report.
+
+## 7. F5 Production
+
+Phase F5 puts the system to work every day on its own (5.1), shows it through an API and a public dashboard (5.2) and publishes its image with continuous delivery (5.3). One pull request per step.
+
+### Step 5.1 Orchestrated daily flow
+
+- Code: `live/` (`daily.py` the orchestrator of D-072: the morning and evening slots, their steps, retries and the run record; `slots.py` the Madrid hours of D-073; `state.py` the live forecasts, plans, choices, evaluations and run records in `DATA_DIR/live`; `remote.py` the copy of the state, a folder or S3 through `aws s3 sync`; `alerts.py` one GitHub issue per problem, D-074; `clock.py` the real clock and the replayed one of `--now`; `commands.py` the command `electricity-battery daily run | report | seed`). `quality/validate.py` keeps the quarantine of the sources it does not check (E-064); `ingest/pipeline.py` skips a download whose content has not changed; `registry/forecaster.fit` takes the rows of an earlier day as the signature, so the evening fits tomorrow's version (T-255). Workflow `.github/workflows/daily.yml`; AWS bootstrap in `infra/bootstrap/` (Terraform, `bootstrap.sh` for CloudShell, D-075), checked by a new CI job `infra (terraform)`. Commands `make daily`, `make daily-report`, `make infra-test`.
+- How it runs ([daily.md](daily.md)): the morning run from about 09:35 Madrid waits for the 10:00 fallback plan and the 11:00 official plan (retries until 11:30); a relief run about 10:20; the evening run about 16:05 evaluates the past days, makes the safety plan of the day after tomorrow and fits tomorrow's versions. The plan used is the first of official, fallback, safety (7-day mean) made before 12:00 the day before; otherwise the battery stays idle.
+- Before the first run Juan creates the AWS member account (D-071), runs the bootstrap and adds the variable `AWS_ACCOUNT_ID` and the secret `ESIOS_API_TOKEN`; the state is seeded once from the backtest results.
+- Errors: E-064 (checking some sources emptied the quarantine of the others, since step 2.2), E-065 (taking results from the project folder took far too long), E-066 (the daily tests took 22 minutes at first, four were wrong); update of E-040 (a fourth cut, nothing lost).
+- Decisions D-070 to D-075; tests T-239 to T-256 (approved by Juan on 11 December 2026), with the exceptions of T-32 and T-34 for the daily workflow. Step 5.1 is done after seven days in a row live without intervention (T-256).

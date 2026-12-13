@@ -22,6 +22,17 @@ dependencies = [
     "polars>=2.2",
     "torch>=2.15",
     "pandera[polars]>=0.36",
+    "holidays>=0.110",
+    "highspy>=1.16",
+    # Tracking of every backtest run, and later the model registry of step 3.7 (D-042).
+    "mlflow>=3.18",
+    # The classical models of step 3.3: LEAR (LASSO, D-045) and quantile LightGBM (D-046);
+    # joblib fits LEAR's 24 hours on the machine's cores; scipy gives the t distribution of
+    # the Diebold-Mariano test. scikit-learn, scipy and joblib already came with MLflow.
+    "scikit-learn>=1.9",
+    "lightgbm>=4.7",
+    "joblib>=1.6",
+    "scipy>=1.18",
 ]
 
 [project.scripts]
@@ -32,6 +43,8 @@ dev = [
     "mypy>=2.4",
     # Test T-43 compares version ranges the way pip and uv read them.
     "packaging>=26.0",
+    # D-049: coverage of the lines each pull request changes (make coverage-new).
+    "diff-cover>=12.0",
     "pip-audit>=2.9",
     "pre-commit>=4.7",
     "pytest>=9.2",
@@ -137,9 +150,15 @@ markers = [
     "integration: needs Docker (the image, a container or compose); run with make test-integration",
     "hooks: runs pre-commit in a throwaway copy of the repository (about 30 s the first time)",
     "network: downloads from the real sources (OMIE, ESIOS, MIBGAS); run with make test-network",
+    "image: also run inside the test image, with the package installed as in production (T-30)",
 ]
 xfail_strict = true
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # MLflow 3.18 still uses a loader strategy that SQLAlchemy 2.1 deprecates; harmless, and
+    # only this exact warning is let through (E-023).
+    "ignore:The ``noload`` loader strategy is deprecated:DeprecationWarning",
+]
 
 # ---------------------------------------------------------------- coverage
 [tool.coverage.run]
@@ -148,4 +167,12 @@ branch = true
 
 [tool.coverage.report]
 show_missing = true
-exclude_also = ['if __name__ == "__main__":']
+# D-049: the total, branches included, never under 90 % (test T-125 pins it; lowering it is
+# reviewed with Juan). Interface stubs (`...` in a Protocol) have nothing to run: excluded
+# here, not with a pragma (T-127).
+fail_under = 90
+exclude_also = [
+    'if __name__ == "__main__":',
+    '^\s*\.\.\.$',
+    '^\s*def .*: \.\.\.$',
+]

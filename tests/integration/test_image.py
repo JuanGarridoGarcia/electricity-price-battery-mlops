@@ -7,6 +7,7 @@ tests/integration/test_image.py (B5 there).
 
 import json
 import os
+import re
 import secrets
 import subprocess
 import tomllib
@@ -16,7 +17,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 APP_IMAGE = os.environ.get("APP_IMAGE", "electricity-battery:latest")
-SIZE_BUDGET_BYTES = 2_500_000_000  # T-26, approved 5 Dec 2026; measured 2.08 GB that day
+SIZE_BUDGET_BYTES = 3_000_000_000  # T-26: 2.5 GB on 5 Dec 2026 (2.08 GB measured); 3.0 GB from
+# 8 Dec 2026, approved by Juan when MLflow (D-042) took the image to 2.96 GB
 SECRET_WORDS = ("TOKEN", "SECRET", "PASSWORD", "KEY")
 TOKENS = ("ESIOS_API_TOKEN", "ENTSOE_API_TOKEN")
 
@@ -135,7 +137,7 @@ def test_image_size_within_budget() -> None:
     size = inspect(APP_IMAGE)["Size"]
 
     assert isinstance(size, int)
-    assert size <= SIZE_BUDGET_BYTES, f"image is {size / 1e9:.2f} GB, budget 2.5 GB"
+    assert size <= SIZE_BUDGET_BYTES, f"image is {size / 1e9:.2f} GB, budget 3.0 GB"
 
 
 # T-27
@@ -186,9 +188,30 @@ def test_compose_gives_the_app_only_its_tokens() -> None:
     assert not [n for n in names - set(TOKENS) if any(w in n for w in SECRET_WORDS)]
 
 
+# T-170
+def test_the_shipped_image_has_no_uv_and_no_project_wheel() -> None:
+    """uv and the project's wheel are mounted only while the wheel is installed (D-059);
+    a COPY in their place would leave them in the shipped image."""
+    probe = (
+        "command -v uv; find / -xdev -name 'electricity_battery*.whl' 2>/dev/null; "
+        "ls -d /dist 2>/dev/null; true"
+    )
+    result = docker("run", "--rm", "--entrypoint", "sh", APP_IMAGE, "-c", probe)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == ""
+
+
 # T-30
-def test_installed_package_passes_the_unit_tests_in_the_test_image() -> None:
+def test_installed_package_passes_the_image_tests_in_the_test_image() -> None:
+    """Only the tests marked `image` run inside the image (D-049): every module imports
+    (T-129) and one test per compiled or system library; the rest run once, in the tests
+    job. Under two minutes."""
     result = run("make", "test-image")
 
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
-    assert " passed" in result.stdout
+    found = re.search(r"(\d+) passed, (\d+) deselected in ([\d.]+)s", result.stdout)
+    assert found, result.stdout[-3000:]
+    assert int(found.group(1)) >= 10
+    assert int(found.group(2)) > 0
+    assert float(found.group(3)) < 120

@@ -7,6 +7,7 @@ from PyTorch's own index (`[tool.uv.sources]` in `pyproject.toml`).
 import tomllib
 from pathlib import Path
 
+import pytest
 import torch
 
 LOCK = Path(__file__).resolve().parents[2] / "uv.lock"
@@ -19,6 +20,7 @@ def cuda_packages(names: list[str]) -> list[str]:
 
 
 # T-19
+@pytest.mark.image
 def test_torch_is_the_cpu_build() -> None:
     a = torch.tensor([[1.0, 2.0], [3.0, 4.0]])
     b = torch.tensor([[0.0, 1.0], [1.0, 0.0]])

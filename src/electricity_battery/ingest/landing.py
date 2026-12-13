@@ -93,6 +93,16 @@ class Landing:
             ) from error
         return record
 
+    def last_fingerprint(self, source: str, year: int, request_key: str) -> str | None:
+        """The fingerprint of the newest download of `request_key`, or None. The daily flow
+        lands a download only when its bytes differ from that one (step 5.1)."""
+        folder = self.root / source / str(year)
+        cards = sorted(folder.glob(f"{request_key}__*{CARD_SUFFIX}")) if folder.is_dir() else []
+        if not cards:
+            return None
+        found: str = json.loads(cards[-1].read_text(encoding="utf-8"))["sha256"]
+        return found
+
     def records(self, source: str | None = None) -> Iterator[LandingRecord]:
         """Every card, oldest download first (ties broken by file name)."""
         base = self.root / source if source else self.root

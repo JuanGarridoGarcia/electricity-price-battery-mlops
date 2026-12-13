@@ -55,6 +55,28 @@ def as_of(table: pl.DataFrame, at: datetime, series: Iterable[str] | None = None
     )
 
 
+def as_of_many(table: pl.DataFrame, requests: pl.DataFrame) -> pl.DataFrame:
+    """`as_of` for many hours at once, for the backtest: `requests` has the columns
+    `series`, `delivery_start` and `at` (UTC); each request gets the `value` (and
+    `known_at`, `revision`) of the last version of that period known at its `at`, or
+    nulls. Same rule as `as_of`, checked against it by test T-74."""
+    if requests.schema["at"] != pl.Datetime("us", "UTC"):
+        raise ValueError("`at` must be a UTC time with its time zone")
+    right = table.select("series", "delivery_start", "known_at", "revision", "value").sort(
+        "known_at", "revision"
+    )
+    left = requests.with_row_index("_request").sort("at")
+    joined = left.join_asof(
+        right,
+        left_on="at",
+        right_on="known_at",
+        by=["series", "delivery_start"],
+        strategy="backward",
+        check_sortedness=False,
+    )
+    return joined.sort("_request").drop("_request")
+
+
 @dataclass(frozen=True)
 class Price:
     """The day-ahead prices of a delivery day as known at an hour."""

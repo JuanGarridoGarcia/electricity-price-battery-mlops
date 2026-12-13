@@ -14,13 +14,18 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phase F0 (framing) and phase F1 (foundations: repository, code quality, Docker, CI and the documentation skeleton) are done. Phase F2 (data) is under way: step 2.1, the daily ingestion of OMIE, ESIOS and MIBGAS with the full history, is done; step 2.2, the validation rules that stop broken data ([data_validation.md](docs/data_validation.md)), is done; step 2.3, the clean data with the time each value became known, so that a backtest only sees what was known at decision time, is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phases F0 (framing), F1 (foundations), F2 (data), F3 (forecasting: backtest, classical models, a neural network, calibration, model tests and the [registry](docs/registry.md)) and F4 (decision: the battery optimiser, baseline strategies, every forecast in euros and the promotion rules, with the first champion measured once on the test period at 94.0 % of perfect foresight) are done. Phase F5 (production) is under way: step 5.1, the [daily flow](docs/daily.md) that runs on GitHub Actions with its state in a private S3 bucket, is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
 | [docs/technical.md](docs/technical.md) | The manual: tracking sheet and what was built in each step |
 | [docs/problem.md](docs/problem.md) | The problem, assumptions, metrics and baselines |
-| [docs/battery.md](docs/battery.md) | The reference battery, how euros are computed and cases calculated by hand |
+| [docs/battery.md](docs/battery.md) | The reference battery, how euros are computed, the daily optimiser and cases calculated by hand |
+| [docs/strategies.md](docs/strategies.md) | The decision strategies (fixed rule, naive, 7-day mean, perfect foresight) and their euros |
+| [docs/euros.md](docs/euros.md) | Every forecast in euros: capture of the ceiling, paired comparisons, segments, MAE against euros (step 4.3) |
+| [docs/uncertainty.md](docs/uncertainty.md) | Deciding with the scenarios: the mean and the CVaR against the point forecast, in euros (step 4.4) |
+| [docs/promotion.md](docs/promotion.md) | The promotion rule in euros, the first champion and its one run on the test period (step 4.5) |
+| [docs/daily.md](docs/daily.md) | The daily flow: schedule, state, failures, alerts and how to start it (step 5.1) |
 | [docs/data_audit.md](docs/data_audit.md) | Data sources, terms of use, when each value is known, quality checks and market regimes |
 | [docs/decisions.md](docs/decisions.md) | Every design decision and why |
 | [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |
@@ -33,7 +38,7 @@ You need [uv](https://docs.astral.sh/uv/) and `make`; uv installs Python 3.14 by
 
 ```
 make install   # environment from uv.lock (PyTorch CPU), git hooks, and .env from .env.example
-make check     # lint (ruff, formatting, mypy, lock in sync) and tests
+make check     # lint (ruff, formatting, mypy, lock in sync), tests and both coverage floors (D-049)
 make help      # every command
 ```
 
@@ -45,6 +50,15 @@ make ingest DATE=2026-12-06                   # one day, every source (same code
 make validate FROM=2014-01-01 TO=2026-12-06   # check a range against the rules (seconds)
 make clean-data                               # clean table with knowledge times and data version
 make inputs DATE=2026-12-07                   # what the 11:00 plan may use, as known at 11:00
+make features FROM=2019-01-01 TO=2026-12-06   # feature table, both plans (step 2.4)
+make exploration                              # run the step 2.5 notebook on DATA_DIR
+make backtest RECIPE=naive_daily PERIOD=validation   # replay a recipe day by day (step 3.1)
+make mlflow-ui                                       # compare the logged runs (step 3.2)
+make compare RECIPE=lear_1092                        # better than the naive by more than noise? (step 3.3)
+make combine NAME=combination_classics MEMBERS="lear_ensemble lightgbm_from_2023" PLAN=official  # mean of runs (step 3.4)
+make calibrate RECIPE=combination_with_mlp PLAN=official   # honest ranges and 100 scenarios a day (step 3.5)
+make model-check PLAN=official   # model tests by segment of the candidate (step 3.6)
+make registry ARGS="status"      # champion, challenger and last moves of each plan (step 3.7)
 make raw                                      # rebuild the tables from the downloaded files
 ```
 

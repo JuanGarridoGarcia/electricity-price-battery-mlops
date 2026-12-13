@@ -1,0 +1,643 @@
+"""Tests of the daily flow of step 5.1 (D-070 to D-075): T-239 to T-243, T-245 to T-248,
+T-251 to T-254 and T-256. A made-up world (`live_samples`): fake sources that publish at
+their calendar hours on a fake clock, small made-up forecasters, the state in a folder.
+"""
+
+import hashlib
+import json
+import logging
+import re
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+import pytest
+
+from electricity_battery.battery.baselines import run_baselines
+from electricity_battery.battery.optimiser import plan_days
+from electricity_battery.clean.table import read_clean
+from electricity_battery.ingest.tables import RawStore
+from electricity_battery.live import alerts, commands, daily, remote, slots, state
+from electricity_battery.live.state import LiveStore
+from electricity_battery.registry.store import CHAMPION, Registry
+from tests.unit import live_samples as ls
+from tests.unit.registry_samples import Shifted
+
+D = ls.DAY
+TOMORROW = ls.TOMORROW
+YESTERDAY = D - timedelta(days=1)
+
+
+@pytest.fixture(autouse=True)
+def _own_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    monkeypatch.delenv("MLFLOW_REGISTRY_URI", raising=False)
+
+
+@pytest.fixture(scope="module")
+def world(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The made-up history up to the evening before the day before the tests."""
+    folder = tmp_path_factory.mktemp("world") / "data"
+    ls.build_world(folder, D - timedelta(days=2))
+    return folder
+
+
+@pytest.fixture
+def data_dir(world: Path, tmp_path: Path) -> Path:
+    return ls.copy_world(world, tmp_path / "data")
+
+
+def run_at(
+    data_dir: Path,
+    moment: tuple[date, int, int],
+    holds: ls.Holds | None = None,
+    **changes: object,
+) -> dict[str, Any]:
+    clock = ls.FakeClock(ls.madrid(*moment))
+    settings = ls.settings(data_dir, clock, ls.World(clock, holds), **changes)  # type: ignore[arg-type]
+    return daily.run(settings)
+
+
+def evening(data_dir: Path, day: date, **changes: Any) -> dict[str, Any]:
+    return run_at(data_dir, (day, 16, 5), **changes)
+
+
+def morning(data_dir: Path, day: date, **changes: Any) -> dict[str, Any]:
+    return run_at(data_dir, (day, 9, 35), **changes)
+
+
+def outcomes(record: dict[str, Any]) -> dict[str, str]:
+    steps = record["steps"]
+    assert isinstance(steps, list)
+    return {s["name"]: s["outcome"] for s in steps}
+
+
+def fingerprints(folder: Path) -> dict[str, str]:
+    return {
+        p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(folder.rglob("*"))
+        if p.is_file() and "runs" not in p.parts
+    }
+
+
+def a_full_day(data_dir: Path, **changes: Any) -> list[dict[str, Any]]:
+    """The evening before, the morning and the evening of D."""
+    return [
+        evening(data_dir, YESTERDAY, **changes),
+        morning(data_dir, D, **changes),
+        evening(data_dir, D, **changes),
+    ]
+
+
+# ---------------------------------------------------------------- T-239
+
+
+# T-239
+def test_a_whole_day_from_end_to_end(data_dir: Path, tmp_path: Path) -> None:
+    copy = tmp_path / "state"
+    issues = ls.FakeIssues()
+    records = a_full_day(data_dir, state=copy, issues=issues)
+    for record in records:
+        assert not record["problems"], record["problems"]
+        assert "failed" not in outcomes(record).values()
+    live = LiveStore(data_dir)
+    for kind in state.KINDS:
+        assert live.plan(kind, TOMORROW) is not None, kind
+    assert live.plan("safety", TOMORROW + timedelta(days=1)) is not None
+    assert (live.choice(TOMORROW) or {})["used"] == "official"
+    # The euros of the evaluation are those of steps 4.1 to 4.3, to the cent.
+    table = read_clean(RawStore(data_dir)).table
+    evaluation = live.evaluation(TOMORROW)
+    assert evaluation is not None
+    euros = dict(zip(evaluation["strategy"], evaluation["euros"], strict=True))
+    official = live.plan("official", TOMORROW)
+    assert official is not None
+    actual = run_baselines(table, TOMORROW, TOMORROW, "official")
+    prices = official.rows.select(
+        "delivery_day", "delivery_start", "resolution_min", price="forecast_price"
+    )
+    paid = actual.plans.filter(pl.col("strategy") == "perfect_foresight").select(
+        "delivery_day", "delivery_start", "resolution_min", price="actual_price"
+    )
+    expected = plan_days(prices, paid).days["euros"][0]
+    assert euros["official"] == pytest.approx(expected, abs=0.005)
+    assert euros["used"] == pytest.approx(euros["official"], abs=1e-9)
+    for row in actual.days.iter_rows(named=True):
+        assert euros[row["strategy"]] == pytest.approx(row["euros"], abs=0.005)
+    assert evaluation["max_euros"].n_unique() == 1
+    assert evaluation["max_euros"][0] == pytest.approx(euros["perfect_foresight"])
+    # Every run left its record, here and in the copy.
+    assert len(live.runs()) == 3
+    assert len(list((copy / "live" / "runs").glob("*.json"))) == 3
+    assert not issues.issues
+
+
+# ---------------------------------------------------------------- T-240
+
+
+# T-240
+def test_running_a_slot_again_changes_nothing(data_dir: Path) -> None:
+    a_full_day(data_dir)
+    live_before = fingerprints(data_dir / "live")
+    versions_before = {p: sorted(Registry(data_dir).versions(p)) for p in ls.PAIRS}
+    again = [morning(data_dir, D), evening(data_dir, D)]
+    assert fingerprints(data_dir / "live") == live_before
+    assert {p: sorted(Registry(data_dir).versions(p)) for p in ls.PAIRS} == versions_before
+    steps = outcomes(again[0])
+    for name in ("safety", "fallback", "official"):
+        assert steps[name] == "skipped", name
+    steps = outcomes(again[1])
+    for name in ("safety", "register-official", "register-fallback"):
+        assert steps[name] == "skipped", name
+    details = [s["detail"] for s in again[1]["steps"]]
+    assert "evaluated nothing new" in details
+
+
+# ---------------------------------------------------------------- T-241
+
+
+def used(data_dir: Path, day: date = TOMORROW) -> str:
+    return str((LiveStore(data_dir).choice(day) or {}).get("used"))
+
+
+# T-241
+def test_without_ree_forecasts_the_fallback_plan_is_used(data_dir: Path) -> None:
+    issues = ls.FakeIssues()
+    evening(data_dir, YESTERDAY, issues=issues)
+    record = morning(data_dir, D, holds=ls.Holds(ree={TOMORROW}), issues=issues)
+    assert used(data_dir) == "fallback"
+    assert LiveStore(data_dir).plan("official", TOMORROW) is None
+    assert "plan-official" in record["problems"]
+    assert "plan-official" in issues.open_issues()
+    # It retried every 5 minutes until 11:30, then gave up.
+    official = next(s for s in record["steps"] if s["name"] == "official")
+    assert "missing" in official["detail"]
+
+
+# T-241
+def test_without_gas_the_safety_plan_is_used(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    record = morning(data_dir, D, holds=ls.Holds(gas={D}))
+    assert used(data_dir) == "safety"
+    reason = (LiveStore(data_dir).choice(TOMORROW) or {})["reason"]
+    assert "no official plan" in reason
+    assert "no fallback plan" in reason
+    assert {"plan-official", "plan-fallback"} <= set(record["problems"])
+
+
+# T-241
+def test_bad_data_goes_to_quarantine_and_the_safety_plan_is_used(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    evening(data_dir, YESTERDAY)
+    monkeypatch.setattr(ls, "gas_price", lambda day: -50.0 if day == D else 30.0)
+    record = morning(data_dir, D)
+    assert "validation" in record["problems"]
+    assert used(data_dir) == "safety"
+
+
+# T-241
+def test_without_a_morning_run_the_safety_plan_of_the_evening_before_is_used(
+    data_dir: Path,
+) -> None:
+    evening(data_dir, YESTERDAY)
+    evening(data_dir, D)
+    assert used(data_dir) == "safety"
+    evaluation = LiveStore(data_dir).evaluation(TOMORROW)
+    assert evaluation is not None
+    euros = dict(zip(evaluation["strategy"], evaluation["euros"], strict=True))
+    assert euros["used"] == pytest.approx(euros["safety"])
+
+
+# T-241
+def test_with_no_plan_at_all_the_battery_is_idle_and_earns_nothing(data_dir: Path) -> None:
+    issues = ls.FakeIssues()
+    evening(data_dir, D - timedelta(days=3), issues=issues)  # the flow starts, then stops
+    record = evening(data_dir, D, issues=issues)
+    assert used(data_dir) == state.IDLE
+    evaluation = LiveStore(data_dir).evaluation(TOMORROW)
+    assert evaluation is not None
+    used_row = evaluation.filter(pl.col("strategy") == "used")
+    assert used_row["euros"][0] == 0.0
+    assert "plan-used" not in record["problems"]
+    morning_record = morning(data_dir, TOMORROW, holds=ls.Holds(gas={TOMORROW}), issues=issues)
+    day_after = TOMORROW + timedelta(days=1)
+    assert used(data_dir, day_after) == "safety"
+    assert "plan-used" not in morning_record["problems"]
+
+
+# T-241
+def test_a_failed_refit_leaves_the_previous_champion_forecasting(data_dir: Path) -> None:
+    evening(data_dir, D - timedelta(days=2))
+    morning(data_dir, YESTERDAY)
+    first = Registry(data_dir).alias("official", CHAMPION)
+
+    class Broken(Shifted):
+        def fit(self, train: pl.DataFrame, tuning: object) -> object:  # type: ignore[override]
+            raise RuntimeError("the fit broke")
+
+    broken = {"a": Broken("a"), "b": Broken("b", refit_every=7, retune_every=28)}
+    record = evening(data_dir, YESTERDAY, recipes=broken)
+    assert outcomes(record)["register-official"] == "failed"
+    morning(data_dir, D)
+    plan = LiveStore(data_dir).plan("official", TOMORROW)
+    assert plan is not None
+    assert plan.meta["model_version"] == str(first)
+    assert used(data_dir) == "official"
+
+
+# ---------------------------------------------------------------- T-242
+
+
+# T-242
+def test_no_plan_is_made_after_noon(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    record = run_at(data_dir, (D, 11, 55))
+    assert outcomes(record).get("plans") is None
+    late = run_at(data_dir, (D, 12, 5))
+    assert late["slot"] is None  # 12:05 is in no slot: nothing at all happens
+    clock = ls.FakeClock(ls.madrid(D, 12, 5))
+    record = daily.run(ls.settings(data_dir, clock), slots.MORNING)
+    assert outcomes(record)["plans"] == "skipped"
+    assert outcomes(record)["data"] == "done"
+
+
+# T-242
+def test_a_plan_made_after_the_deadline_is_never_used() -> None:
+    def stored(kind: str, hour: int) -> state.StoredPlan:
+        return state.StoredPlan(kind, TOMORROW, ls.madrid(D, hour), pl.DataFrame(), {})
+
+    deadline = slots.deadline(TOMORROW)
+    kind, reason = state.choose({"official": stored("official", 12)}, deadline)
+    assert kind == state.IDLE
+    assert "after the deadline" in reason
+    kind, _ = state.choose(
+        {"official": stored("official", 12), "safety": stored("safety", 11)}, deadline
+    )
+    assert kind == "safety"
+
+
+# ---------------------------------------------------------------- T-243
+
+
+# T-243
+def test_lost_days_are_recovered_up_to_seven_days_back(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    later = D + timedelta(days=5)
+    record = evening(data_dir, later)
+    live = LiveStore(data_dir)
+    for k in range(1, 7):
+        day = D + timedelta(days=k)
+        assert live.evaluation(day) is not None, day
+    # The data of the days in between came in too.
+    table = read_clean(RawStore(data_dir)).table
+    assert table.filter(pl.col("delivery_day") == later)["delivery_day"].len() > 0
+    assert "evaluation-gap" not in record["problems"]
+
+
+# T-243
+def test_a_day_older_than_the_window_is_reported(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    record = evening(data_dir, D + timedelta(days=8))
+    assert "evaluation-gap" in record["problems"]
+    assert LiveStore(data_dir).evaluation(TOMORROW) is None
+
+
+# ---------------------------------------------------------------- T-245
+
+
+# T-245
+def test_a_late_run_makes_the_plans_of_a_punctual_one(data_dir: Path, tmp_path: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    other = ls.copy_world(data_dir, tmp_path / "late")
+    morning(data_dir, D)
+    run_at(other, (D, 10, 40))
+    for kind in ("fallback", "official"):
+        punctual = LiveStore(data_dir).plan(kind, TOMORROW)
+        late = LiveStore(other).plan(kind, TOMORROW)
+        assert punctual is not None
+        assert late is not None
+        assert punctual.rows.equals(late.rows), kind
+
+
+# ---------------------------------------------------------------- T-246
+
+
+# T-246
+@pytest.mark.parametrize(
+    ("utc", "expected"),
+    [
+        ("2026-12-16T07:35:00+00:00", None),  # winter: 08:35 Madrid
+        ("2026-12-16T08:35:00+00:00", slots.MORNING),
+        ("2026-12-16T09:20:00+00:00", slots.MORNING),
+        ("2026-12-16T14:05:00+00:00", None),  # winter: 15:05 Madrid
+        ("2026-12-16T15:05:00+00:00", slots.EVENING),
+        ("2026-07-15T07:35:00+00:00", slots.MORNING),  # summer: 09:35 Madrid
+        ("2026-07-15T08:35:00+00:00", slots.MORNING),  # 10:35: the morning, already done
+        ("2026-07-15T14:05:00+00:00", slots.EVENING),
+        ("2026-03-29T07:35:00+00:00", slots.MORNING),  # the day the clocks go forward
+        ("2026-10-25T08:35:00+00:00", slots.MORNING),  # the day they go back
+        ("2026-10-25T07:35:00+00:00", None),
+        ("2026-12-16T11:05:00+00:00", None),  # 12:05 Madrid
+    ],
+)
+def test_only_the_right_hour_acts(utc: str, expected: str | None) -> None:
+    from datetime import datetime
+
+    assert slots.slot_at(datetime.fromisoformat(utc)) == expected
+
+
+# T-246
+def test_the_hours_of_the_plans_follow_madrid_on_clock_change_days() -> None:
+    spring, autumn = date(2026, 3, 29), date(2026, 10, 25)
+    assert slots.plan_hour(spring, "official").hour == 9  # 11:00 CEST is 09:00 UTC
+    assert slots.plan_hour(date(2026, 3, 28), "official").hour == 10
+    assert slots.plan_hour(autumn, "fallback").hour == 9  # 10:00 CET is 09:00 UTC
+    assert slots.deadline(autumn).hour == 10  # 12:00 CEST on 24 October
+
+
+# ---------------------------------------------------------------- T-247
+
+
+# T-247
+def test_a_relief_run_does_nothing_after_a_morning_that_came(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    morning(data_dir, D)
+    before = fingerprints(data_dir / "live")
+    relief = run_at(data_dir, (D, 10, 20))
+    assert fingerprints(data_dir / "live") == before
+    steps = outcomes(relief)
+    assert steps["fallback"] == steps["official"] == "skipped"
+
+
+# T-247
+def test_a_relief_run_does_the_morning_that_never_came(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    relief = run_at(data_dir, (D, 10, 20))
+    assert not relief["problems"]
+    assert used(data_dir) == "official"
+
+
+# ---------------------------------------------------------------- T-248
+
+
+# T-248
+def test_an_issue_is_opened_once_commented_and_closed_when_fixed() -> None:
+    issues = ls.FakeIssues()
+    alerts.sync(issues, {"plan-official": "no official plan"}, {"plan-official"}, "run 1")
+    alerts.sync(issues, {"plan-official": "no official plan"}, {"plan-official"}, "run 2")
+    assert len(issues.issues) == 1
+    assert len(issues.issues[1]["comments"]) == 1  # type: ignore[arg-type]
+    alerts.sync(issues, {}, {"step-data"}, "run 3")  # another check: the issue stays
+    assert issues.issues[1]["state"] == "open"
+    alerts.sync(issues, {}, {"plan-official"}, "run 4")
+    assert str(issues.issues[1]["state"]) == "closed"
+    alerts.sync(issues, {"plan-official": "again"}, {"plan-official"}, "run 5")
+    assert len(issues.issues) == 2  # a new problem gets a new issue
+
+
+# T-248
+def test_messages_lose_credentials_and_stay_short() -> None:
+    text = alerts.clean("failed with token=abc123 and Authorization: Bearer xyz " + "x" * 500)
+    assert "abc123" not in text
+    assert "Bearer xyz" not in text
+    assert len(text) <= alerts.MAX_DETAIL
+    assert "\n" not in alerts.clean("two\nlines")
+
+
+# T-248
+def test_github_issues_are_called_as_the_api_expects(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str, object]] = []
+
+    class Answer:
+        def __init__(self, body: object) -> None:
+            self.body = json.dumps(body).encode()
+
+        def read(self) -> bytes:
+            return self.body
+
+        def __enter__(self) -> Answer:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    def urlopen(request: object, timeout: float) -> Answer:
+        method, url = request.get_method(), request.full_url  # type: ignore[attr-defined]
+        data = request.data  # type: ignore[attr-defined]
+        calls.append((method, url, json.loads(data) if data else None))
+        assert request.headers["Authorization"] == "Bearer secret-token"  # type: ignore[attr-defined]
+        if method == "GET":
+            return Answer([{"title": "[daily flow] plan-used", "number": 7},
+                           {"title": "something else", "number": 8}])  # fmt: skip
+        return Answer({"number": 9})
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    issues = alerts.GitHubIssues("owner/repo", "secret-token")
+    assert issues.open_issues() == {"plan-used": 7}
+    assert issues.create("plan-official", "body") == 9
+    issues.close(7, "fixed")
+    methods = [(m, u.removeprefix("https://api.github.com/repos/owner/repo")) for m, u, _ in calls]
+    assert methods[1:] == [("POST", "/issues"), ("POST", "/issues/7/comments"),
+                           ("PATCH", "/issues/7")]  # fmt: skip
+    assert calls[1][2] == {"title": "[daily flow] plan-official", "body": "body"}
+
+
+# ---------------------------------------------------------------- T-251
+
+
+# T-251
+def test_only_the_listed_areas_move_and_nothing_is_deleted(data_dir: Path, tmp_path: Path) -> None:
+    copy = tmp_path / "state"
+    a_full_day(data_dir, state=copy)
+    tops = {p.relative_to(copy).parts[0] for p in copy.rglob("*") if p.is_file()}
+    assert tops <= {"landing", "raw", "quality", "mlflow", "live"}
+    assert not (copy / "clean").exists()
+    assert not (copy / "features").exists()
+    # A fresh machine starts from the copy alone and carries on.
+    fresh = tmp_path / "fresh"
+    record = morning(fresh, TOMORROW, state=copy)
+    assert not record["problems"], record["problems"]
+    assert used(fresh, TOMORROW + timedelta(days=1)) == "official"
+    with pytest.raises(remote.RemoteError):
+        remote.FolderRemote(copy).delete("landing/")
+
+
+# T-251
+def test_the_bucket_is_reached_with_sync_and_never_with_delete(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+
+    class Done:
+        returncode = 0
+        stderr = ""
+
+        def __init__(self, stdout: str) -> None:
+            self.stdout = stdout
+
+    def fake_run(arguments: list[str], **kwargs: object) -> Done:
+        calls.append(arguments)
+        if arguments[2] == "sync" and arguments[3].startswith("s3://"):
+            return Done(f"download: {arguments[3]}a.gz to {tmp_path}/landing/a.gz")
+        return Done("")
+
+    bucket = remote.S3Remote("my-bucket", run=fake_run)  # type: ignore[arg-type]
+    done = bucket.pull("landing/", tmp_path)
+    assert done.files == 1
+    assert done.keys == ["landing/a.gz"]
+    bucket.pull("mlflow/mlflow.db", tmp_path)
+    (tmp_path / "live").mkdir()
+    bucket.push(tmp_path, "live/")
+    bucket.delete("mlflow/artifacts/1/abc/artifacts/forecaster/")
+    with pytest.raises(remote.RemoteError):
+        bucket.delete("landing/")
+    with pytest.raises(remote.RemoteError):
+        bucket.pull("../etc/", tmp_path)
+    assert all("--delete" not in c for c in calls)
+    assert calls[1][-4:] == ["--exclude", "*", "--include", "mlflow.db"] or "mlflow.db" in calls[1]
+    assert calls[3][:3] == ["aws", "s3", "rm"]
+
+
+# T-251
+def test_a_pull_over_the_budget_raises_a_problem(
+    data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = tmp_path / "state"
+    evening(data_dir, YESTERDAY, state=copy)
+    monkeypatch.setattr(remote, "PULL_BUDGET", 1000)
+    record = morning(tmp_path / "fresh", D, state=copy)
+    assert "pull-size" in record["problems"]
+
+
+# ---------------------------------------------------------------- T-252
+
+
+# T-252
+def test_every_run_leaves_its_record(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    evening(data_dir, YESTERDAY)
+    monkeypatch.setattr(daily, "COMPUTE_BUDGET_S", -1)
+    record = morning(data_dir, D, trigger="workflow_dispatch")
+    for key in ("run_id", "slot", "trigger", "commit", "decision_day", "started_at",
+                "ended_at", "steps", "data_version", "model_versions", "plan_used",
+                "waited_seconds", "compute_seconds"):  # fmt: skip
+        assert key in record, key
+    assert record["trigger"] == "workflow_dispatch"
+    assert record["plan_used"]["used"] == "official"
+    assert record["model_versions"]["official"]["champion"] == 1
+    assert str(record["data_version"]).startswith("data-")
+    assert record["waited_seconds"] > 3600  # 09:35 to 11:00
+    assert "compute-time" in record["problems"]
+    saved = LiveStore(data_dir).runs()
+    assert saved[-1]["run_id"] == record["run_id"]
+
+
+# ---------------------------------------------------------------- T-253
+
+
+# T-253
+def test_logs_records_and_issues_hold_no_token_nor_tables(
+    data_dir: Path, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    issues = ls.FakeIssues()
+    records = [*a_full_day(data_dir, issues=issues),
+               morning(data_dir, TOMORROW, holds=ls.Holds(ree={TOMORROW + timedelta(days=1)}),
+                       issues=issues)]  # fmt: skip
+    text = caplog.text + capsys.readouterr().out + json.dumps(records, indent=1, default=str)
+    text += json.dumps(issues.issues, indent=1, default=str)
+    assert issues.issues  # something was written
+    assert "made-up-token" not in text
+    numbers = re.compile(r"-?\d+\.\d+")
+    for line in text.splitlines():
+        assert len(numbers.findall(line)) < 20, line[:200]
+
+
+# ---------------------------------------------------------------- T-254
+
+
+# T-254
+def test_the_safety_plan_is_the_7_day_mean_of_step_4_2(data_dir: Path) -> None:
+    a_full_day(data_dir)
+    table = read_clean(RawStore(data_dir)).table
+    base = run_baselines(table, TOMORROW, TOMORROW, "fallback")
+    expected = base.plans.filter(pl.col("strategy") == "mean7").sort("delivery_start")
+    safety = LiveStore(data_dir).plan("safety", TOMORROW)
+    assert safety is not None
+    got = safety.rows.sort("delivery_start")
+    for column in ("charge_mw", "discharge_mw"):
+        assert got[column].to_list() == pytest.approx(expected[column].to_list(), abs=1e-9)
+    evaluation = LiveStore(data_dir).evaluation(TOMORROW)
+    assert evaluation is not None
+    euros = dict(zip(evaluation["strategy"], evaluation["euros"], strict=True))
+    assert euros["safety"] == pytest.approx(euros["mean7"], abs=0.005)
+
+
+# ---------------------------------------------------------------- T-256
+
+
+def fake_week(live: LiveStore, first: date, by_hand: date | None = None) -> None:
+    for k in range(7):
+        day = first + timedelta(days=k)
+        live.save_choice(day, {"delivery_day": day.isoformat(), "used": "official"})
+        live.save_evaluation(
+            day,
+            pl.DataFrame({"strategy": ["used"], "euros": [100.0], "capture_rate": [0.9]}),
+            {},
+        )
+        decision = day - timedelta(days=1)
+        trigger = "workflow_dispatch" if day == by_hand else "schedule"
+        live.save_run(f"r{k}", {"run_id": f"r{k}", "decision_day": decision.isoformat(),
+                                "trigger": trigger})  # fmt: skip
+
+
+# T-256
+def test_the_week_report_accepts_seven_days_without_intervention(tmp_path: Path) -> None:
+    live = LiveStore(tmp_path)
+    fake_week(live, date(2026, 12, 20))
+    frame, accepted = commands.report(live, date(2026, 12, 26), 7)
+    assert accepted
+    assert frame.height == 7
+
+
+# T-256
+def test_the_week_report_refuses_a_run_by_hand_or_a_missing_day(tmp_path: Path) -> None:
+    live = LiveStore(tmp_path)
+    fake_week(live, date(2026, 12, 20), by_hand=date(2026, 12, 23))
+    assert not commands.report(live, date(2026, 12, 26), 7)[1]
+    other = LiveStore(tmp_path / "other")
+    fake_week(other, date(2026, 12, 20))
+    assert not commands.report(other, date(2026, 12, 27), 7)[1]  # the 27th is missing
+
+
+# ---------------------------------------------------------------- T-244 (the seeding)
+
+
+# T-244
+def test_the_seed_takes_only_the_champions_own_runs(tmp_path: Path) -> None:
+    from electricity_battery.registry.forecaster import FORECASTERS
+
+    runs = tmp_path / "backtests"
+
+    def a_run(name: str, recipes: list[str], day: date, value: float) -> None:
+        folder = runs / name
+        (folder / "days").mkdir(parents=True)
+        (folder / "spec.json").write_text(json.dumps({"params": {"recipes": recipes}}))
+        (folder / "summary.json").write_text("{}")
+        pl.DataFrame(
+            {"delivery_day": [day], "prediction": [value], "actual": [1.0], "price": [2.0]}
+        ).write_parquet(folder / "days" / f"{day}.parquet")
+
+    official = FORECASTERS["official"]
+    own = list(official.members)
+    a_run(f"{official.name}-official-validation-a", own, date(2025, 11, 23), 50.0)
+    a_run(f"{official.name}-official-validation-b", ["other", "members"], date(2025, 11, 23), 9.0)
+    a_run(f"{official.name}-official-test-c", own, date(2026, 11, 30), 60.0)
+    (runs / f"{official.name}-official-validation-unfinished").mkdir()  # no spec yet
+    live = LiveStore(tmp_path / "data")
+    done = commands.seed(live, runs)
+    assert done == {"official": 2, "fallback": 0}
+    seeded = live.forecast("official", date(2025, 11, 23))
+    assert seeded is not None
+    assert seeded["prediction"].to_list() == [50.0]  # not the run of other members
+    assert "actual" not in seeded.columns
+    assert "price" not in seeded.columns

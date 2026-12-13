@@ -26,6 +26,57 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-014](#e-014) | 2026-12-06 | 2.1 | A unit test read the Makefile, which the test image does not hold | Fixed |
 | [E-015](#e-015) | 2026-12-06 | 2.2 | MIBGAS's 2021 CSV has no gas price for 1 January to 1 February 2021 | Fixed |
 | [E-016](#e-016) | 2026-12-07 | 0.2 | D-014 stated a publication order that the probes contradict | Fixed |
+| [E-017](#e-017) | 2026-12-07 | 2.3 | D-032 counted on submission times that ENTSO-E's API does not give | Fixed |
+| [E-018](#e-018) | 2026-12-07 | 2.4 | An approved test said 23 April is a holiday in Catalonia | Fixed |
+| [E-019](#e-019) | 2026-12-07 | 2.4 | A day without any price gave a mean of NaN instead of an empty value | Fixed before any commit |
+| [E-020](#e-020) | 2026-12-07 | 3.1 | An approved test asked for a 92-quarter clock-change day, which only exists in the locked test period | Fixed |
+| [E-021](#e-021) | 2026-12-07 | 3.1 | The first engine filtered knowledge times itself and imported the feature builder | Fixed before any commit |
+| [E-022](#e-022) | 2026-12-07 | 3.1 | pytest tried to collect the error class `TestLockedError` as a test | Fixed before any commit |
+| [E-023](#e-023) | 2026-12-08 | 3.2 | MLflow raises a SQLAlchemy 2.1 deprecation warning, which the strict test settings turned into failures | Worked around |
+| [E-024](#e-024) | 2026-12-08 | 3.2 | Two new tests computed their expected values with made-up data that did not hold what they assumed | Fixed before any commit |
+| [E-025](#e-025) | 2026-12-08 | 3.2 | The first MLflow logging could leave a half-logged run that was never completed | Fixed before any commit |
+| [E-026](#e-026) | 2026-12-08 | 3.2 | Docker could not build on the cloud machine: Docker Hub's pull limit, then a stale daemon file after the machine slept | Worked around |
+| [E-027](#e-027) | 2026-12-08 | 3.2 | An unchecked cause was given to Juan for the mixed naive's December 2024 error (holidays); the data shows wind spells | Fixed |
+| [E-028](#e-028) | 2026-12-08 | 3.3 | Juan was told that a day of uncertain wind might call for skipping the cycle with the same median; false for a fixed, risk-neutral plan | Fixed |
+| [E-029](#e-029) | 2026-12-08 | 3.3 | The quarter-hour profile was not the same twice on the same data: polars' parallel sums added in a varying order | Fixed before any merge |
+| [E-030](#e-030) | 2026-12-08 | 3.3 | Two expected values were wrong while writing the model tests: a Diebold-Mariano statistic worked out by hand, and a day count that forgot the clock change | Fixed before any commit |
+| [E-031](#e-031) | 2026-12-08 | 3.3 | Five bugs found while writing LEAR and LightGBM, before any test or commit | Fixed before any commit |
+| [E-032](#e-032) | 2026-12-08 | 3.3 | LightGBM imported its column list from the feature builder, which T-86 reserves for the feature store | Fixed before any merge |
+| [E-033](#e-033) | 2026-12-09 | 3.3 | A resumed run reports only the time and fits of its last part: the machine restarted twice during the validation runs | Fixed |
+| [E-034](#e-034) | 2026-12-09 | 3.3 | A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts | Fixed |
+| [E-035](#e-035) | 2026-12-09 | 3.4 | A warning inside LEAR's parallel fits was lost, and it hid a degenerate test sample | Fixed |
+| [E-036](#e-036) | 2026-12-09 | 3.4 | A trial overwrote the unit tests' `conftest.py` (the guard against the network) | Fixed |
+| [E-037](#e-037) | 2026-12-09 | 3.4 | I told Juan the mean of three models beating LightGBM would show the network adds something | Fixed |
+| [E-038](#e-038) | 2026-12-09 | 3.4 | The network's running time was estimated from the prototype's small network, and was about twice too low | Fixed |
+| [E-039](#e-039) | 2026-12-09 | 3.4 | Four bugs of step 3.4 caught by its own tests before the commit | Fixed |
+| [E-040](#e-040) | 2026-12-09 | 3.4 | The validation runs stopped when the cloud session went idle, after I had told Juan when they would end | Worked around |
+| [E-041](#e-041) | 2026-12-09 | 3.4 | LightGBM started next to a network run oversubscribed the 4 cores and both crawled | Fixed |
+| [E-042](#e-042) | 2026-12-09 | 3.4 | The network with extended inputs gave no forecast on the spring clock-change day | Fixed |
+| [E-043](#e-043) | 2026-12-09 | 3.5 | The prototype's empirical copula carried the bias of the past weeks into the scenarios | Fixed |
+| [E-044](#e-044) | 2026-12-09 | 3.5 | Two expected values of new step 3.5 tests were wrong on their first run | Fixed |
+| [E-045](#e-045) | 2026-12-09 | 3.6 | The weeks of the permutation importance could run into the locked test period | Fixed |
+| [E-046](#e-046) | 2026-12-09 | 3.6 | Four slips in the new step 3.6 unit tests, caught on their first run | Fixed |
+| [E-047](#e-047) | 2026-12-09 | 3.6 | I told Juan validation had 4 weekday national holidays; it has 7 | Fixed |
+| [E-048](#e-048) | 2026-12-09 | 3.7 | The cloud machine can no longer build the images: its network refuses the Debian mirror | Fixed |
+| [E-049](#e-049) | 2026-12-09 | 3.7 | I told Juan a registered version would take a few MB before measuring it; it takes 22 MB | Fixed |
+| [E-050](#e-050) | 2026-12-10 | 3.7 | I told Juan the registry would get a new version every week; LEAR is refitted every day, so it gets one every day | Fixed |
+| [E-051](#e-051) | 2026-12-10 | 3.7 | MLflow 3.18 warnings made every registration fail under the tests' warnings-as-errors | Fixed |
+| [E-052](#e-052) | 2026-12-10 | 3.7 | Two slips in the new step 3.7 unit tests and code, caught on their first run | Fixed |
+| [E-053](#e-053) | 2026-12-10 | 4.1 | The data copy was first rebuilt from the wrong folder | Fixed |
+| [E-054](#e-054) | 2026-12-10 | 4.1 | The first tax scenario proposed to Juan would have refunded tax at negative prices | Fixed before any code |
+| [E-055](#e-055) | 2026-12-10 | 4.2 | Two slips in the new step 4.2 unit tests, caught on their first run | Fixed |
+| [E-056](#e-056) | 2026-12-10 | 4.2 | T-86 refused the baselines' direct import of the feature builder | Fixed |
+| [E-057](#e-057) | 2026-12-10 | 4.3 | The validation forecasts of F3 were lost with the F3 thread's machine and had to be computed again | Fixed |
+| [E-058](#e-058) | 2026-12-10 | 4.3 | The rank correlation of the euro report failed when two strategies tied | Fixed |
+| [E-059](#e-059) | 2026-12-10 | 4.4 | Each results push read every saved file again, about ten minutes on the project folder | Fixed |
+| [E-060](#e-060) | 2026-12-10 | 4.4 | The CVaR hand case of T-223 was presented to Juan with a wrong switch point, and T-222 without its limit under the tax | Fixed |
+| [E-061](#e-061) | 2026-12-10 | 4.4 | Four wrong expectations in the new tests of step 4.4 | Fixed |
+| [E-062](#e-062) | 2026-12-11 | 4.5 | A run on the test period could not resume: its own entry in the test log made the code look changed | Fixed |
+| [E-063](#e-063) | 2026-12-11 | 4.5 | Four mistakes in the new tests of step 4.5 | Fixed |
+| [E-064](#e-064) | 2026-12-12 | 5.1 | Checking some sources emptied the quarantine of the others | Fixed |
+| [E-065](#e-065) | 2026-12-12 | 5.1 | Taking the results from the project folder took far too long | Worked around |
+| [E-066](#e-066) | 2026-12-12 | 5.1 | The first run of the daily flow's tests took 22 minutes, and four of them were wrong | Fixed |
+| [E-067](#e-067) | 2026-12-12 | 5.1 | The daily workflow ran and failed before AWS was set up | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -192,3 +243,520 @@ Date: 2026-12-07 · Step: 0.2 · Status: Fixed
 - **Cause**: the sentence was written in the morning, before the afternoon probes, from one observation on 4 December: ESIOS's stamp of 14:47 and OMIE's file first checked at 20:38, which shows when it was checked, not when it was published. A timing claim went into a decision without having been measured.
 - **Fix**: a dated correction line in D-014 (the decision itself stands) and the measured times in [docs/data_audit.md](data_audit.md), section 4.
 - **Prevention**: a claim about when a source publishes is written only from the probe log, naming the day it was measured. Step 2.3 turns the publication calendar into code constants with tests, so the backtest never depends on prose. No automatic check of prose is possible.
+
+<a id="e-017"></a>
+## E-017. D-032 counted on submission times that ENTSO-E's API does not give
+
+Date: 2026-12-07 · Step: 2.3 · Status: Fixed
+
+- **Symptom**: D-032 says that REE's publication hours of earlier years would be checked against ENTSO-E's record of submission times, and Juan was told so in the chat. When France was looked at (7 December 2026), the API's `createdDateTime` turned out to be the time of the response, not of the submission: there is no per-value submission time to check against.
+- **Cause**: an assumption about what a source records went into a decision before a request had shown it. The ENTSO-E token had been checked with one request, which looked at the prices, not at the time fields.
+- **Fix**: a dated correction line in D-032 (the decision stands: the margin and D-031's retries are the guard); the message in the chat was corrected and Juan told. France's hours are measured by probes in their own thread.
+- **Prevention**: what a source records is stated only after a request has shown the field and its meaning, noted with the request. No automatic check of prose is possible.
+
+<a id="e-018"></a>
+## E-018. An approved test said 23 April is a holiday in Catalonia
+
+Date: 2026-12-07 · Step: 2.4 · Status: Fixed
+
+- **Symptom**: the list of tests of step 2.4 that Juan approved said that the share on holiday on 23 April is about Catalonia plus Aragon. Writing T-79 against the `holidays` library gave Aragon plus Castile and León (0.10).
+- **Cause**: Sant Jordi (23 April) is a well-known day in Catalonia but not a public holiday there; Castile and León's holiday (Villalar) falls on the same day. The expected value was written from memory, not from the official calendar.
+- **Fix**: T-79 checks Aragon plus Castile and León; Juan was told before the pull request.
+- **Prevention**: expected values of holiday tests come from the library that follows the official gazettes, checked when the test list is reviewed, not written from memory.
+
+<a id="e-019"></a>
+## E-019. A day without any price gave a mean of NaN instead of an empty value
+
+Date: 2026-12-07 · Step: 2.4 · Status: Fixed before any commit
+
+- **Symptom**: with no price at all for day D (neither OMIE nor ESIOS), `price_lag1_mean` and `price_week_mean` came out as NaN (not a number) instead of empty. A model or a mean taken later would have spread the NaN, or a careless fill would have turned it into 0, a false price.
+- **Cause**: the time-weighted mean divided a sum of nothing (0) by a total weight of nothing (0).
+- **Fix**: `_time_weighted_mean` returns empty when there is no value.
+- **Prevention**: T-83 (missing data) checks that every price feature is empty, never NaN or zero, when the prices are missing; T-85 checks that the real feature table has no NaN.
+
+<a id="e-020"></a>
+## E-020. An approved test asked for a 92-quarter clock-change day, which only exists in the locked test period
+
+Date: 2026-12-07 · Step: 3.1 · Status: Fixed
+
+- **Symptom**: T-94, as presented to Juan and approved, computes a constant model's MAE by hand on "an hourly day, a 96-quarter day and a 92-quarter clock-change day". Writing it, the only 92-quarter day of the market (spring clock change in quarter-hours) turned out to be 29 March 2026, inside the test period that D-039 locks.
+- **Cause**: the list was written from the kinds of day of D-003 without checking their dates against the periods decided minutes before.
+- **Fix**: T-94 uses the autumn clock-change day of 26 October 2025 (100 quarter-hours, in validation), which tests the same thing: a day whose length is not 24 hours. The 92-quarter day is still covered by the feature tests (T-01, T-76). Juan was told when it was found.
+- **Prevention**: none automatic; when a test needs a particular day, its date is checked against the locked test period before the list is presented.
+
+<a id="e-021"></a>
+## E-021. The first engine filtered knowledge times itself and imported the feature builder
+
+Date: 2026-12-07 · Step: 3.1 · Status: Fixed before any commit
+
+- **Symptom**: the first version of `backtest/engine.py` failed T-70 (only `clean/query.py` compares knowledge times) and T-86 (only the feature store imports the feature builder).
+- **Cause**: the engine picked the training prices with its own `known_at <= decision time` filter, and imported two column lists from `features/build.py` to know which columns to poison.
+- **Fix**: the training prices come from `clean.query.as_of` (the label history keeps the clean table's columns for that), and the poison only spares `resolution_min`, the one numeric key.
+- **Prevention**: T-70 and T-86 caught it, as designed: a second place that decides what is known would let the backtest and the daily run see different things.
+
+<a id="e-022"></a>
+## E-022. pytest tried to collect the error class `TestLockedError` as a test
+
+Date: 2026-12-07 · Step: 3.1 · Status: Fixed before any commit
+
+- **Symptom**: importing the lock's error class into the test module stopped the collection with "cannot collect test class 'TestLockedError'" (the project turns warnings into errors).
+- **Cause**: pytest collects every class whose name starts with `Test`.
+- **Fix**: the class is `LockedPeriodError`.
+- **Prevention**: the strict pytest configuration (`--strict-markers`, warnings as errors) is what made it visible; names of code classes avoid the `Test` prefix.
+
+<a id="e-023"></a>
+## E-023. MLflow raises a SQLAlchemy 2.1 deprecation warning, which the strict test settings turned into failures
+
+Date: 2026-12-08 · Step: 3.2 · Status: Worked around
+
+- **Symptom**: every test that logged a run in MLflow failed with "The ``noload`` loader strategy is deprecated" from SQLAlchemy's mapper setup.
+- **Cause**: MLflow 3.18 still uses a loader strategy that SQLAlchemy 2.1 (2.1.10 in the lock) deprecates; the project turns every warning into an error in pytest.
+- **Fix**: pytest lets through only that exact warning (`pyproject.toml`, with a comment pointing here). Logging works: the warning says the option may go in a future SQLAlchemy.
+- **Prevention**: the filter names the message, not the whole category, so any other warning still fails. When Dependabot moves SQLAlchemy or MLflow, check whether the filter can go.
+
+<a id="e-024"></a>
+## E-024. Two new tests computed their expected values with made-up data that did not hold what they assumed
+
+Date: 2026-12-08 · Step: 3.2 · Status: Fixed before any commit
+
+- **Symptom**: T-104 expected 77.9 where the recipe gave 114.35; T-107 failed with a missing price a week before its first day.
+- **Cause**: in T-104 the made-up lags are 24 hours of UTC earlier, so across the spring clock change (31 March 2024) the "same hour yesterday" of the made-up data was a neighbouring hour, while the hand computation assumed the same Madrid hour. In T-107 the made-up prices started one day before the run, but the weekly lag reaches seven days back. The recipe was right both times.
+- **Fix**: T-104 uses summer-time days only (April to July 2024); T-107 makes prices from seven days before its first day.
+- **Prevention**: made-up data for a test that computes by hand stays clear of clock changes unless the clock change is what it tests, and covers every lag the feature table holds.
+
+<a id="e-025"></a>
+## E-025. The first MLflow logging could leave a half-logged run that was never completed
+
+Date: 2026-12-08 · Step: 3.2 · Status: Fixed before any commit
+
+- **Symptom**: the first `electricity-battery track` on the real runs failed (the number of fits is an integer, read as a list), and the second one reported the runs as already logged.
+- **Cause**: the run was created in MLflow before its metrics were computed, so the failure left a run with its tags and no metrics; the check "already logged" only looked for the tag.
+- **Fix**: metrics, parameters and tags are computed before anything is written; a run already in the store is kept only if it finished, otherwise it is deleted and logged again.
+- **Prevention**: T-109 checks that a logged run is finished and that its figures are those of `summary.json`.
+
+<a id="e-026"></a>
+## E-026. Docker could not build on the cloud machine: Docker Hub's pull limit, then a stale daemon file after the machine slept
+
+Date: 2026-12-08 · Step: 3.2 · Status: Worked around
+
+- **Symptom**: on 7 Dec 2026 at night, building the image to measure its size with MLflow failed with HTTP 429 from Docker Hub; the next morning `dockerd` would not start.
+- **Cause**: Docker Hub limits anonymous pulls per address, and the cloud machine shares its address; when the machine is suspended, `dockerd` dies and leaves `/var/run/docker.pid` behind, which stops the next start.
+- **Fix**: waited for the limit to reset; removed the stale pid file and started `dockerd` again. The image was then measured (2.96 GB).
+- **Prevention**: on the cloud machine, remove `/var/run/docker.pid` before starting `dockerd` after a pause. The CI is not affected (GitHub's runners pull with their own limits).
+
+<a id="e-027"></a>
+## E-027. An unchecked cause was given to Juan for the mixed naive's December 2024 error (holidays); the data shows wind spells
+
+Date: 2026-12-08 · Step: 3.2 · Status: Fixed
+
+- **Symptom**: the message that announced pull request #20, and the first version of `docs/backtest.md`, said the mixed naive lost in December 2024 "because of the holidays".
+- **Cause**: a plausible explanation written without looking at the days. Day by day, the big misses are not holidays: wind came and went in spells (REE's forecast 16.1 GW on Sunday 8 December, price 22 EUR/MWh; 1.3 GW on Sunday 29 December, 136 EUR/MWh), so last week's same weekday was often another regime.
+- **Fix**: the docs give the measured cause; Juan was told the same day.
+- **Prevention**: a cause given for a result is checked against the data first, or said to be a guess.
+
+<a id="e-028"></a>
+## E-028. Juan was told that a day of uncertain wind might call for skipping the cycle with the same median; false for a fixed, risk-neutral plan
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed
+
+- **Symptom**: explaining why the models forecast quantiles (D-046), Juan was told that two days with the same median but a wide range on one of them (uncertain wind) might lead the battery to skip the cycle on that day.
+- **Cause**: an example given without working it out. With a plan fixed the day before and no aversion to risk, the expected profit of a schedule depends only on the mean price of each period, so the spread alone does not change the best schedule.
+- **Fix**: corrected in the chat the same evening: quantiles matter for risk (the worst days, the days with losses, the CVaR of `docs/problem.md`), for bids with a price limit (which are not linear in the price), for the tails (negative prices and spikes) and for checking coverage.
+- **Prevention**: an example of how a forecast changes a decision is worked through with the battery's own rules before it is given.
+
+<a id="e-029"></a>
+## E-029. The quarter-hour profile was not the same twice on the same data: polars' parallel sums added in a varying order
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed before any merge
+
+- **Symptom**: the first validation runs of `lear_1092` (official plan) and `lightgbm_from_2019` stopped in the leak audit: "gave two different forecasts for 2025-10-28 with the same data". The unit test of T-112 that compares two profiles also failed. Twenty fits of the profile on the same real training rows were not all equal.
+- **Cause**: the profile of D-044 used polars' `mean().over(...)` and `group_by().agg(mean)`. Polars adds in parallel and the order of the additions can change from one call to the next, so the last bits of a mean could differ. LEAR's own fits were identical every time; only quarter-hour days (where the profile is on) were affected. The fallback run of `lear_1092` had passed its audit by chance on other days.
+- **Fix**: the profile and the move from periods to hours now sum with numpy in a fixed order (`np.bincount` over rows sorted by day, hour and period), so the same data gives the same bits. The stopped runs and the one that had finished were deleted and run again with the fixed code.
+- **Prevention**: the audit did its job; every new aggregation of a recipe that feeds a forecast is sorted and summed in a fixed order, and T-112 checks that two fits are identical.
+
+<a id="e-030"></a>
+## E-030. Two expected values were wrong while writing the model tests: a Diebold-Mariano statistic worked out by hand, and a day count that forgot the clock change
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed before any commit
+
+- **Symptom**: T-122's hand example expected a statistic of -5.3452 and the code gave -5.3936; T-120 expected the 56 days of inner validation to hold 56 x 24 = 1,344 hours and found 1,343.
+- **Cause**: an arithmetic slip in the hand calculation (the test's own step-by-step lines give -5.3936: mean -4/3, variance 0.30556, DM -5.9084, times the correction sqrt(5/6)); and the made-up period included 31 March 2024, the spring clock change, a day of 23 hours.
+- **Fix**: the expected value is -5.3936; T-120 counts the hours of those 56 days and states the lost hour.
+- **Prevention**: hand values are computed twice (on paper and by a short script) before they go into a test; made-up periods state whether they cross a clock change.
+
+<a id="e-031"></a>
+## E-031. Five bugs found while writing LEAR and LightGBM, before any test or commit
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed before any commit
+
+- **Symptom**: trying the new recipes on real days: LEAR gave no model at all; a day with too few complete days for LEAR stopped with a polars shape error; the move to hours failed with a duplicated `hour` column; the quantile check failed with "nested object types"; LightGBM stopped with a fatal error about changing `min_data_in_leaf` on a data set built once.
+- **Cause**: in order, the feature table on disk had been built before the three new columns (every LEAR row had empty inputs); a model with no fit built an empty table; the keys of the hours were also among the averaged columns; a list of expressions was passed as one argument to `select`; LightGBM filters features by `min_data_in_leaf` when a data set is built unless told not to.
+- **Fix**: the features were rebuilt; a model without fits forecasts nothing (counted as missing); the keys are left out of the averaged columns; the expressions are passed one by one; the tuning data sets are built with `feature_pre_filter` off (the check set too, with the same setting, so LightGBM does not warn).
+- **Prevention**: after adding a feature column, `make features` runs before any model; tests T-113, T-114 and T-118 cover the other four.
+
+<a id="e-032"></a>
+## E-032. LightGBM imported its column list from the feature builder, which T-86 reserves for the feature store
+
+Date: 2026-12-08 · Step: 3.3 · Status: Fixed before any merge
+
+- **Symptom**: `make check` failed T-86 ("only the feature store calls the feature builder"): `backtest/gbm.py` imported `columns` from `features/build.py`.
+- **Cause**: the list of features (what they are) and the code that computes them lived in the same module, so asking for the list looked like reaching the builder.
+- **Fix**: the list (`Feature`, `FEATURES`, the groups and `columns`) moved to `features/catalogue.py`; the builder and LightGBM import it from there, and T-86 holds unchanged.
+- **Prevention**: `make check` runs before every commit that is pushed; work-in-progress commits are no exception.
+
+<a id="e-033"></a>
+## E-033. A resumed run reports only the time and fits of its last part: the machine restarted twice during the validation runs
+
+Date: 2026-12-09 · Step: 3.3 · Status: Fixed
+
+- **Symptom**: the cloud machine restarted twice while the validation runs of step 3.3 were going, stopping them. The engine resumed them where they were and gave the same forecasts (T-96), but `summary.json` of a resumed run gives the `seconds` and `fits` of the last part only (`lightgbm_from_2019`, official plan: 336 s and 13 fits, for about 1,200 s and 53 fits in all).
+- **Cause**: since step 3.1 the engine measures time and counts fits within one call of `run`; nothing carries them over a stop.
+- **Fix**: approved by Juan on 9 December 2026. The run folder keeps `progress.json`, the running total of time and fits, written after every day; a resumed run adds its own part to it, so its summary gives the whole cost. T-96 checks it. The validation runs of step 3.3 were made before the fix, so their times in `docs/backtest.md` are measured from the times the day files were written (gaps over 10 minutes, the stops, left out), and T-123 checks the 2 h budget of D-041 that way as well as with the summary.
+- **Prevention**: T-96 checks that a resumed run reports the time and fits of every part. Long runs go on a machine that stays up when one is available.
+- 2026-12-09 (step 3.4): the command line still printed the fits of the last part next to the total seconds ("46 fits in 6270.2 s" for a resumed run of 53 fits). It now prints the run's total and this part's fits; `summary.json` was already right.
+
+<a id="e-034"></a>
+## E-034. A network test of step 2.3 (T-07 on the real history) failed on an expression that polars no longer accepts
+
+Date: 2026-12-09 · Step: 3.3 · Status: Fixed
+
+- **Symptom**: running the network tests before the pull request of step 3.3, `test_t07_the_real_history_never_shows_a_value_before_its_hour` stopped with "replace-time-zone operation not supported for dtype duration".
+- **Cause**: in `latest_plan = day.cast(Datetime) + pl.duration(hours=11).dt.replace_time_zone(...)`, the time zone was applied to the 11 hours, not to the sum (the method binds before the `+`). The network tests are not in the CI and only some of them were run in steps 3.1 and 3.2, so it went unseen.
+- **Fix**: the sum is built first and the time zone set on it; the test passes on the real history (88 s). What it checks did not change.
+- **Prevention**: before each pull request the whole of `make test-network` runs (the live downloads included), not only the tests of the step.
+
+<a id="e-035"></a>
+## E-035. A warning inside LEAR's parallel fits was lost, and it hid a degenerate test sample
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: measuring coverage for D-049, the function that fits each hour of LEAR showed as never run, though the tests use it. Running joblib in the test's own process to measure it, T-121 failed on a scikit-learn warning: "Regressors in active set degenerate" (LARS dropping an input).
+- **Cause**: joblib ran the 24 hourly fits in separate processes, which coverage did not follow and where pytest's rule that a warning is an error does not reach, so the warning was never seen. The made-up prices of T-121 lie on a straight line, so the price lags are exact combinations of one another. On the real data (both plans, four validation days) LEAR gives no warning.
+- **Fix**: during the unit tests joblib runs in threads of the test's process (`tests/unit/conftest.py`, test T-128); T-121 uses made-up prices with seeded noise.
+- **Prevention**: T-128 keeps parallel work inside the test's process, so coverage and the warning rule see it; the coverage floors of D-049 make an unmeasured function visible.
+
+<a id="e-036"></a>
+## E-036. A trial overwrote the unit tests' `conftest.py` (the guard against the network)
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: after a trial for E-035, the unit tests stopped at collection: `test_offline.py` could not import `NetworkUsedError` from `tests/unit/conftest.py`.
+- **Cause**: to try joblib in threads, a throwaway fixture was copied onto `tests/unit/conftest.py`, thought to be absent (only `tests/conftest.py` had been checked), and then deleted, removing the file that keeps unit tests off the network (T-55).
+- **Fix**: the file was restored from git before any commit; nothing was lost. The fixture was then added to it for good.
+- **Prevention**: trials go in a folder outside the repository, and `git status` is checked after each one.
+
+<a id="e-037"></a>
+## E-037. I told Juan the mean of three models beating LightGBM would show the network adds something
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: explaining D-053, I wrote that if the mean of LEAR, LightGBM and the network beat LightGBM alone, the network brings information the classical models lack. Juan pointed out that the right test is the mean of the three against the mean of the two classical models.
+- **Cause**: the mean of the three can beat LightGBM only because LEAR and LightGBM already offset each other, with no help from the network. I compared against the wrong reference.
+- **Fix**: D-053 has two combinations, `combination_classics` and `combination_with_mlp`; the network adds something if the second beats the first by Diebold-Mariano (T-142).
+- **Prevention**: a claim that a component adds something is tested against the same system without that component (an ablation), never against a different single model.
+
+<a id="e-038"></a>
+## E-038. The network's running time was estimated from the prototype's small network, and was about twice too low
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: I told Juan the four network runs (two recipes, two plans) would take about 2 h of machine time in all; they took about 4 h.
+- **Cause**: the estimate used the prototype's network (two layers of 256, about 30 s per refit of five seeds). The tuning of D-052 picks larger networks (three layers of 512 with a low learning rate, so more epochs), and a refit of five seeds takes 45 to 90 s with 4 threads.
+- **Fix**: measured one refit with 1, 2 and 4 threads (139, 107 and 89 s): two runs side by side with 2 threads each finish sooner than one after another with 4. The four runs went in two lanes, one per plan, and Juan was told the new time before the results.
+- **Prevention**: time estimates for a tuned recipe are measured on the largest settings the tuning can pick, not on a fixed prototype; T-141 records each run's training time and warns above the 2 h budget of D-041.
+
+<a id="e-039"></a>
+## E-039. Four bugs of step 3.4 caught by its own tests before the commit
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: while writing T-130 to T-140, four tests failed on the first run.
+- **Cause**: (1) the pinball loss built its quantile levels in float32 even for float64 levels (0.1 became 0.10000000149), off by 1e-7 from the hand computation (T-131); (2) the combination module imported the backtest engine, which T-101 forbids for model modules; (3) T-139's LEAR member had a 60-day window, too short to hold 40 days of training and 56 days of out-of-sample errors, so its quantiles were all missing; (4) T-133 compared predictions computed with gradients on, which PyTorch refuses to turn into numbers.
+- **Fix**: (1) the levels take the dtype of the forecast; (2) the combination runs from `engine.run_combination`, and `combine.py` stays pure; (3) T-139 uses a 120-day window; (4) predictions in the test run under `torch.no_grad()`.
+- **Prevention**: the tests did their job; the pinball loss is compared with the scoring metric on the same numbers (T-131) and the combination with a hand computation (T-139).
+
+<a id="e-040"></a>
+## E-040. The validation runs stopped when the cloud session went idle, after I had told Juan when they would end
+
+Date: 2026-12-09 · Step: 3.4 · Status: Worked around
+
+- **Symptom**: the network's validation runs, started in the background at 12:14 Madrid, stopped at about 12:33; an hour later the machine had just restarted (uptime 0 minutes) and the day files had not moved. I had told Juan they would end around 16:00.
+- **Cause**: the cloud machine that runs this work is suspended when the conversation goes quiet, and background processes stop with it. I knew it (the same happened during step 3.3, at night) and still gave an end time as if the runs would go on alone.
+- **Fix**: nothing was lost: a run resumes where it stopped (the fix of E-033), in the same folder, and its time counts only the parts that ran. The runs were started again at 13:22 and the session kept active, watching them in 10-minute steps, until they ended.
+- **Prevention**: a long run on the cloud machine goes with an active session that watches it to the end; an end time told to Juan accounts for that.
+- **Update (2026-12-10, step 4.3)**: it happened again without any idle wait of mine: an error of the service that runs Claude cut a turn at 13:06 Madrid, the automatic retry came about 80 minutes later, and by then the machine had restarted and both validation runs had stopped. Nothing computed was lost: the files were still on the machine and copied to the project folder (D-065), and both runs went on from their last day. A run's id includes the commit, so the network's run was resumed from a separate checkout of the commit it started with. The same happened at 16:44 Madrid (retry about 2.6 hours later), with LightGBM's fallback run at 364 of 365 days; it went on from there. Since D-065 the most such a stop can cost is 10 minutes of computing, plus the wait.
+- **Update (2026-12-11, step 4.5)**: a third cut, from 23:57 to 00:21 Madrid, restarted the machine during the one run on the test period (LEAR at 223 of 365 days, the networks at 63 and 14). Nothing was lost: each run resumed from its last day once the problem of E-062 was solved.
+- **Update (2026-12-12, step 5.1)**: a fourth cut: an error of the service cut a turn at 22:34 Madrid on 11 December and the machine stayed off until 06:05. It stopped a copy of results from the project folder running in the background (E-065); nothing computed was lost, and the copy was made again in about a minute. Told to Juan in the morning. The daily flow itself does not run on this machine (D-070).
+
+<a id="e-041"></a>
+## E-041. LightGBM started next to a network run oversubscribed the 4 cores and both crawled
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: the ablation `lightgbm_from_2023_lear_information`, started when one lane of network runs finished, spent 35 minutes in its leak audit without finishing it (15 small fits that take about a minute alone). One fit measured meanwhile took 142 s.
+- **Cause**: LightGBM asks for 4 threads (`gbm.THREADS`) and the network run still going asked for 2, on a 4-core machine. OpenMP threads that wait for each other spin, so with more threads than cores both runs slowed far more than in proportion. I had measured the threads of the network alone, not next to LightGBM.
+- **Fix**: the ablation was stopped (it had written nothing) and runs after the networks, alone. The network's official run with extended inputs shared the machine for those 35 minutes, so its measured time is higher than it would be alone; `docs/backtest.md` says so.
+- **Prevention**: runs go side by side only when their threads add up to the cores at most (two networks at 2 threads each); LightGBM runs alone.
+- **Update (2026-12-10, step 4.3)**: I started LightGBM next to two network runs again while regenerating the validation forecasts. I noticed it a minute later on reading this card, before its leak audit had written anything, and stopped it; it runs after the networks, alone. The rule lived only in this card; the notes of the regeneration now list LightGBM last.
+
+<a id="e-042"></a>
+## E-042. The network with extended inputs gave no forecast on the spring clock-change day
+
+Date: 2026-12-09 · Step: 3.4 · Status: Fixed
+
+- **Symptom**: the validation run of `mlp_extended_from_2019`, official plan, scored 99.74 % of the time: the 23 hours of 30 March 2025, the spring clock-change day, had no forecast. Its fallback run and the network with LEAR's inputs had none missing.
+- **Cause**: the extended inputs of the official plan add the wind and solar forecasts hour by hour. LEAR's inputs fill the missing 02:00 of that day with the mean of the hours around it (`quarters.fill_missing_hours`, step 3.3), but the extra hourly inputs were pivoted without it, so the day had an empty input: it got no forecast and the same days of earlier years were left out of training.
+- **Fix**: the extra hourly inputs are filled the same way; the official run of `mlp_extended_from_2019` was made again with the fix. The other network runs, the combinations and the fallback run do not use those inputs and were not affected.
+- **Prevention**: T-130 gains a 23-hour day with the extended inputs (approved by Juan on 9 December 2026); the coverage check of T-141 (at least 99.5 %) let one day through, so the per-day notes of every run are looked at, not only the share.
+
+<a id="e-043"></a>
+## E-043. The prototype's empirical copula carried the bias of the past weeks into the scenarios
+
+Date: 2026-12-09 · Step: 3.5 · Status: Fixed
+
+- **Symptom**: the prototype that supported D-055 was measured on the hourly days only. On the whole validation period, the first run of the code (the mean of the three models, 56 days) scored worse than independent scenarios on the energy score on the quarter-hour days (97.05 against 94.39, October and November 2025; 4.89 worse per day in November, about 2.9 standard errors). I had told Juan the copula was the best of the four overall.
+- **Cause**: the copula used the past days' PIT values as they were. In October 2025 the actual prices fell mostly above the median forecast and in November mostly below (60 % of the periods under the median), so November's scenarios inherited October's "high" and were shifted up and spread wider than the history (standard deviation of the scaled deviations 0.88 against 0.70). The copula should carry how the periods move together, not the level of past weeks.
+- **Fix**: within each period the pool's PIT values are replaced by their ranks, spread evenly in (0, 1), the usual empirical copula: the levels come only from tomorrow's calibrated quantiles. Energy score over the 337 days: 59.37 against 59.81 for independent scenarios (60.59 error days, 62.25 comonotone); variogram 2,290, the best of the four. Told to Juan the same evening.
+- **Prevention**: T-151 checks on made-up days that the scenarios below each quantile are its share (±3 points), and T-154 reports the copula against independent scenarios on the real data; a prototype is measured over the whole period, with its segments, before it supports a decision.
+
+<a id="e-044"></a>
+## E-044. Two expected values of new step 3.5 tests were wrong on their first run
+
+Date: 2026-12-09 · Step: 3.5 · Status: Fixed
+
+- **Symptom**: before the commit, two of the new unit tests failed on their first run while the code was right: T-145 expected 56 days in the window of 31 March 2024 although the two days without forecasts it had put on 20 and 21 February were inside that window, and T-148 expected more than 80 of 96 random prices inside the tails' reach where 73 were.
+- **Cause**: the expected values were written without counting the window by hand (T-145) and from a guess about random data (T-148).
+- **Fix**: the days without forecasts moved to 1 and 2 February, so the window of 10 March holds them (54 days) and that of 31 March does not (56); T-148 checks that both cases, inside and beyond the tails, occur.
+- **Prevention**: a test's expected value is worked out by hand from its own data before it is written, as in T-144.
+
+<a id="e-045"></a>
+## E-045. The weeks of the permutation importance could run into the locked test period
+
+Date: 2026-12-09 · Step: 3.6 · Status: Fixed
+
+- **Symptom**: the first version of the global importance of D-058 forecast the 7 days that start at each of the 8 sample days of D-057; the last sample day is 28 November 2025, so its week reached 1 to 4 December 2025, days of the locked test period (D-039). Seen in the code on launching the real-data run, before it got there; nothing of the test period was computed.
+- **Cause**: the week was counted forward from each day without a bound, and the function took its rows straight from the feature table, outside the engine's lock.
+- **Fix**: the weeks stop at the last day of the period, and the function refuses, with the lock of D-039, any range that touches the test period.
+- **Prevention**: a unit test asks for a week that reaches December 2025 and expects the lock's error. Any new code that reads days of the feature table on its own goes through `check_lock`.
+
+<a id="e-046"></a>
+## E-046. Four slips in the new step 3.6 unit tests, caught on their first run
+
+Date: 2026-12-09 · Step: 3.6 · Status: Fixed
+
+- **Symptom**: before the commit, four of the new unit tests failed on their first run: (1) T-157 expected 12 weekend days in 1 April to 10 May 2025, which has 11; (2) the made-up network of T-163 had 2 networks where the model keeps 5, and broke its own forecast; (3) with random weights the network missed T-163's 1 % of integrated gradients by up to 40 % on some hours; (4) the same explanation computed twice differed in the last digits.
+- **Cause**: (1) counted by guess; (2) the test built the model by hand without reading that it averages exactly five seeds (D-052); (3) a network with random weights is far rougher than a trained one, and 64 steps do not follow it (the real network's error on the example of D-058 is 0.1 %); (4) PyTorch's multi-threaded sums are not always added in the same order.
+- **Fix**: (1) 11 days; (2) five networks; (3) the made-up network is trained for 30 epochs first (its error is then at most 0.3 % over the 24 hours), the same 1 % and 64 steps as approved; (4) the shares of two runs must agree within 1e-9 EUR/MWh and the forecast exactly.
+- **Prevention**: as E-044, an expected value is worked out by hand before it is written, and a model built by hand in a test copies the shapes of the real one.
+
+<a id="e-047"></a>
+## E-047. I told Juan validation had 4 weekday national holidays; it has 7
+
+Date: 2026-12-09 · Step: 3.6 · Status: Fixed
+
+- **Symptom**: presenting D-057, I wrote that validation has 4 weekday national holidays (25 December, 1 and 6 January, 1 May) and that the candidate's MAE on them is 15.5 against 45.0 for a naive forecast. The test of T-161 found 7 (also 6 December 2024, Good Friday 18 April and 15 August 2025), 5 of them on the calibrated days, with an MAE of 12.75 against 25.71 (naive daily) and 38.84 (naive mixed).
+- **Cause**: the prototype picked the holidays by hand from memory instead of from the calendar of the feature table, and scored the uncalibrated run on every day.
+- **Fix**: the test takes the holidays from the feature table's own flags (`behaviour.weekday_holidays`) and scores the calibrated run on its calibrated days; D-057 gives the right figures. The conclusion (the candidate knows a holiday is not a working day) does not change.
+- **Prevention**: a figure given to Juan comes from the code that the test will run, not from a prototype's hand-made list.
+
+<a id="e-048"></a>
+## E-048. The cloud machine can no longer build the images: its network refuses the Debian mirror
+
+Date: 2026-12-09 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: building the Dockerfile of D-059 on the cloud machine stops at `apt-get install libgomp1` (the system library LightGBM needs, D-046): first "Could not resolve 'deb.debian.org'", then, through the proxy, 405 for plain HTTP and 403 for `deb.debian.org:443`, which the session's network settings do not allow.
+- **Cause**: the cloud machine now reaches the internet only through a proxy that refuses plain HTTP and allows a list of hosts; the Debian mirror is not on it. The images built here until 9 December were built when that host was reachable.
+- **Fix**: none here; the change of D-059 is built and tested by the CI, whose Docker job runs on GitHub's machines with open network access (T-23 to T-30, T-170). Code that does not touch the Dockerfile is not affected: `make check` needs no Docker.
+- **Prevention**: a change to the Dockerfile goes to a pull request and is verified in its CI, and the pull request says so; the host is not routed around.
+- **Correction (2026-12-10)**: on 9 December 2026 at 23:46 Madrid, with Juan's approval, `deb.debian.org` was added to the hosts the cloud environment allows, and the images build here again: apt goes over HTTPS through the proxy (the proxy's CA mounted readable for apt's own user), with a local copy of the Dockerfile that changes only the mirror's scheme. With the libraries' layer in the cache, a change in `src/` rebuilt in 2.6 s, which is what D-059 was for. The Dockerfile in the repository is unchanged.
+
+<a id="e-049"></a>
+## E-049. I told Juan a registered version would take a few MB before measuring it; it takes 22 MB
+
+Date: 2026-12-09 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: while presenting D-060 I wrote to Juan that a version would take "a few MB". Measured on the members fitted for 20 November 2025, it takes about 22 MB (network 14.8, LightGBM 7.1, LEAR 0.2), and with a version every day (E-050) the store would grow by about 8 GB a year per plan without a clean-up.
+- **Cause**: a guess from LEAR's size; the network keeps five seeds and LightGBM seven models of up to 1,000 trees.
+- **Fix**: measured and corrected in the chat before Juan decided; D-060 and D-061 give the measured sizes, and T-182 checks them on real versions (22.6 MB official, 7.6 MB fallback; under 50 MB).
+- **Prevention**: as E-044, a figure given to Juan is measured first, or said to be a guess.
+
+<a id="e-050"></a>
+## E-050. I told Juan the registry would get a new version every week; LEAR is refitted every day, so it gets one every day
+
+Date: 2026-12-10 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: the first card of D-061 described a weekly version and a clean-up keeping the last 12 versions (12 weeks). LEAR is refitted every day (D-045, and the refit policies of step 3.7 show it is worth it), so a new forecaster, and a new version, appears every day: 12 versions would be 12 days.
+- **Cause**: I took LightGBM's weekly refit (D-047) for the whole forecaster's.
+- **Fix**: the card was withdrawn and posted again with daily versions and a clean-up by age (30 days plus the champion, the challenger and the versions a rollback could reach); Juan decided on the corrected card. T-174 checks the calendar of refits member by member.
+- **Prevention**: the pace of a combination is that of its fastest member; checked against each member's recipe before it is written.
+
+<a id="e-051"></a>
+## E-051. MLflow 3.18 warnings made every registration fail under the tests' warnings-as-errors
+
+Date: 2026-12-10 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: the first run of the registry's unit tests failed at the first registration: MLflow 3.18 writes files with `codecs.open`, which Python 3.14 deprecates, and the tests turn every warning into an error (`filterwarnings = error`). Two more warnings appeared on every save ("An input example was not provided", "Failed to infer signature from type hint"), and one on import ("Any type hint is inferred as AnyType").
+- **Cause**: MLflow reads the type hints of the model's `predict` to guess a signature, cannot read a polars frame, and warns inside a filter of its own (`filter_user_warnings_once`) that a caller's filter cannot override; the other warnings come from MLflow's own code.
+- **Fix**: the registry gives the signature itself, so `predict` shows MLflow no type hints to read; the input-example and `codecs.open` warnings are ignored only around the call that saves a version, and the import warning only around the import, each with a comment. Nothing is ignored for the whole test run.
+- **Prevention**: a warning of a library is silenced only where it is raised, with its exact message, never globally (as E-023).
+
+<a id="e-052"></a>
+## E-052. Two slips in the new step 3.7 unit tests and code, caught on their first run
+
+Date: 2026-12-10 · Step: 3.7 · Status: Fixed
+
+- **Symptom**: before the commit, two of the new unit tests failed: (1) T-171 found an empty `mlflow` folder in the data folder when `MLFLOW_TRACKING_URI` pointed elsewhere; (2) T-172 expected the missing columns named as `price_lag1, hour`; the code names them `hour, price_lag1`.
+- **Cause**: (1) the registry created the default folder whenever the store was a SQLite file, also when that file was somewhere else; (2) the test wrote the columns in the order it dropped them, the code in the signature's order.
+- **Fix**: (1) the default folder is created only when no `MLFLOW_TRACKING_URI` is set; (2) the test expects the signature's order, which is the order a person reads in `signature.json`.
+- **Prevention**: as E-046, the expected text of an error message is taken from the rule the code follows (here, the signature's order), not from how the test built its input.
+
+<a id="e-053"></a>
+## E-053. The data copy was first rebuilt from the wrong folder
+
+Date: 2026-12-10 · Step: 4.1 · Status: Fixed
+
+- **Symptom**: on a new cloud machine, `make data-pull DATA_COPY=/mnt/project-files/datos` rejected every landing file ("cannot be read") after 4.5 minutes, and rebuilt nothing.
+- **Cause**: the folder given was the parent of the copy; the landing files are in `datos/landing`, which is already the Makefile's default. The command was typed from memory instead of using the default.
+- **Fix**: `make data-pull` with the default folder rebuilt the raw tables in 4 minutes (109,515 OMIE prices, 422,763 ESIOS values, 5,836 gas prices) and `make clean-data` the clean table in 6 s. Nothing was written to the data folder by the failed run, because each card is checked before its file is used (D-026).
+- **Prevention**: the Makefile's default is the right folder, so `make data-pull` takes no argument; the checks of D-026 refused the wrong folder without harm.
+
+<a id="e-054"></a>
+## E-054. The first tax scenario proposed to Juan would have refunded tax at negative prices
+
+Date: 2026-12-10 · Step: 4.1 · Status: Fixed before any code
+
+- **Symptom**: the test list of step 4.1 first described the 7 % tax scenario (D-006) as all sales revenue times 0.93. Reviewing it after Juan asked whether a plan could charge and discharge in the same period, the threshold where that pays came out at about -73 EUR/MWh with the tax, against -110 without it.
+- **Cause**: revenue times 0.93 also shrinks a negative revenue: a sale at a negative price would cost less with the tax than without it, a refund that does not exist.
+- **Fix**: the tax applies only to sales at a positive price (battery.md, section 6). The price is known when the plan is made, so the programme stays linear, and the threshold stays at -110 EUR/MWh with the tax. T-187 checks that a sale at a negative price costs the same with and without the tax, and that taxed plans never charge and discharge at once above -100 EUR/MWh. Juan approved the tests with this change.
+- **Prevention**: T-187. When a rule on revenue is added, its sign is checked at negative prices, which the Spanish market has had since 2024.
+
+<a id="e-055"></a>
+## E-055. Two slips in the new step 4.2 unit tests, caught on their first run
+
+Date: 2026-12-10 · Step: 4.2 · Status: Fixed
+
+- **Symptom**: before the commit, two new tests failed: (1) T-195's June case expected the battery to buy only at 14:00 (1 MWh); it bought 1.14 MWh; (2) T-195's poisoning check expected the rule's prices to be identical before and after poisoning; they differed in the 15th digit (50.72850482779499 against 50.728504827794985).
+- **Cause**: (1) the expected plan forgot the losses: selling 1 MWh at 21:00 takes 1 / 0.938 MWh out of the battery, so 1 / 0.88 MWh must be bought; the extra 0.14 MWh is bought at 50 EUR/MWh in another hour, which still pays with a sale at 150. The code was right. (2) polars adds up a group's prices in an order that depends on how the rows lie in the table, and the poisoned table has an extra version and its rows in another order, so a mean can move in its last digit.
+- **Fix**: (1) the test checks that the battery charges at full power at 14:00 and sells only at 21:00; (2) the poisoning check compares with a tolerance of 1e-9 EUR/MWh.
+- **Prevention**: as E-046 and E-052, the expected values of a new test are worked out from the rules of battery.md (losses included), and floating-point results are compared with a tolerance unless the test is about bit-for-bit equality (T-191).
+
+<a id="e-056"></a>
+## E-056. T-86 refused the baselines' direct import of the feature builder
+
+Date: 2026-12-10 · Step: 4.2 · Status: Fixed
+
+- **Symptom**: before the commit, `make test` failed T-86 (one implementation of the features): `battery/baselines.py` imported `recent_prices` from `features/build.py`, and T-86 allows only the feature store to import the builder.
+- **Cause**: the new function was placed in the right module (the lag logic stays in one place, as T-86 wants), but it was imported past the store, the single door to the builder that T-86 keeps.
+- **Fix**: the feature store exposes `recent_prices` and the baselines import it from there. The test did not change.
+- **Prevention**: T-86 itself, which caught it.
+
+<a id="e-057"></a>
+## E-057. The validation forecasts of F3 were lost with the F3 thread's machine and had to be computed again
+
+Date: 2026-12-10 · Step: 4.3 · Status: Fixed
+
+- **Symptom**: step 4.3 needs the validation forecasts of the candidate recipes (network, LEAR, LightGBM, their mean, calibrated). The F4 thread's machine had none: the F3 thread's machine, where they were computed, was gone. They had to be computed again, about 4 hours of the official plan alone.
+- **Cause**: results were kept only in `DATA_DIR` of the machine that computed them. D-026 gave the landing files a lasting copy in the project folder, but no rule did the same for results, and nothing reminded to copy them before a thread ended.
+- **Fix**: D-065: `make results-push` / `make results-pull`, and an automatic push when a run finishes and every 10 minutes while a backtest goes. The partial runs being recomputed were copied by hand as soon as the loss was found.
+- **Prevention**: T-204 to T-209 (the copy never loses a file, follows a run that is still going, and a run resumed after a pull gives the same forecasts), and the automatic push itself, which needs no one to remember.
+
+<a id="e-058"></a>
+## E-058. The rank correlation of the euro report failed when two strategies tied
+
+Date: 2026-12-10 · Step: 4.3 · Status: Fixed
+
+- **Symptom**: before the commit, T-211 failed: saving a euro run stopped with numpy's "invalid value encountered in divide" while computing the rank correlation between MAE and euros.
+- **Cause**: the correlation was computed with `numpy.corrcoef` on ranks. In the test a forecast shifted by a constant gave the same plans as the naive, so with so few strategies a column of ranks could have no spread and the correlation divided by zero, which the tests treat as an error.
+- **Fix**: the correlation is polars' Spearman correlation, which gives an empty value instead of failing; the report writes it as missing.
+- **Prevention**: T-211 itself, which caught it.
+
+<a id="e-059"></a>
+## E-059. Each results push read every saved file again, about ten minutes on the project folder
+
+Date: 2026-12-10 · Step: 4.4 · Status: Fixed
+
+- **Symptom**: after step 4.3 a `make results-push` with nothing new to copy took about ten minutes, and the automatic push at the end of each calibration held the command for as long.
+- **Cause**: to decide whether a file was already in the copy, `results.push` compared both files byte by byte. The copy lives on the project folder, a network disk, so every push read back the whole copy (about 1 GB of finished runs) even when nothing had changed.
+- **Fix**: a finished run (one whose `summary.json` is already in the copy) is never written again, so for its files the push compares sizes only: same size counts as already there, a different size is kept and reported, as before. Runs still going are compared byte by byte as before. A push with nothing new now takes about 11 seconds.
+- **Prevention**: T-204 extended (to be approved by Juan): a push reads no file of a finished run that is already in the copy.
+
+<a id="e-060"></a>
+## E-060. The CVaR hand case of T-223 was presented to Juan with a wrong switch point, and T-222 without its limit under the tax
+
+Date: 2026-12-10 · Step: 4.4 · Status: Fixed
+
+- **Symptom**: when the tests of step 4.4 were presented, T-223 said that with two scenarios of three hours ([0, 50, 150] and [0, 50, 10] EUR/MWh, alpha 0.5) the risky plan holds up to a weight of about 0.39 and then the safe plan takes over. Writing the test, the solver gave another plan at weight 0.3: 118.80 and -4.40 EUR, not the risky plan's 128.18 and -11.82.
+- **Cause**: the hand calculation compared only two plans. A third one exists: charge only in the free hour and sell all of it in hour 3, without the extra MWh bought at 50. Each plan's objective is a line in the weight (mean - weight x (mean - worst)); the three lines cross at 0.98 / 8.4 = 0.117 and 26.4 / 61.6 = 0.429. Also, T-222 ("with weight 0 the plan is the plan of the mean price") was presented for every battery, but it holds only without the tax: the tax applies only to sales at a positive price, which breaks the linearity in prices.
+- **Fix**: Juan was told the same evening. T-223 uses the three plans and checks the two switch points (weights 0.11, 0.125, 0.42, 0.44); T-222 is exact for the batteries without tax and, with the tax, checks that the plan of weight 0 earns at least as much over the scenarios as the plan of the mean price.
+- **Prevention**: a hand case of a linear programme is checked with the solver over a fine grid of its parameter (here the weight every 0.005) before it is presented.
+
+<a id="e-061"></a>
+## E-061. Four wrong expectations in the new tests of step 4.4
+
+Date: 2026-12-10 · Step: 4.4 · Status: Fixed
+
+- **Symptom**: on their first run, before the commit, four new tests failed: T-226 could not stack a copied scenario (a column of 32-bit integers against 64-bit); T-227 twice expected the period of a short run to be called `validation` or `test` where the code calls it `custom`; and T-227's run of the command on validation (added for the coverage of new code, D-049) gave it a table of three months, where the command needs the whole period.
+- **Cause**: slips in the tests, not in the code: polars gives a literal 9 the type Int32, and `baselines.period_use` names a run by its period only when it covers the whole period.
+- **Fix**: the copied scenario keeps the column's type; T-227 takes the period name from the run, checks the test-period run by its days and gives the command a table of the whole validation year.
+- **Prevention**: the tests themselves, which caught them.
+
+<a id="e-062"></a>
+## E-062. A run on the test period could not resume: its own entry in the test log made the code look changed
+
+Date: 2026-12-11 · Step: 4.5 · Status: Fixed
+
+- **Symptom**: after the cut of E-040 (third update) the three runs on the test period were started again from the same commit to resume, and all three stopped at once: "a final run needs committed code ... (commit: 4550fba...-dirty)".
+- **Cause**: a run with `--final` appends a line to `docs/test_runs.md` (the log of every use of the test period, D-039), in the working copy it runs from. That line is a change the commit does not have, so the next run with `--final` from the same copy, including the same run resumed, finds the code "dirty" and refuses, as the lock asks.
+- **Fix**: the lines were kept aside (they go into this pull request's `docs/test_runs.md`), the file was put back as committed and the runs were started again, together; the same before each later run on the test period. Each run resumed from its last finished day.
+- **Prevention**: noted for phase F6, where runs on new periods are routine: the test log should leave the working copy clean (for example by ignoring `docs/test_runs.md` in the dirty check, or by writing the log outside the repository and copying it in). Not changed now, so the code that ran the test is the code that was committed.
+
+<a id="e-063"></a>
+## E-063. Four mistakes in the new tests of step 4.5
+
+Date: 2026-12-11 · Step: 4.5 · Status: Fixed
+
+- **Symptom**: on their first run, before the commit, two new unit tests failed: T-238 looked for the reason of a promotion under the key `reason` in the registry's record of moves; T-232 failed with "twin: no MAE, coverage, model tests". On the first run over the real test results, before the commit, two checks of T-237 were wrong: one expected the MAE table to hold only the forecasts, and failed; the other skipped the MAE check on every run.
+- **Cause**: slips in the tests, not in the code. The record of moves keeps the reason under `why` (step 3.7). T-232 built its days with an extra candidate, `twin`, and then cut those same days to half a year to check the common days, without giving `twin`'s evidence the second time; the code refused it, as T-232 itself asks. The euro run's MAE table also lists the baselines (step 4.3), and T-237 tested the record of days left out, a dictionary of empty lists, as true when no day was left out.
+- **Fix**: T-238 reads `why`; T-232 cuts the days without `twin`; T-237 keeps the forecasts' rows of the MAE table and skips only when a day is listed.
+- **Prevention**: the tests themselves caught three; the fourth was caught because a test that should run was reported as skipped, so a skip in the real-data tests is read, not passed over.
+
+<a id="e-064"></a>
+## E-064. Checking some sources emptied the quarantine of the others
+
+Date: 2026-12-12 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: in the made-up world of the daily flow's tests, a gas price that fails a critical check (T-241) was quarantined by the morning's data step, yet the official plan at 11:00 was made with it, where the safety plan was expected.
+- **Cause**: `quality.validate` writes the quarantine of the days it checks (step 2.2, D-029). It filtered its findings by the sources asked for, but replaced the quarantine rows of the whole range, whatever their source. The official plan's retries check only ESIOS (REE's forecasts), so each retry removed the gas day from the quarantine and the clean table took it back. It was there since step 2.2; until now every check covered all the sources.
+- **Fix**: the result of a check records its sources, and the quarantine keeps the rows of the sources it did not check.
+- **Prevention**: T-241 (bad data leads to the safety plan) runs the morning's real sequence of checks; told to Juan when found.
+
+<a id="e-065"></a>
+## E-065. Taking the results from the project folder took far too long
+
+Date: 2026-12-12 · Step: 5.1 · Status: Worked around
+
+- **Symptom**: `make results-pull`, run to have the validation runs on a new machine, had copied only part of them after a long time, and was stopped by the cut of E-040.
+- **Cause**: the project folder is a network mount where each file costs a round trip, and `results-pull` goes file by file, one at a time, and reads the folders of unfinished runs too. The runs hold thousands of small day files.
+- **Fix**: only the runs needed were copied, with 32 copies at a time (7,805 files in about a minute).
+- **Prevention**: none automatic yet. From phase 5 the daily flow keeps its state in S3 (D-070), not in the project folder; if `results-pull` is needed again it should copy in parallel.
+- **Update (2026-12-12)**: a copy does not keep the files' times, and "the newest run" of a recipe is chosen by time (`compare.latest_run`). After the copy, the oldest run of the fallback mean (with LEAR and LightGBM of the official plan, replaced on 10 December) looked the newest, and the first run of T-244 took it. `daily seed` and the tests of step 5.1 choose the run whose members are the champion's; the other commands still go by time, so after a copy their run is checked by its members.
+
+<a id="e-066"></a>
+## E-066. The first run of the daily flow's tests took 22 minutes, and four of them were wrong
+
+Date: 2026-12-12 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: the first run of `tests/unit/test_daily.py` took 22 minutes (the CI's test job stops at 15) and four tests failed: T-239 put `pytest.approx` in a set, T-241 gave the made-up settings an argument they did not take, T-251 wrote the bucket's key twice in its fake answer, and T-253 counted the numbers of the whole run record as one line.
+- **Cause**: the made-up ESIOS client was built without waits between retries but with the real pause of 2 s between requests, so every download in every test slept for real; and the official plan's retries rebuilt the clean and feature tables every 5 minutes of the replayed clock even when nothing new had come. The four failures were slips in the tests (one of them, T-241's, hid the real error E-064).
+- **Fix**: the made-up client has no pause; a retry that downloads nothing new does not check or rebuild again (also faster in production). The tests were corrected. The file now takes about 4 minutes.
+- **Prevention**: the duration of the slowest tests is looked at before a pull request (`--durations`); a test file of the flow over 5 minutes is reviewed.
+
+<a id="e-067"></a>
+## E-067. The daily workflow ran and failed before AWS was set up
+
+Date: 2026-12-12 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: once PR 34 was merged, the first scheduled run of the daily flow failed on `main` (12 December, 23:19 UTC; GitHub emailed Juan): "Could not assume role with OIDC: Request ARN is invalid", after 12 retries.
+- **Cause**: the workflow ran as soon as it was on `main`, but the AWS account, the bootstrap and the variable `AWS_ACCOUNT_ID` come later (docs/daily.md, section 4). With the variable empty the role is `arn:aws:iam:::role/...`, which AWS refuses. I had written that nothing would run before the variable existed, without making it so. The run also came at 00:19 Madrid, hours away from any of the flow's crons (GitHub delays scheduled runs, most of all the first ones); the command would have dropped it as in no slot.
+- **Fix**: the morning and evening jobs run only when `AWS_ACCOUNT_ID` is set; until then GitHub shows them as skipped, not failed.
+- **Prevention**: T-249 checks that both slot jobs carry that condition (extension approved by Juan).
