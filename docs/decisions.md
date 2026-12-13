@@ -88,6 +88,8 @@ Rules (tests T-36 to T-38):
 | [D-073](#d-073) | 2026-12-11 | 5.1 | Schedule: one morning run that waits for 10:00 and 11:00, a relief run, an evening run | Active |
 | [D-074](#d-074) | 2026-12-11 | 5.1 | Failures: a chain of prepared plans down to a safety plan, seven days of catch-up, one issue per problem | Active |
 | [D-075](#d-075) | 2026-12-11 | 5.1 | The AWS side is created once with Terraform from CloudShell, with a 1 $ budget before credits (C-16, part 2) | Active |
+| [D-076](#d-076) | 2026-12-13 | 2.3 | France's knowledge hours: the measured publication calendar plus a margin | Active |
+| [D-077](#d-077) | 2026-12-13 | 2.3 | France's demand forecast for D+1 only from our own download; its history is not used | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -917,3 +919,26 @@ Date: 2026-12-11 · Step: 5.1 · Status: Active
 - **Alternatives**: B, by hand in the console now, written in Terraform and imported in F7 (faster today, but easy to get a permission wrong or leave the bucket public, and the work is done twice).
 - **Why**: Juan chose A: what exists is written down, tested without touching AWS (T-250) and can be removed with one command.
 - **Consequences**: Juan creates the account, runs `bootstrap.sh`, and adds the variable `AWS_ACCOUNT_ID` and the secret `ESIOS_API_TOKEN` in GitHub (docs/daily.md). A CI job runs `make infra-test`; Dependabot follows the AWS provider.
+
+<a id="d-076"></a>
+## D-076. France's knowledge hours: the measured publication calendar plus a margin
+
+Date: 2026-12-13 · Step: 2.3 · Status: Active
+
+- **Context**: France is the only link of the Iberian market with the rest of Europe, and ENTSO-E's Transparency Platform publishes its price, demand, wind, solar and generation and the capacity of the border (D-012). The API gives no publication time per value (its `createdDateTime` is the time of the answer), so the hours were measured: a probe asked every series every few minutes around the expected hours from 7 to 14 December 2026, weekdays and a weekend (`analysis/f2/france_publication`; data audit, section 6). Regulation 543/2013 sets the deadlines: demand forecast 2 h before the day-ahead gate closure, offered capacity 1 h before it, wind, solar and generation at 18:00. Measured for delivery day X (Madrid): forecast capacity before 07:00 on X - 1; offered capacity between 10:20 and 10:55; price between 12:30 and 16:45; wind and solar between 13:15 and 17:40, generation by 18:00; realised values about an hour after each quarter-hour. None of these was revised after it appeared.
+- **Decision**: A, calendar plus margin, as D-032. Known at (Madrid): forecast capacity 08:00 on X - 1; offered capacity 11:00 on X - 1 (live it can come up to 10:55: the official plan's retries of D-031 ask for it again until 11:30, and if it is still missing the forecast capacity is used with a warning); French price 18:00 on X - 1; wind, solar and generation forecasts 18:30 on X - 1; realised demand and generation two hours after the start of each quarter-hour. A revision counts from our download, never before the calendar hour (D-032). Series: price, demand (forecast and realised), wind and solar forecasts, generation forecast, realised nuclear, wind (onshore and offshore) and solar generation, and the capacity of the border both ways (offered and forecast), from 2015.
+- **Alternatives**: B, the latest hour seen plus a wider margin (safer but later: the offered capacity at 12:00 would be useless to the 11:00 plan); C, only our own downloads, with no history before them (no leakage at all, but no history to train or test on for months).
+- **Why**: Juan chose A (13 December 2026): the same rule as Spain's sources, with hours measured on six days including a weekend, and the history usable at once.
+- **Consequences**: the clean table has the French series (`clean/calendar.py`, `ingest/entsoe.py`), the validation has rules R-20 to R-28, and the daily flow downloads ENTSO-E in the morning and evening and asks again for the offered capacity at 11:00. A failure of ENTSO-E never stops Spain's plans (D-012): it is a warning. The French price of X is never an input of the plans for X: it comes from the same auction. Whether France improves the euros is measured in the next pull request (the "France" feature group and its ablation). Tests T-257 to T-268.
+
+<a id="d-077"></a>
+## D-077. France's demand forecast for D+1 only from our own download; its history is not used
+
+Date: 2026-12-13 · Step: 2.3 · Status: Active
+
+- **Context**: the probe of D-076 found that RTE revises its demand forecast for X at 11:00 on X - 1 (seen between 10:58 and 11:03 on every day measured) and again in the afternoon, and that ENTSO-E keeps only the last version. Its history is the afternoon version, which differs from the one known at 11:00 by up to 4.2 % (14 December 2026: 1,668 MW). Using it as known at 11:00 would leak.
+- **Decision**: C. The demand forecast for D+1 counts only from our own download time: the history downloaded today is never known on a past day, so the backtest does not use it; the morning run (09:35, D-073) downloads the version before the 11:00 revision every day and keeps it. The models use France's realised demand, today's forecast (known) and the capacity instead.
+- **Alternatives**: A, use the history as it is (a small but real leak, against the project's rule of no leakage); B, never use the D+1 forecast (no leak, but nothing to learn from later).
+- **Why**: Juan chose C (13 December 2026): no leakage now, and after some months our own archive of the morning version can be measured in euros.
+- **Consequences**: a third way of setting knowledge times in the clean table, "download only" (`Known.DOWNLOAD`). The series is late if not downloaded by 10:00 on X - 1. Tests T-265 and T-267.
+

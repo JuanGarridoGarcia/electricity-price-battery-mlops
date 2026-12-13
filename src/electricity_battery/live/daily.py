@@ -48,6 +48,7 @@ from electricity_battery.clean.query import (
 from electricity_battery.clean.table import build_clean, read_clean
 from electricity_battery.features.store import build_features
 from electricity_battery.ingest import pipeline, timeutil
+from electricity_battery.ingest.sources import SourceError
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.live import alerts as alerting
 from electricity_battery.live import remote as remotes
@@ -212,9 +213,18 @@ class Run:
         parts = []
         changed = True
         if self.s.clients is not None:
+            try:
+                clients = self.s.clients(sources)
+            except SourceError as error:  # a missing ENTSO-E token: Spain goes on (D-076)
+                if "entsoe" not in pipeline.source_names(sources):
+                    raise
+                self.problems["download-entsoe"] = f"Download failed: {error}"
+                self.checked.add("download-entsoe")
+                sources = tuple(s for s in sources if not s.startswith("entsoe"))
+                clients = self.s.clients(sources)
             loaded = pipeline.load(
                 self.store,
-                self.s.clients(sources),
+                clients,
                 first,
                 last,
                 sources,

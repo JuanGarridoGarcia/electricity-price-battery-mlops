@@ -24,7 +24,7 @@ Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f
 | OMIE | Day-ahead marginal price for Spain and Portugal (`marginalpdbc`) | One text file per day (`;` separated), public download, no key. Yearly zip files only for 2018 to 2022 | 1 Jan 2018 to today, no missing day. Earlier years are not published under this name | [Legal notice](https://www.omie.es/es/aviso-legal): public information may be used freely, keeping its original content and citing OMIE as the source. Information purposes only | None published. We use about 1 request per second |
 | ESIOS (REE) | Day-ahead price (indicator 600, copy of OMIE), D+1 forecasts of demand (1775), wind (1777), solar PV (1779), wind + PV (10358). Real generation for checks (1295 PV) | JSON REST API, personal token (`ESIOS_API_TOKEN`) | Price from 2014; D+1 forecasts from 1 Jan 2019, hourly, no gaps | [REE legal notice](https://www.ree.es/es/aviso-legal) (ESIOS links to it): copies for personal use and academic or informative material with no commercial purpose are allowed if REE is cited as the source, the meaning of the data is not altered and the date of the last update is given. Any other reproduction, extraction or redistribution needs written permission | No published quota, but an anti-bot layer (Imperva) rejects about one request in three from the cloud machine (E-002) |
 | MIBGAS | Daily Iberian gas price, product `GDAES_D+1` (delivery next day, Spanish virtual point PVB) | Yearly files: CSV from 2021, Excel (xlsx) from 2015 | CSV 2021 to today: one D+1 price per trading day. Excel files back to 2015 listed, not yet parsed | The website's legal notice only covers its mobile app: information purposes, cite the source when used in its original format. No general reuse licence found | None published |
-| ENTSO-E Transparency | France: day-ahead price, load and renewable forecasts; cross-border capacities | XML REST API, personal token (requested by Juan on 4 Dec 2026, about 3 working days) | Not checked yet (no token) | Not confirmed. ENTSO-E announced in 2019 that most data moved to an open licence; the exact current terms are checked when the token arrives | Not checked |
+| ENTSO-E Transparency | France: day-ahead price, load and renewable forecasts; cross-border capacities | XML REST API, personal token (in the environment since 7 Dec 2026; the token goes in the URL, so it is struck out of every stored URL and log, T-258) | Checked 7 Dec 2026: answers in 3 to 90 s; a few minutes of gateway timeouts on 8 Dec (E-068) | ENTSO-E announced in February 2019 that TSOs release their data on the platform under an open-data licence, with no permission needed for reuse; the text of the current terms could not be read from the project's environment (its site is blocked there): to check by hand. No data enters the repository and the source is cited | From January 2015 (offshore wind from June 2023) |
 | Open-Meteo | Not used (D-012) | | | [Terms](https://open-meteo.com/en/terms): non-commercial only, CC BY 4.0 | 10,000 calls a day, 5,000 an hour, 600 a minute, 300,000 a month, per IP |
 | CO2 (EUA) | Not used (D-012) | | | No free source with a daily history and a clear licence was found; EEX sells it from 60 € a month | |
 
@@ -40,7 +40,7 @@ On day D two plans are computed for the 96 quarter-hours of D+1 ([D-031](decisio
 | D+1 demand, wind, PV forecasts (1775, 1777, 1779, 10358) | ESIOS | Hourly (still hourly after the move to 15 min) | **No** at 10:00. Stamped 10:50 and readable by 11:00 on the three days measured, so the 11:00 official plan uses them (D-031) | Fixed: one value per hour of D+1, not rewritten later. Directly affects D-004 (section 4) |
 | Rolling forecasts of demand (460), wind (541), PV (542) | ESIOS | 15 min | Partly: they exist before 10:00, but REE rewrites them all day | **Leakage risk.** Their history holds only the last version, not the one known at 10:00. Usable only if we archive them ourselves from now on |
 | Gas price, delivery D (traded on D-1) | MIBGAS | Daily | Yes (in the file since the evening of D-1) | Gas traded on D only gets its price in the evening of D; its row appears empty at 09:33 (test T-09) |
-| France prices and forecasts | ENTSO-E | Hourly or 15 min | Prices of D: yes. Forecasts for D+1: to check | Waiting for the token |
+| France prices and forecasts | ENTSO-E | Hourly or 15 min | Prices of D: yes. Capacity of the border for D+1: yes. Demand forecast for D+1: only our own morning download (D-077). Wind, solar, generation and price of D+1: no (out after 13:00) | Section 4, France; D-076 |
 | Calendar (hour, weekday, month, national holidays, clock changes) | Code | | Yes | Holiday list from an official calendar, to choose in F2 |
 | Real generation and demand of D | ESIOS (1295, 551, 1293...) | 5 to 15 min | Only until about 10:00 on D | Optional; possibly useful for the first hours |
 
@@ -94,6 +94,22 @@ Probes on Saturday 5 December 2026 (08:30 to 15:00 Madrid), Sunday 6 December (1
 
 **Margins** (time between a source's typical publication and the run that uses it): REE's D+1 forecasts, about 10 minutes before the 11:00 official run, with retries until 11:30; MIBGAS gas of D-1, about 11 hours before the 10:00 run (and refreshed at 09:33); OMIE and ESIOS prices of D, about 20 hours (published between 13:00 and 15:00 on D-1).
 
+### France (ENTSO-E), 7 to 14 December 2026
+
+Measured with `analysis/f2/france_publication/entsoe_probe.py`: every series asked for D, D+1 and D+2 every few minutes around the expected hours, on four weekdays and a weekend; the coverage of the day and a hash of the values (a new hash is a revision). The log holds the data, so it stays out of the repository. Times in Madrid, for delivery day X.
+
+| Series (ENTSO-E document) | Regulation 543/2013 deadline | First seen | Revised after? | Known at (D-076) |
+|---|---|---|---|---|
+| Forecast capacity of the border, both ways (A61) | before the auction | between 18:00 on X - 2 and 07:00 on X - 1 | No | 08:00 on X - 1 |
+| Demand forecast for X (A65, A01), first version | 10:00 on X - 1 | between 18:00 on X - 2 and 07:00 on X - 1 | **Yes**: at 11:00 on X - 1 every day (10:58 to 11:03) and again in the afternoon on most days; the final version differed from the one known at 11:00 by up to 4.2 % | Only from our download (D-077) |
+| Offered capacity of the border (A31) | 11:00 on X - 1 | 10:20 to 10:55 on X - 1 (Sunday 10:23) | No | 11:00 on X - 1, retried until 11:30 (D-031); the forecast capacity if late (T-266) |
+| French day-ahead price (A44) | about 13:00 on X - 1 | 12:30 to 16:45 on X - 1 | No | 18:00 on X - 1 |
+| Wind and solar forecasts (A69) | 18:00 on X - 1 | 13:15 to 17:40 on X - 1 | No | 18:30 on X - 1 |
+| Generation forecast (A71) | 18:00 on X - 1 | 16:37 to 18:00 on X - 1 | No | 18:30 on X - 1 |
+| Realised demand and generation (A65 and A75, A16) | 1 h after each period | about 25 minutes to an hour after each quarter-hour | No revision of a past day seen | 2 h after the start of each quarter-hour |
+
+Weekends behaved as weekdays. ENTSO-E keeps only the last version of a value and gives no publication time per value (its `createdDateTime` is the time of the answer): hours can only be measured. Incidents: a gateway outage of a few minutes (E-068) and a probe that did not run (E-069).
+
 ## 5. Market regimes
 
 Yearly summary of the Spanish day-ahead price (ESIOS 600, quarter-hours averaged to hours). The daily spread is the most expensive hour minus the cheapest one, which is what a battery lives on.
@@ -141,3 +157,5 @@ Up to 2020 the day was almost flat for a battery (spread under 20 €/MWh). Sinc
 | Local-time joins | Clock-change days repeat or skip an hour | Store and join in UTC (T-12) |
 | Redistribution | REE terms | No raw data in git |
 | Missing source on the day | Any | Decided in step 2.2 (validation): fallback or no plan |
+| A forecast revised after 11:00 whose history shows the last version | ENTSO-E's French demand forecast for D+1 | D-077: known only from our own download; the morning run keeps the early version |
+| The token in the URL | ENTSO-E | The stored URL is built without it and every message strikes it out (T-258) |

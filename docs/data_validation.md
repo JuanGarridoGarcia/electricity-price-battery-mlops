@@ -35,6 +35,17 @@ What to do when data is missing at decision time: for REE's D+1 forecasts, D-031
 | R-17 | OMIE revision | Warning | OMIE price | a new file version changes a price of a day already loaded | The euros of that day must be computed again |
 | R-18 | Intact original files | Critical | landing files | every file matches the fingerprint on its card | The original bytes are the only truth (D-025); a damaged one cannot rebuild the tables |
 | R-19 | Gas day without a price | Warning | MIBGAS gas | a delivery day without a day-ahead price | Happens on days with no trades (26 days, 2015 to 2019); the last price is carried (T-09) |
+| R-20 | Periods per day (France) | Critical | every French series (ENTSO-E) | the day's length over the series' period length (15 or 60 min), clock changes included; a day of realised values counts from two hours after it ends | A short day leaves gaps; a long one shifts the daily profile |
+| R-21 | Time grid (France) | Critical | every French series (ENTSO-E) | every period starts inside its Madrid day, on a multiple of its length | A time zone shift moves every value by an hour |
+| R-22 | Official price limits (France) | Critical | French day-ahead price | inside the harmonised limits of that day, the same as Spain's (quality/limits.py) | Both markets clear in the same European auction: a price outside them is an error |
+| R-23 | Possible capacity | Critical | capacity of the French border, both directions (offered and forecast) | 0 MW or more (0 is real: an outage or maintenance) | A negative capacity is a reading error |
+| R-24 | Usual capacity | Warning | capacity of the French border, both directions (offered and forecast) | at most 6,000 MW | Above twice the largest seen: a unit change or a new line worth knowing about |
+| R-25 | Possible French demand | Critical | French demand, forecast and realised | 10,000 to 130,000 MW | Outside it the value is a unit or reading error (record about 102,000 MW) |
+| R-26 | Usual French demand | Warning | French demand, forecast and realised | 28,000 to 100,000 MW | Possible, but worth a look before trusting it |
+| R-27 | Possible French generation | Critical | French wind, solar, nuclear and total generation, forecast and realised | 0 MW or more | Generation cannot be negative (consumption such as pumping is left out when read) |
+| R-28 | No French sun at night | Warning | French solar, forecast and realised | at most 50 MW between 0:00 and 4:00 in Madrid | Solar power at night means the hours are shifted |
+
+French series (ENTSO-E, D-076): rules R-20 to R-28 check them, and R-05 and R-16 cover them as well. Each French series is checked as `entsoe_<series>` (for example `entsoe_fr_price`), so a bad French day goes to the quarantine alone and never sets aside Spain's data (D-029); a failure of ENTSO-E never stops Spain's plans (D-012).
 
 ## What the full history gives
 

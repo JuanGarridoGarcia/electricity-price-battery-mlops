@@ -91,9 +91,9 @@ Sources chosen in [D-012](docs/decisions.md#d-012); terms checked on 4 December 
 | OMIE (Operador del Mercado Ibérico de Energía) | Day-ahead prices, public daily files | [Legal notice](https://www.omie.es/es/aviso-legal): free use citing OMIE, content unaltered |
 | REE (Red Eléctrica), ESIOS API | Day-ahead forecasts of demand, wind and solar, and a copy of the prices | [Legal notice](https://www.ree.es/es/aviso-legal): non-commercial and academic use citing REE and the date of the last update; no redistribution |
 | MIBGAS | Iberian gas price, public yearly files | [Website](https://www.mibgas.es/): the disclaimer sheet of its yearly files says public and free information may be used freely if its original content is respected; cited as the source |
-| ENTSO-E Transparency Platform (planned) | France and interconnections | [Website](https://transparency.entsoe.eu/): terms checked when the token arrives |
+| ENTSO-E Transparency Platform | France: price, demand, generation and the capacity of the border with Spain ([D-076](docs/decisions.md#d-076)) | [Website](https://transparency.entsoe.eu/): ENTSO-E announced in 2019 that TSOs publish there under an open-data licence; cited as the source, no data in the repository |
 
-Source: OMIE, REE (ESIOS) and MIBGAS; every derived figure states the date of the data it uses. Data is not included in the repository: REE does not allow redistributing it, and the code downloads it again (test T-14).
+Source: OMIE, REE (ESIOS), MIBGAS and ENTSO-E; every derived figure states the date of the data it uses. Data is not included in the repository: REE does not allow redistributing it, and the code downloads it again (test T-14).
 
 ## License
 

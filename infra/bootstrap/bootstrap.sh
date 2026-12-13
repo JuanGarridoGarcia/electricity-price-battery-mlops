@@ -74,4 +74,5 @@ echo
 echo "Done. In GitHub (Settings > Secrets and variables > Actions) add:"
 echo "  - the variable AWS_ACCOUNT_ID = $(terraform output -raw account_id)"
 echo "  - the secret ESIOS_API_TOKEN (your ESIOS token; never paste it in a chat)"
+echo "  - the secret ENTSOE_API_TOKEN (your ENTSO-E token; never paste it in a chat)"
 echo "Then seed the bucket and start the flow as docs/daily.md says."
