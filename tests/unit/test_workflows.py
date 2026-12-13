@@ -169,6 +169,8 @@ def daily_problems(workflow: dict[str, Any]) -> list[str]:
             problems.append(f"job {name} may cancel a run that holds the state")
         if f"inputs.slot == '{name}'" not in str(job.get("if", "")):
             problems.append(f"job {name} cannot be run by hand")
+        if not str(job.get("if", "")).startswith("vars.AWS_ACCOUNT_ID != '' && ("):
+            problems.append(f"job {name} runs before AWS is set up")
     if None in groups or len(set(groups)) != 1:
         problems.append("morning and evening do not share one concurrency group")
     keepalive = jobs.get("keepalive", {})
@@ -370,6 +372,8 @@ def test_daily_problems_are_detected() -> None:
         "17 4 * * * does not name both UTC hours of a Madrid hour",
         "job morning may cancel a run that holds the state",
         "job morning cannot be run by hand",
+        "job morning runs before AWS is set up",
+        "job evening runs before AWS is set up",
         "morning and evening do not share one concurrency group",
         "no weekly keepalive",
         "the keepalive is not weekly",

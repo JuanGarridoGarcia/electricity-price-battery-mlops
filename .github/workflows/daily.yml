@@ -43,10 +43,12 @@ env:
 jobs:
   morning:
     name: morning (fallback 10:00, official 11:00)
+    # Skipped, not failed, until AWS is set up (docs/daily.md section 4, E-067).
     if: >-
+      vars.AWS_ACCOUNT_ID != '' && (
       github.event.schedule == '35 7,8 * * *' ||
       github.event.schedule == '20 8,9 * * *' ||
-      inputs.slot == 'morning'
+      inputs.slot == 'morning')
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     # One run at a time touches the state; a queued run waits, none is cancelled.
@@ -81,7 +83,9 @@ jobs:
 
   evening:
     name: evening (evaluation, safety plan, refits)
-    if: github.event.schedule == '5 14,15 * * *' || inputs.slot == 'evening'
+    if: >-
+      vars.AWS_ACCOUNT_ID != '' && (
+      github.event.schedule == '5 14,15 * * *' || inputs.slot == 'evening')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     concurrency:
