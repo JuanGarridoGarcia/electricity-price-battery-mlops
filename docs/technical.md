@@ -117,6 +117,7 @@ The question of the phase: on which technical base. Every later step relies on i
 - Tests: T-31 to T-35.
 - Check (pull request #7): with a deliberate lint error the quality job failed; without it every job passed. The first warm run of the docker job took 7 min 17 s (E-009); after the fix the whole CI took about 2.5 minutes.
 - First Dependabot updates (#8, #9): uv 0.13.12 moved into every place at once instead (D-023, #12), with test T-43 keeping the image, the workflows, `uv_build` and `required-version` in step.
+- Dependabot #35 (14 Dec 2026) moved only the uv image, to 0.13.14, so T-43 would stop it; uv moved to 0.13.15, the newest patch, in the image and in `UV_VERSION` of the three workflows (`ci.yml`, `security.yml`, `daily.yml`) instead. `uv.lock` did not change and `required-version` keeps accepting the whole 0.13 series.
 - Ruleset of `main`, set by Juan on 5 Dec 2026: changes only through a pull request (no approval required: GitHub does not let an author approve their own), the four CI jobs required with the branch up to date with `main`, no deletion, no force push, nobody can bypass it.
 
 ### Step 1.4 Documentation skeleton

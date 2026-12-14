@@ -35,7 +35,7 @@ permissions:
   contents: read
 
 env:
-  UV_VERSION: "0.13.12"
+  UV_VERSION: "0.13.15"
   AWS_REGION: eu-north-1
   # MLflow keeps absolute paths: the data folder must be the same in every run.
   DATA_DIR: /home/runner/data
