@@ -807,15 +807,17 @@ Date: 2026-12-13 · Step: 2.3 · Status: Fixed
 - **Fix**: T-262 uses -450 to pass and -550 to fail; T-263 gives the first version its own earlier download time.
 - **Prevention**: the tests ran before the commit, which is how they were found.
 
+<a id="e-072"></a>
 ## E-072. The AWS bootstrap failed on a tag with parentheses
 
 Date: 2026-12-20 · Step: 5.1 · Status: Fixed
 
 - **Symptom**: Juan ran `bootstrap.sh` in the new member account (20 December, 15:32 Madrid). The plan showed the 11 expected resources, but applying it failed on the bucket ("InvalidTag: The TagValue you have provided is invalid"), the OIDC provider and the budget (tags may hold only letters, numbers, spaces and `_ . : / = + - @`).
 - **Cause**: the default tag `managed-by` was `terraform (infra/bootstrap)`, with parentheses. The Terraform tests use a mock provider (D-075, T-250), which accepts any tag; only AWS checks the characters.
-- **Fix**: the tag is now `terraform infra/bootstrap`. Juan made the same change in CloudShell and ran the bootstrap again; nothing created by the failed run needed undoing.
+- **Fix**: the tag is now `terraform infra/bootstrap`. Juan made the same change in CloudShell and ran the bootstrap again; nothing created by the failed run needed undoing. Meanwhile the variable `AWS_ACCOUNT_ID` was already set, so the delayed scheduled evening run (14:38 UTC) failed at the login, "The web identity token provided could not be validated", because GitHub's login did not exist in the account yet; it stopped before touching anything.
 - **Prevention**: T-250 also checks that every tag key and value of the bootstrap uses only the characters AWS accepts, with the tag of this error as a sample that must fail (extension approved by Juan).
 
+<a id="e-073"></a>
 ## E-073. The AWS bootstrap filled CloudShell's 1 GB home
 
 Date: 2026-12-20 · Step: 5.1 · Status: Fixed
