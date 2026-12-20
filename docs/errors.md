@@ -81,6 +81,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-069](#e-069) | 2026-12-11 | 2.3 | A scheduled probe of France did not run | Worked around |
 | [E-070](#e-070) | 2026-12-13 | 2.3 | With France, the daily flow's tests first took more than twice as long | Fixed |
 | [E-071](#e-071) | 2026-12-13 | 2.3 | Two new tests of France expected the wrong thing at first | Fixed |
+| [E-072](#e-072) | 2026-12-20 | 5.1 | The AWS bootstrap failed on a tag with parentheses | Fixed |
+| [E-073](#e-073) | 2026-12-20 | 5.1 | The AWS bootstrap filled CloudShell's 1 GB home | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -805,3 +807,20 @@ Date: 2026-12-13 · Step: 2.3 · Status: Fixed
 - **Fix**: T-262 uses -450 to pass and -550 to fail; T-263 gives the first version its own earlier download time.
 - **Prevention**: the tests ran before the commit, which is how they were found.
 
+## E-072. The AWS bootstrap failed on a tag with parentheses
+
+Date: 2026-12-20 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: Juan ran `bootstrap.sh` in the new member account (20 December, 15:32 Madrid). The plan showed the 11 expected resources, but applying it failed on the bucket ("InvalidTag: The TagValue you have provided is invalid"), the OIDC provider and the budget (tags may hold only letters, numbers, spaces and `_ . : / = + - @`).
+- **Cause**: the default tag `managed-by` was `terraform (infra/bootstrap)`, with parentheses. The Terraform tests use a mock provider (D-075, T-250), which accepts any tag; only AWS checks the characters.
+- **Fix**: the tag is now `terraform infra/bootstrap`. Juan made the same change in CloudShell and ran the bootstrap again; nothing created by the failed run needed undoing.
+- **Prevention**: T-250 also checks that every tag key and value of the bootstrap uses only the characters AWS accepts, with the tag of this error as a sample that must fail (extension approved by Juan).
+
+## E-073. The AWS bootstrap filled CloudShell's 1 GB home
+
+Date: 2026-12-20 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: running `bootstrap.sh` again after E-072, Terraform stopped before planning: "Error acquiring the state lock ... no space left on device".
+- **Cause**: CloudShell keeps only 1 GB in the home folder. The AWS provider 6.75 is a 178 MB download and about 800 MB unpacked in `.terraform`, next to Terraform itself (about 100 MB) and the clone. I tried the bootstrap on a machine with plenty of disk, never in CloudShell.
+- **Fix**: `bootstrap.sh` sets `TF_DATA_DIR` to a folder in `/tmp`, which CloudShell gives more room and `terraform init` fills again on each run; the state file stays in the bootstrap folder until it moves into the bucket. Juan moved `.terraform` to `/tmp` by hand and ran it again.
+- **Prevention**: the comment in `bootstrap.sh` says why the folder lives in `/tmp`; docs/daily.md tells what to do if CloudShell's home fills.

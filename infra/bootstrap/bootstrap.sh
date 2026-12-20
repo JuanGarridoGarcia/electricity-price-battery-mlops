@@ -17,6 +17,10 @@ REGION="eu-north-1"
 STATE_KEY="terraform/bootstrap.tfstate"
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here"
+# CloudShell's home holds only 1 GB and the AWS provider takes about 800 MB unpacked: Terraform's
+# working folder goes to /tmp, which is larger and is rebuilt by `terraform init` (E-073). The
+# state stays here until it moves into the bucket.
+export TF_DATA_DIR="${TF_DATA_DIR:-/tmp/electricity-battery-tfdata}"
 
 email="${1:-}"
 if [[ -z "$email" ]]; then
