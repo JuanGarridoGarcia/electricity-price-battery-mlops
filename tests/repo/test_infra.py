@@ -65,3 +65,34 @@ def test_t250_every_promise_of_d075_has_a_terraform_test() -> None:
         "expect_failures",
     ):
         assert promise in text, promise
+
+
+# What AWS accepts in a tag key or value (IAM, S3 and Budgets agree): letters, numbers,
+# spaces and _ . : / = + - @. The mock provider of the Terraform tests accepts anything
+# (E-072).
+TAG_TEXT = re.compile(r"[A-Za-z0-9 _.:/=+\-@]*")
+TAG_BLOCK = re.compile(r"\btags\s*=\s*\{(?P<body>[^}]*)\}")
+TAG_PAIR = re.compile(r'^\s*"?(?P<key>[^"=\s]+)"?\s*=\s*"(?P<value>[^"]*)"', re.MULTILINE)
+
+
+def bad_tags(text: str) -> list[str]:
+    """Tag keys and values in a Terraform file that AWS would refuse."""
+    bad = []
+    for block in TAG_BLOCK.finditer(text):
+        for pair in TAG_PAIR.finditer(block["body"]):
+            bad += [t for t in (pair["key"], pair["value"]) if not TAG_TEXT.fullmatch(t)]
+    return bad
+
+
+# T-250
+def test_t250_every_tag_uses_only_what_aws_accepts() -> None:
+    files = sorted(BOOTSTRAP.glob("*.tf"))
+    tagged = [path for path in files if TAG_BLOCK.search(path.read_text())]
+    assert tagged, "the bootstrap has no tags to check"
+    for path in files:
+        assert bad_tags(path.read_text()) == [], path.name
+    # The rule on samples: the tag of E-072 is refused, its fix is accepted.
+    assert bad_tags('tags = {\n  managed-by = "terraform (infra/bootstrap)"\n}') == [
+        "terraform (infra/bootstrap)"
+    ]
+    assert bad_tags('tags = {\n  managed-by = "terraform infra/bootstrap"\n}') == []

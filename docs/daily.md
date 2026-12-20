@@ -40,7 +40,7 @@ The clean and feature tables are rebuilt in each run. Nothing is ever deleted ex
 
 ## 4. Starting it (once, Juan)
 
-1. **Create the AWS member account** (D-071) in AWS Organizations, for example named `electricity-battery`, with an email alias such as `your.address+electricity@gmail.com`. Sign in to it (switch role from the management account).
+1. **Create the AWS member account** (D-071) in AWS Organizations, for example named `electricity-battery`, with an email alias such as `your.address+electricity@gmail.com`. Sign in to it: from the access portal if your user is assigned to it, otherwise by switching role from the management account to `OrganizationAccountAccessRole` (with multi-session on, the menu hides *Switch role*: open `https://signin.aws.amazon.com/switchrole?roleName=OrganizationAccountAccessRole&account=<account id>`). Check the account id at the top right before going on.
 2. **Run the bootstrap** in AWS CloudShell of that account (region eu-north-1):
 
    ```bash
@@ -49,7 +49,7 @@ The clean and feature tables are rebuilt in each run. Nothing is ever deleted ex
    ./bootstrap.sh you@example.com   # the address of the budget alerts
    ```
 
-   It shows the account, asks you to confirm it, installs Terraform if needed, shows the plan, waits for `yes`, creates everything and moves its state into the bucket. Running it again changes nothing.
+   It shows the account, asks you to confirm it, installs Terraform if needed, shows the plan, waits for `yes`, creates everything and moves its state into the bucket. Running it again changes nothing. Terraform's working folder goes to `/tmp`, because CloudShell's home holds only 1 GB and the AWS provider takes about 800 MB (E-073); if a run still stops with "no space left on device", remove `.terraform` from the bootstrap folder and run it again.
 3. **In GitHub** (Settings > Secrets and variables > Actions): the variable `AWS_ACCOUNT_ID` (printed by the bootstrap) and the secrets `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN`. Never paste a token in a chat. Without the ENTSO-E token the flow runs for Spain as usual and reports a problem `download-entsoe` (D-076).
 4. **Seed the state** once: the data history and the calibration history (the champion's backtest forecasts, `electricity-battery daily seed --runs DATA_DIR/backtests`) are prepared as an archive in the project folder; in CloudShell, upload it (Actions > Upload file) and run `tar -xzf state-seed.tar.gz && aws s3 sync state-seed/ s3://electricity-battery-state-<account id>/`. The flow recovers only 7 days, so the archive must be recent.
 5. **Start**: run the workflow by hand once with the slot `evening` (Actions > Daily flow > Run workflow). The first evening fits both forecasters from scratch with their tuning (measured: about 6.5 minutes for the official one and 5 for the fallback on 4 cores, inside the 60 minutes of the evening job). From then on the crons run on their own.
