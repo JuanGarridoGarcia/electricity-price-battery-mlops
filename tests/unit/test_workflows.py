@@ -416,3 +416,53 @@ def test_dependabot_problems_are_detected() -> None:
         "no updates for github-actions",
         "Dependabot may move Python to a new minor version",
     ]
+
+
+# What the daily workflow passes as the trigger of a run (D-078): the clock's input, or
+# GitHub's event (schedule, or workflow_dispatch for a run started by hand).
+CLOCK_TRIGGER = "${{ inputs.trigger == 'clock' && 'clock' || github.event_name }}"
+
+
+def clock_problems(workflow: dict[str, Any]) -> list[str]:
+    """T-271: the clock in AWS can start the slot jobs and be told apart from a run by hand."""
+    problems = []
+    dispatch = triggers(workflow).get("workflow_dispatch") or {}
+    trigger = (dispatch.get("inputs") or {}).get("trigger", {})
+    if trigger.get("type") != "choice" or set(trigger.get("options", [])) != {"manual", "clock"}:
+        problems.append("no input trigger with the choices manual and clock")
+    if trigger.get("default") != "manual":
+        problems.append("a run started from GitHub's page would not count as by hand")
+    for name in ("morning", "evening"):
+        steps = workflow.get("jobs", {}).get(name, {}).get("steps", [])
+        passed = [s.get("env", {}).get("DAILY_TRIGGER") for s in steps if "daily run" in str(s)]
+        if passed != [CLOCK_TRIGGER]:
+            problems.append(f"job {name} does not pass the clock's trigger to the command")
+    return problems
+
+
+# T-271
+def test_the_clock_can_start_the_daily_workflow_and_is_recorded() -> None:
+    from electricity_battery.live import commands
+
+    assert clock_problems(load(DAILY_WORKFLOW)) == []
+    assert "clock" in commands.TRIGGERS
+    assert set(commands.ON_SCHEDULE) == {"schedule", "clock"}
+
+
+# T-271
+def test_clock_problems_are_detected() -> None:
+    run = {"run": "uv run electricity-battery daily run --issues"}
+    sample: dict[str, Any] = {
+        "on": {"workflow_dispatch": {"inputs": {"trigger": {"type": "choice",
+               "options": ["manual", "clock"], "default": "clock"}}}},
+        "jobs": {
+            "morning": {"steps": [{**run, "env": {"DAILY_TRIGGER": CLOCK_TRIGGER}}]},
+            "evening": {"steps": [{**run, "env": {"DAILY_TRIGGER": "${{ github.event_name }}"}}]},
+        },
+    }  # fmt: skip
+    assert clock_problems(sample) == [
+        "a run started from GitHub's page would not count as by hand",
+        "job evening does not pass the clock's trigger to the command",
+    ]
+    del sample["on"]["workflow_dispatch"]["inputs"]
+    assert clock_problems(sample)[0] == "no input trigger with the choices manual and clock"
