@@ -2,16 +2,18 @@
 
 Every day, with nobody watching, the system downloads the data, checks it, forecasts tomorrow's prices, plans the battery before the day-ahead auction closes at 12:00, and later scores its plans in euros. This page says how it runs, where it keeps its state, how it fails and what Juan does once to start it. Decisions D-070 to D-075; tests T-239 to T-256.
 
-## 1. What runs when (Madrid time, D-073)
+## 1. What runs when (Madrid time, D-073, D-078)
 
-| Run | Cron (UTC, both hours) | What it does |
-|---|---|---|
-| Morning, from about 09:35 | `35 7,8 * * *` | Pulls the state; recovers the last 7 days of data; makes the safety plan of tomorrow if the evening failed; waits for 10:00 and makes the **fallback plan** (its inputs retried every 5 minutes until 10:55); waits for 11:00 and makes the **official plan** (REE's forecasts retried every 5 minutes until 11:30); chooses the plan used for tomorrow; pushes the state. |
-| Morning relief, about 10:20 | `20 8,9 * * *` | Leaves at once if the morning ran; does the morning if it never came. |
-| Evening, about 16:05 | `5 14,15 * * *` | After OMIE's prices of tomorrow: recovers data; evaluates the last days in euros (the plan used, every plan made, the baselines and the ceiling); makes the **safety plan** of the day after tomorrow; fits and registers tomorrow's versions of both forecasters (LEAR every day, LightGBM and the network on their weekly day, their tuning every 91 and 28 days); cleans the registry (30 days, D-061). |
-| Keepalive, Mondays | `17 4 * * 1` | Enables the workflow again (section 5). |
+A clock in AWS starts each run at its minute (D-078): EventBridge Scheduler, in Madrid time, starts a small Lambda function that asks GitHub to run the workflow (`workflow_dispatch` with the input `trigger = clock`). GitHub's own crons stay as a spare: they came hours late or not at all (E-074).
 
-GitHub reads crons in UTC and Spain moves its clocks, so each cron names both UTC hours; the command looks at the Madrid clock and the run that falls outside its slot (morning 09:00 to 12:00, evening from 15:45) does nothing (T-246). Runs are often a few minutes late; minute 0 is avoided because GitHub delays it most. Two runs never touch the state at once: a run waits for the one before it (concurrency group `daily-state`), none is cancelled.
+| Run | Clock (Madrid) | Spare cron (UTC, both hours) | What it does |
+|---|---|---|---|
+| Morning, from 09:35 | 09:35 | `35 7,8 * * *` | Pulls the state; recovers the last 7 days of data; makes the safety plan of tomorrow if the evening failed; waits for 10:00 and makes the **fallback plan** (its inputs retried every 5 minutes until 10:55); waits for 11:00 and makes the **official plan** (REE's forecasts retried every 5 minutes until 11:30); chooses the plan used for tomorrow; pushes the state. |
+| Morning relief, 10:20 | 10:20 | `20 8,9 * * *` | Leaves at once if the morning ran; does the morning if it never came. |
+| Evening, 16:05 | 16:05 | `5 14,15 * * *` | After OMIE's prices of tomorrow: recovers data; evaluates the last days in euros (the plan used, every plan made, the baselines and the ceiling); makes the **safety plan** of the day after tomorrow; fits and registers tomorrow's versions of both forecasters (LEAR every day, LightGBM and the network on their weekly day, their tuning every 91 and 28 days); cleans the registry (30 days, D-061). |
+| Keepalive, Mondays | 06:17 | `17 4 * * 1` | Enables the workflow again (section 5). |
+
+GitHub reads crons in UTC and Spain moves its clocks, so each cron names both UTC hours; the command looks at the Madrid clock and the run that falls outside its slot (morning 09:00 to 12:00, evening from 15:45) does nothing (T-246), and a run whose work is done does nothing either: a late cron after the clock's run changes nothing. The clock's schedules are in `Europe/Madrid` and follow the clock changes themselves. Two runs never touch the state at once: a run waits for the one before it (concurrency group `daily-state`), none is cancelled.
 
 A plan uses only what was known at its hour (D-032), so a run that starts late makes the same plan as a punctual one (T-245). A morning that starts after 12:00 makes no plan: a plan made then would miss the auction.
 
@@ -43,22 +45,33 @@ The clean and feature tables are rebuilt in each run. Nothing is ever deleted ex
 1. **Create the AWS member account** (D-071) in AWS Organizations, for example named `electricity-battery`, with an email alias such as `your.address+electricity@gmail.com`. Sign in to it: from the access portal if your user is assigned to it, otherwise by switching role from the management account to `OrganizationAccountAccessRole` (with multi-session on, the menu hides *Switch role*: open `https://signin.aws.amazon.com/switchrole?roleName=OrganizationAccountAccessRole&account=<account id>`). Check the account id at the top right before going on.
 2. **Run the bootstrap** in AWS CloudShell of that account (region eu-north-1):
 
+   First store the clock's GitHub token (D-078). In GitHub: Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token; name `electricity-battery-clock`, expiration *No expiration*, only the repository `electricity-price-battery-mlops`, repository permission *Actions: Read and write* (GitHub adds *Metadata: Read-only*). Then in CloudShell, pasting the token at the silent prompt of `read`:
+
+   ```bash
+   read -rs GH_TOKEN
+   aws ssm put-parameter --region eu-north-1 --name /electricity-battery/github-token --type SecureString --value "$GH_TOKEN"
+   unset GH_TOKEN
+   ```
+
+   Then:
+
    ```bash
    git clone https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops
    cd electricity-price-battery-mlops/infra/bootstrap
-   ./bootstrap.sh you@example.com   # the address of the budget alerts
+   ./bootstrap.sh you@example.com   # the address of the budget alerts and the clock's alarm
    ```
 
-   It shows the account, asks you to confirm it, installs Terraform if needed, shows the plan, waits for `yes`, creates everything and moves its state into the bucket. Running it again changes nothing. Terraform's working folder goes to `/tmp`, because CloudShell's home holds only 1 GB and the AWS provider takes about 800 MB (E-073); if a run still stops with "no space left on device", remove `.terraform` from the bootstrap folder and run it again.
+   It shows the account, asks you to confirm it, installs Terraform if needed, shows the plan, waits for `yes`, creates everything and moves its state into the bucket. It stops before changing anything if the token is not stored. Running it again changes nothing; after a change of `infra/bootstrap`, run it again from an up-to-date clone (`git pull`). AWS then emails the address once to confirm the clock's alarm: confirm it. Terraform's working folder goes to `/tmp`, because CloudShell's home holds only 1 GB and the AWS provider takes about 800 MB (E-073); if a run still stops with "no space left on device", remove `.terraform` from the bootstrap folder and run it again.
 3. **In GitHub** (Settings > Secrets and variables > Actions): the variable `AWS_ACCOUNT_ID` (printed by the bootstrap) and the secrets `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN`. Never paste a token in a chat. Without the ENTSO-E token the flow runs for Spain as usual and reports a problem `download-entsoe` (D-076).
 4. **Seed the state** once: the data history and the calibration history (the champion's backtest forecasts, `electricity-battery daily seed --runs DATA_DIR/backtests`) are prepared as an archive in the project folder; in CloudShell, upload it (Actions > Upload file) and run `tar -xzf state-seed.tar.gz && aws s3 sync state-seed/ s3://electricity-battery-state-<account id>/`. The flow recovers only 7 days, so the archive must be recent.
-5. **Start**: run the workflow by hand once with the slot `evening` (Actions > Daily flow > Run workflow). The first evening fits both forecasters from scratch with their tuning (measured: about 6.5 minutes for the official one and 5 for the fallback on 4 cores, inside the 60 minutes of the evening job). From then on the crons run on their own.
+5. **Start**: run the workflow by hand once with the slot `evening` (Actions > Daily flow > Run workflow). The first evening fits both forecasters from scratch with their tuning (measured: about 6.5 minutes for the official one and 5 for the fallback on 4 cores, inside the 60 minutes of the evening job). From then on the clock starts the runs on its own.
 
 ## 5. Watching it
 
 - `make daily-report` (or `electricity-battery daily report --days 7` on a copy of `live/`) lists the last days: plan used, euros, capture rate, and runs not started by the schedule. Step 5.1 is done when it accepts seven days in a row (T-256).
-- Open issues titled `[daily flow]` are the problems of now; the run records are in `live/runs/`.
-- **The 60-day rule**: GitHub turns off scheduled workflows of a public repository after 60 days without activity. The weekly keepalive enables the workflow through the API, the method the widely used keepalive-workflow action uses by default; GitHub's documentation does not say that this restarts the count, so it is checked once: about 60 days after the last commit, the Actions page should not show "This scheduled workflow is disabled". If it ever does, enabling it there (one click) restarts it.
+- Open issues titled `[daily flow]` are the problems of now; the run records are in `live/runs/`, each with who started it (`clock`, `schedule`, or by hand).
+- **The clock**: if its function fails (a revoked or expired token, GitHub refusing) or the scheduler gives up, AWS emails the address of the budget (alarms `electricity-battery-clock-failed` and `-dropped`); the function's log is `/aws/lambda/electricity-battery-clock` in CloudWatch (eu-north-1). A new token goes into the same parameter with `aws ssm put-parameter ... --overwrite`.
+- **The 60-day rule**: GitHub turns off scheduled workflows of a public repository after 60 days without activity. The clock enables the workflow through the API every Monday (the keepalive cron is a spare), the method the widely used keepalive-workflow action uses by default; GitHub's documentation does not say that this restarts the count, so it is checked once: about 60 days after the last commit, the Actions page should not show "This scheduled workflow is disabled". If it ever does, enabling it there (one click) restarts it.
 
 ## 6. Running it elsewhere
 

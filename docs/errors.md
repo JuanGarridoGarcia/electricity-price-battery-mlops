@@ -83,6 +83,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-071](#e-071) | 2026-12-13 | 2.3 | Two new tests of France expected the wrong thing at first | Fixed |
 | [E-072](#e-072) | 2026-12-20 | 5.1 | The AWS bootstrap failed on a tag with parentheses | Fixed |
 | [E-073](#e-073) | 2026-12-20 | 5.1 | The AWS bootstrap filled CloudShell's 1 GB home | Fixed |
+| [E-074](#e-074) | 2026-12-21 | 5.1 | GitHub's crons came hours late or never: no morning run of the daily flow arrived | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -826,3 +827,13 @@ Date: 2026-12-20 · Step: 5.1 · Status: Fixed
 - **Cause**: CloudShell keeps only 1 GB in the home folder. The AWS provider 6.75 is a 178 MB download and about 800 MB unpacked in `.terraform`, next to Terraform itself (about 100 MB) and the clone. I tried the bootstrap on a machine with plenty of disk, never in CloudShell.
 - **Fix**: `bootstrap.sh` sets `TF_DATA_DIR` to a folder in `/tmp`, which CloudShell gives more room and `terraform init` fills again on each run; the state file stays in the bootstrap folder until it moves into the bucket. Juan moved `.terraform` to `/tmp` by hand and ran it again.
 - **Prevention**: the comment in `bootstrap.sh` says why the folder lives in `/tmp`; docs/daily.md tells what to do if CloudShell's home fills.
+
+<a id="e-074"></a>
+## E-074. GitHub's crons came hours late or never: no morning run of the daily flow arrived
+
+Date: 2026-12-21 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: on the first morning after the start (21 December), no run of the daily flow began: none of the morning crons (09:35 and 10:20, two UTC hours each) came, so no forecast plan was made for 22 December and the safety plan is used. The run history showed it was not new: since 12 December only about 3 of the 6 or 7 crons a day arrived, between 15 minutes and more than 3 hours late (the 16:05 run of 20 December came at 19:13), no morning cron ever arrived and neither did the Monday keepalive.
+- **Cause**: GitHub runs scheduled workflows on a best-effort basis: its documentation says they may be delayed or dropped under load, and a dropped run fails silently. D-073 relied on them with margins of minutes, and I only checked that late runs were dropped or did no harm, not that runs came at all. The week of skipped runs before AWS was set up (E-067) already showed the pattern, and I did not look at the hours.
+- **Fix**: D-078: a clock in AWS (EventBridge Scheduler and a Lambda function) starts the workflow through GitHub's API at its minute; the crons stay as a spare. Until it was in place, the morning run of 22 December was started by hand.
+- **Prevention**: an alarm emails Juan if the clock fails; T-270 checks the clock's hours against the slots; and the run records say who started each run (`clock`, `schedule` or by hand), so the daily report shows when the clock did not do its job.

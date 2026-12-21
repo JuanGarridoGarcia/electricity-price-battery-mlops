@@ -14,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phases F0 (framing), F1 (foundations), F2 (data), F3 (forecasting: backtest, classical models, a neural network, calibration, model tests and the [registry](docs/registry.md)) and F4 (decision: the battery optimiser, baseline strategies, every forecast in euros and the promotion rules, with the first champion measured once on the test period at 94.0 % of perfect foresight) are done. Phase F5 (production) is under way: step 5.1, the [daily flow](docs/daily.md) that runs on GitHub Actions with its state in a private S3 bucket, is in review. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phases F0 (framing), F1 (foundations), F2 (data), F3 (forecasting: backtest, classical models, a neural network, calibration, model tests and the [registry](docs/registry.md)) and F4 (decision: the battery optimiser, baseline strategies, every forecast in euros and the promotion rules, with the first champion measured once on the test period at 94.0 % of perfect foresight) are done. Phase F5 (production) is under way: step 5.1, the [daily flow](docs/daily.md) that runs on GitHub Actions with its state in a private S3 bucket, started by a clock in AWS, is running live for its week of acceptance. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|

@@ -7,14 +7,16 @@
 #   ./bootstrap.sh you@example.com     # the address of the budget alerts
 #
 # It installs Terraform if CloudShell lacks it, shows the plan and waits for "yes", creates
-# the bucket, GitHub's login, the role and the budget, and then moves Terraform's own state
-# into the bucket (terraform/bootstrap.tfstate, out of the role's reach). Running it again
-# changes nothing. No key or token is created or printed.
+# the bucket, GitHub's login, the role, the budget and the clock (D-078), and then moves
+# Terraform's own state into the bucket (terraform/bootstrap.tfstate, out of the role's
+# reach). Running it again changes nothing. No key or token is created or printed; the
+# clock's GitHub token is stored by hand before (docs/daily.md).
 set -euo pipefail
 
 TERRAFORM_VERSION="1.17.3"
 REGION="eu-north-1"
 STATE_KEY="terraform/bootstrap.tfstate"
+TOKEN_PARAMETER="/electricity-battery/github-token"
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here"
 # CloudShell's home holds only 1 GB and the AWS provider takes about 800 MB unpacked: Terraform's
@@ -66,6 +68,16 @@ else
   terraform init -input=false
 fi
 
+# The clock (D-078) reads a GitHub token that Juan stores by hand: without it, it would fail
+# at its first hour. Only the parameter's name is read here, never its value.
+if ! aws ssm describe-parameters --region "$REGION" \
+  --parameter-filters "Key=Name,Values=${TOKEN_PARAMETER}" \
+  --query 'Parameters[0].Name' --output text | grep -qx "$TOKEN_PARAMETER"; then
+  echo "Stopped: the clock's GitHub token is not in SSM (${TOKEN_PARAMETER})."
+  echo "Store it first as docs/daily.md says (section 4), then run this again."
+  exit 1
+fi
+
 terraform apply -var "budget_email=${email}"
 
 if [[ ! -f backend.tf ]]; then
@@ -80,3 +92,4 @@ echo "  - the variable AWS_ACCOUNT_ID = $(terraform output -raw account_id)"
 echo "  - the secret ESIOS_API_TOKEN (your ESIOS token; never paste it in a chat)"
 echo "  - the secret ENTSOE_API_TOKEN (your ENTSO-E token; never paste it in a chat)"
 echo "Then seed the bucket and start the flow as docs/daily.md says."
+echo "AWS sends a message to ${email} to confirm the clock's alarm (D-078): open it and confirm."

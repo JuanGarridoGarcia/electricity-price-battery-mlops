@@ -90,6 +90,7 @@ Rules (tests T-36 to T-38):
 | [D-075](#d-075) | 2026-12-11 | 5.1 | The AWS side is created once with Terraform from CloudShell, with a 1 $ budget before credits (C-16, part 2) | Active |
 | [D-076](#d-076) | 2026-12-13 | 2.3 | France's knowledge hours: the measured publication calendar plus a margin | Active |
 | [D-077](#d-077) | 2026-12-13 | 2.3 | France's demand forecast for D+1 only from our own download; its history is not used | Active |
+| [D-078](#d-078) | 2026-12-21 | 5.1 | A clock in AWS starts the daily workflow at its hour; GitHub's crons stay as a spare | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -942,3 +943,13 @@ Date: 2026-12-13 · Step: 2.3 · Status: Active
 - **Why**: Juan chose C (13 December 2026): no leakage now, and after some months our own archive of the morning version can be measured in euros.
 - **Consequences**: a third way of setting knowledge times in the clean table, "download only" (`Known.DOWNLOAD`). The series is late if not downloaded by 10:00 on X - 1. Tests T-265 and T-267.
 
+<a id="d-078"></a>
+## D-078. A clock in AWS starts the daily workflow at its hour; GitHub's crons stay as a spare
+
+Date: 2026-12-21 · Step: 5.1 · Status: Active
+
+- **Context**: the daily flow was started by GitHub's crons (D-073). Live, they were not a clock (E-074): from 12 to 21 December about 3 of the 6 or 7 crons a day arrived, between 15 minutes and more than 3 hours late, and no morning run ever arrived, so 22 December was left to the safety plan. GitHub's documentation says scheduled runs may be delayed or dropped under load, and a drop raises no error. A run asked through GitHub's API (`workflow_dispatch`) started within seconds (20 December).
+- **Decision**: A. EventBridge Scheduler, in the project's AWS account and in Madrid time (`Europe/Madrid`, clock changes included), starts a small AWS Lambda function at 09:35 (morning), 10:20 (relief) and 16:05 (evening), and on Mondays at 06:17. The function (`src/electricity_battery/live/dispatch.py`, standard library only, Python 3.14) asks GitHub to run `daily.yml` on `main` with the slot and the input `trigger = clock`, or, on Mondays, enables the workflow again (in place of the keepalive cron, which never arrived either). It reads a fine-grained GitHub token, limited to this repository and to Actions (read and write), with no expiry, from SSM Parameter Store (`/electricity-battery/github-token`, SecureString); Juan stores it by hand, so its value never passes through Terraform or its state. The function may read only that parameter and write its own log; the scheduler may only start the function. GitHub failing is tried 3 times within the function, then again by Lambda and the scheduler within 20 minutes; any failure sends an email (CloudWatch alarm, SNS) to the address of the budget. All of it is in the bootstrap (`infra/bootstrap/clock.tf`), which stops if the token is not stored yet. GitHub's crons stay as a spare: a late one is dropped by the command or finds its work done. Runs of the clock count as on schedule in the acceptance report (T-256).
+- **Alternatives**: B, the same with a GitHub App instead of a personal token (no personal token to expire, but more pieces: the app, its private key and a cryptography library in the function to sign); C, a free external cron service calling GitHub (nothing to build in AWS, but the token lives with a third party with no guarantee); D, keep GitHub's crons and add more lines (no work, but with what was measured almost every day would end on the safety plan).
+- **Why**: Juan chose A (21 December 2026): on time, free and without maintenance, with the account and the bootstrap already in place. Cost: about 95 invocations a month against 14 million free for Scheduler; the function, the SSM standard parameter, two alarms and the emails are inside AWS's free tiers; the 1 $ budget stays.
+- **Consequences**: Juan creates the token, stores it in CloudShell and runs the bootstrap again (docs/daily.md, section 4), and confirms AWS's email for the alarm once. The token belongs to Juan's account: if it is revoked, the alarm says so on the next hour. The workflow gains the input `trigger` (default `manual`, so a run started from GitHub's page still counts by hand). Tests T-269 to T-271; T-250 and T-256 extended.

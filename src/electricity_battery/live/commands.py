@@ -18,7 +18,8 @@ from electricity_battery.live.remote import remote_from
 from electricity_battery.live.state import LiveStore
 from electricity_battery.registry.forecaster import FORECASTERS
 
-TRIGGERS = ("schedule", "workflow_dispatch", "manual", "test")
+TRIGGERS = ("schedule", "clock", "workflow_dispatch", "manual", "test")
+ON_SCHEDULE = ("schedule", "clock")  # T-256: GitHub's crons and the clock in AWS (D-078)
 ON_TIME = ("official", "fallback")  # T-256: a day counts when a forecast plan was used
 
 
@@ -143,7 +144,8 @@ def report(live: LiveStore, today: date, days: int) -> tuple[pl.DataFrame, bool]
         by_hand = [
             r["run_id"]
             for r in runs
-            if r["decision_day"] in (decision, day.isoformat()) and r.get("trigger") != "schedule"
+            if r["decision_day"] in (decision, day.isoformat())
+            and r.get("trigger") not in ON_SCHEDULE
         ]
         rows.append(
             {

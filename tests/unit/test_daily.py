@@ -577,7 +577,9 @@ def test_the_safety_plan_is_the_7_day_mean_of_step_4_2(data_dir: Path) -> None:
 # ---------------------------------------------------------------- T-256
 
 
-def fake_week(live: LiveStore, first: date, by_hand: date | None = None) -> None:
+def fake_week(
+    live: LiveStore, first: date, by_hand: date | None = None, by_clock: bool = False
+) -> None:
     for k in range(7):
         day = first + timedelta(days=k)
         live.save_choice(day, {"delivery_day": day.isoformat(), "used": "official"})
@@ -587,7 +589,8 @@ def fake_week(live: LiveStore, first: date, by_hand: date | None = None) -> None
             {},
         )
         decision = day - timedelta(days=1)
-        trigger = "workflow_dispatch" if day == by_hand else "schedule"
+        on_time = "clock" if by_clock and k % 2 else "schedule"  # the clock of D-078 too
+        trigger = "workflow_dispatch" if day == by_hand else on_time
         live.save_run(f"r{k}", {"run_id": f"r{k}", "decision_day": decision.isoformat(),
                                 "trigger": trigger})  # fmt: skip
 
@@ -599,6 +602,10 @@ def test_the_week_report_accepts_seven_days_without_intervention(tmp_path: Path)
     frame, accepted = commands.report(live, date(2026, 12, 26), 7)
     assert accepted
     assert frame.height == 7
+    # Runs started by the clock in AWS (D-078) are on schedule too, mixed with the crons.
+    clock = LiveStore(tmp_path / "clock")
+    fake_week(clock, date(2026, 12, 20), by_clock=True)
+    assert commands.report(clock, date(2026, 12, 26), 7)[1]
 
 
 # T-256
@@ -606,6 +613,10 @@ def test_the_week_report_refuses_a_run_by_hand_or_a_missing_day(tmp_path: Path) 
     live = LiveStore(tmp_path)
     fake_week(live, date(2026, 12, 20), by_hand=date(2026, 12, 23))
     assert not commands.report(live, date(2026, 12, 26), 7)[1]
+    # A run started by hand from GitHub's page counts by hand even in a week of the clock.
+    mixed = LiveStore(tmp_path / "mixed")
+    fake_week(mixed, date(2026, 12, 20), by_hand=date(2026, 12, 24), by_clock=True)
+    assert not commands.report(mixed, date(2026, 12, 26), 7)[1]
     other = LiveStore(tmp_path / "other")
     fake_week(other, date(2026, 12, 20))
     assert not commands.report(other, date(2026, 12, 27), 7)[1]  # the 27th is missing
