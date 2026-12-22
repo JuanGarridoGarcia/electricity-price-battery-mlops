@@ -96,6 +96,8 @@ Rules (tests T-36 to T-38):
 | [D-081](#d-081) | 2026-12-22 | 5.2 | The charts are SVG drawn by our own code, with a small script of our own for the hover | Active |
 | [D-082](#d-082) | 2026-12-22 | 5.3 | Each merge publishes a checked image to GHCR, and the daily flow runs inside it | Active |
 | [D-083](#d-083) | 2026-12-22 | 5.3 | Image versions: `sha-<7>` and `<date>-<7>` that never move, and `main` for the last checked one | Active |
+| [D-084](#d-084) | 2026-12-22 | 5.1 | The morning's time limit counts only its own work; downloads have their own limit of 45 minutes | Active |
+| [D-085](#d-085) | 2026-12-22 | 5.3 | Vulnerabilities with no fix in Python libraries: dated exceptions, as D-021 | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1013,3 +1015,25 @@ Date: 2026-12-22 · Step: 5.3 · Status: Active
 - **Alternatives**: B, semantic versions (`v0.5.0`) published when Juan creates a git tag (clear names, but a step by hand for every deployment); C, a date version only (`2026.12.22-b2b4df2`; readable, but its own format to keep); D, A plus optional semantic tags at milestones (`v0.5.0` at the end of F5; more code, a command by Juan for each).
 - **Why**: Juan chose A and asked for the date in the name (22 December 2026): automatic, tied to its commit, and readable at a glance. Milestone names can still come in F8 without changing this.
 - **Consequences**: two merges on the same day differ by their seven characters. The date is the commit's in Madrid, not the build's, so the same commit always has the same name. GHCR keeps every version (free for public packages); the libraries' layer is shared (D-059), so while the libraries do not change each new one adds only a few megabytes.
+
+<a id="d-084"></a>
+## D-084. The morning's time limit counts only its own work; downloads have their own limit of 45 minutes
+
+Date: 2026-12-22 · Step: 5.1 · Status: Active
+
+- **Context**: T-252 raised the problem `compute-time` when a morning's work, waits for the plan hours left out, took more than 20 minutes. The first morning started by the clock (22 December) went over it (E-080) with both plans on time: almost all of it was waiting for ENTSO-E (about 24 s a request, with answers 599 and 527 retried). A limit that fires on a slow server says nothing about our code, and an issue that repeats for no fault of ours teaches to ignore issues.
+- **Decision**: A. The run measures apart the time spent in the downloads of the sources (each load, its retries included) and records three times: `waited_seconds`, `download_seconds` and `compute_seconds` (the rest). `compute-time` counts only the computing (limit 20 minutes, as before). A new problem `download-time` fires when a morning spends more than 45 minutes downloading, and says how long it took and from which sources. Each issue closes on its own once a morning is back under its limit.
+- **Alternatives**: B, raise the limit to 30 minutes (one line, but it mixes our work with the network's and fires again on a slower day); C, ask ENTSO-E only for the days still missing instead of the last 7 (fewer requests, but a revised value of an earlier day would be missed, and the limit would still count the network); D, leave it and close the issue by hand (no code, but a recurring false alarm and work for Juan, against D-061).
+- **Why**: Juan chose A (22 December 2026): each limit measures one thing, so an issue names its real cause. 45 minutes leaves room for a slow morning (22 December took about 22 minutes in all, downloads included) and still fires long before a download could put the 12:00 deadline at risk.
+- **Consequences**: a slow source no longer marks the run as failed unless it takes more than 45 minutes; the waits of a client's retries count as download, not as work. The record of each run shows the three times, so a source that gets slower can be followed day by day. T-252 changed and T-290 added (approved by Juan on 22 December 2026).
+
+<a id="d-085"></a>
+## D-085. Vulnerabilities with no fix in Python libraries: dated exceptions, as D-021
+
+Date: 2026-12-22 · Step: 5.3 · Status: Active
+
+- **Context**: D-021 says what to do with vulnerabilities of the base image (Debian), not with those of Python libraries. On 22 December 2026 two had no fixed version: LightGBM 4.7.0 (CVE-2026-92786, an out-of-bounds write when a crafted text model is parsed for SHAP contributions; Trivy and pip-audit) and Pillow 13.0.0 (CVE-2026-137940, a crash in an ImageMath divide with a crafted TIFF; pip-audit). They block neither a merge nor the delivery (T-289), but the weekly scan would stay red every Monday (E-082).
+- **Decision**: A. The same rule as D-021: each one gets an exception with its reason that expires within 60 days (3 weeks here), in `.trivyignore.yaml` and in a new `.pip-audit-ignore.yaml`. `make audit` passes pip-audit only the exceptions in force, so an expired one counts again. Each exception names the library and its exact locked version; one whose version is no longer in `uv.lock` is stale and a test says so. In Trivy a library's exception is limited to that package by its purl, so the same id elsewhere still counts.
+- **Alternatives**: B, leave the scans red until a fix comes (nothing to change, but a permanent red hides any new finding and teaches to ignore the e-mail, as E-082 showed); C, remove the libraries (impossible without redoing work: LightGBM is part of the champion and Pillow comes with MLflow through matplotlib).
+- **Why**: Juan chose A (22 December 2026): the scan goes back to green, so a red means something new, and every exception is reviewed on expiry. Trivy is not blinded: the delivery's summary still lists every finding (T-289). The system loads only the models it trained itself, from its own private bucket, and never opens an image.
+- **Consequences**: two lists of exceptions, both checked by T-33 (reason and expiry) and T-291 (locked version, only live ones applied, Trivy scoped by package). Cost zero.

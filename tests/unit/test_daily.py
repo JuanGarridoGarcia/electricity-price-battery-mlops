@@ -18,7 +18,7 @@ from electricity_battery.battery.baselines import run_baselines
 from electricity_battery.battery.optimiser import plan_days
 from electricity_battery.clean.table import read_clean
 from electricity_battery.ingest import pipeline
-from electricity_battery.ingest.sources import SourceError
+from electricity_battery.ingest.sources import Response, SourceError
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.live import alerts, commands, daily, remote, slots, state
 from electricity_battery.live.state import LiveStore
@@ -531,7 +531,7 @@ def test_every_run_leaves_its_record(data_dir: Path, monkeypatch: pytest.MonkeyP
     record = morning(data_dir, D, trigger="workflow_dispatch")
     for key in ("run_id", "slot", "trigger", "commit", "decision_day", "started_at",
                 "ended_at", "steps", "data_version", "model_versions", "plan_used",
-                "waited_seconds", "compute_seconds"):  # fmt: skip
+                "waited_seconds", "download_seconds", "compute_seconds"):  # fmt: skip
         assert key in record, key
     assert record["trigger"] == "workflow_dispatch"
     assert record["plan_used"]["used"] == "official"
@@ -541,6 +541,70 @@ def test_every_run_leaves_its_record(data_dir: Path, monkeypatch: pytest.MonkeyP
     assert "compute-time" in record["problems"]
     saved = LiveStore(data_dir).runs()
     assert saved[-1]["run_id"] == record["run_id"]
+
+
+# ---------------------------------------------------------------- T-290 (D-084)
+
+
+def slow_morning(
+    data_dir: Path,
+    issues: ls.FakeIssues,
+    first_answer_s: float = 0.0,
+    entsoe_failures: int = 0,
+    retry_wait_s: float = 0.0,
+) -> dict[str, Any]:
+    """A morning of D whose sources are slow: the first answer takes `first_answer_s`, and
+    the first `entsoe_failures` requests to ENTSO-E fail and are retried after
+    `retry_wait_s`. Only downloads move the fake clock: the run's own work takes no time."""
+    from dataclasses import replace
+
+    clock = ls.FakeClock(ls.madrid(D, 9, 35))
+    world = ls.World(clock)
+    answer = world.get
+    seen = {"requests": 0, "failed": 0}
+
+    def get(url: str, headers: dict[str, str]) -> Response:
+        seen["requests"] += 1
+        if seen["requests"] == 1:
+            clock.sleep(first_answer_s)
+        if url.startswith("https://web-api.tp.entsoe.eu/") and seen["failed"] < entsoe_failures:
+            seen["failed"] += 1
+            return Response(503, b"")
+        return answer(url, headers)
+
+    def clients(sources: tuple[str, ...]) -> pipeline.Clients:
+        made = world.clients(sources)
+        if made.entsoe is not None:
+            made.entsoe.sleep = clock.sleep
+            made.entsoe.waits_s = (retry_wait_s,) * 3
+        return made
+
+    setattr(world, "get", get)  # noqa: B010 - the clients call world.get
+    settings = ls.settings(data_dir, clock, world, issues=issues)
+    return daily.run(replace(settings, clients=clients))
+
+
+# T-290
+def test_downloads_have_their_own_limit_and_never_count_as_computing(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    issues = ls.FakeIssues()
+    # Two failed requests to ENTSO-E, each retried 24 minutes later: 48 minutes downloading.
+    retried = slow_morning(data_dir, issues, entsoe_failures=2, retry_wait_s=24 * 60)
+    assert retried["download_seconds"] >= 48 * 60
+    assert retried["compute_seconds"] < daily.COMPUTE_BUDGET_S  # retries are no computing
+    assert "compute-time" not in retried["problems"]
+    message = retried["problems"]["download-time"]
+    assert "48 min" in message
+    assert "over 45" in message
+    assert "entsoe" in message
+    assert "esios" in message
+    assert "download-time" in issues.open_issues()
+    # A slow answer of 30 minutes: under the limit, and still no computing.
+    slow = slow_morning(data_dir, issues, first_answer_s=30 * 60)
+    assert 30 * 60 <= slow["download_seconds"] < 45 * 60
+    assert slow["compute_seconds"] < daily.COMPUTE_BUDGET_S
+    assert {"compute-time", "download-time"}.isdisjoint(slow["problems"])
+    assert "download-time" not in issues.open_issues()  # closed on its own
 
 
 # ---------------------------------------------------------------- T-253

@@ -62,7 +62,8 @@ from electricity_battery.registry import store as registry
 log = logging.getLogger(__name__)
 
 FEATURES_FROM = date(2019, 1, 1)  # the first decision day the recipes train on (D-051)
-COMPUTE_BUDGET_S = 20 * 60  # T-252: the morning's own work, waits left out
+COMPUTE_BUDGET_S = 20 * 60  # T-252: the morning's own work, waits and downloads left out
+DOWNLOAD_BUDGET_S = 45 * 60  # T-290 (D-084): the morning's time spent downloading
 ACTOR = "daily flow"
 CALIBRATION_WINDOW = 182  # D-069
 IMAGE_PULL = "image-pull"  # T-288: the workflow could not pull the published image (step 5.3)
@@ -117,6 +118,10 @@ class Run:
         self.problems: dict[str, str] = {}
         self.checked: set[str] = set()
         self.waited = 0.0
+        # D-084: the time spent downloading (answers and retries of the sources), and from
+        # which sources; neither is the run's own work.
+        self.downloading = 0.0
+        self.downloaded_from: set[str] = set()
         self.versions: dict[str, Any] = {}
         self.data_version: str | None = None
         # What this run already validated and built, for the retries that download nothing
@@ -183,7 +188,8 @@ class Run:
             "ended_at": ended.isoformat(),
             "seconds": round(total, 1),
             "waited_seconds": round(self.waited, 1),
-            "compute_seconds": round(max(0.0, total - self.waited), 1),
+            "download_seconds": round(self.downloading, 1),
+            "compute_seconds": round(max(0.0, total - self.waited - self.downloading), 1),
             "steps": [s.__dict__ for s in self.steps],
             "problems": dict(sorted(self.problems.items())),
             "data_version": self.data_version,
@@ -238,15 +244,20 @@ class Run:
                 self.checked.add("download-entsoe")
                 sources = tuple(s for s in sources if not s.startswith("entsoe"))
                 clients = self.s.clients(sources)
-            loaded = pipeline.load(
-                self.store,
-                clients,
-                first,
-                last,
-                sources,
-                now=self.clock.now,
-                skip_unchanged=True,
-            )
+            before = self.clock.now()
+            try:
+                loaded = pipeline.load(
+                    self.store,
+                    clients,
+                    first,
+                    last,
+                    sources,
+                    now=self.clock.now,
+                    skip_unchanged=True,
+                )
+            finally:
+                self.downloading += max(0.0, (self.clock.now() - before).total_seconds())
+                self.downloaded_from.update(pipeline.source_names(sources))
             changed = loaded.downloads > 0
             parts.append(f"{loaded.downloads} downloads, {loaded.unchanged} unchanged")
             for item in loaded.failures:
@@ -519,11 +530,18 @@ def morning(r: Run) -> None:
     )
     r.step("fr-capacity", lambda: r.border_capacity(tomorrow))
     r.step("choose", lambda: r.choose(tomorrow))
-    compute = (r.clock.now() - r.started).total_seconds() - r.waited
+    compute = (r.clock.now() - r.started).total_seconds() - r.waited - r.downloading
     r.checked.add("compute-time")
     if compute > COMPUTE_BUDGET_S:
         r.problems["compute-time"] = (
             f"The morning's own work took {compute / 60:.0f} min, over {COMPUTE_BUDGET_S // 60}"
+            " (waits and downloads left out)"
+        )
+    r.checked.add("download-time")
+    if r.downloading > DOWNLOAD_BUDGET_S:
+        r.problems["download-time"] = (
+            f"The morning spent {r.downloading / 60:.0f} min downloading, over "
+            f"{DOWNLOAD_BUDGET_S // 60} (from {', '.join(sorted(r.downloaded_from))})"
         )
 
 
