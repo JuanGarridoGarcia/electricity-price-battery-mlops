@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<meta name="description" content="A forecast of the Spanish day-ahead electricity price and a simulated battery that trades on it, measured in euros every day.">
+<link rel="stylesheet" href="{{ root }}assets/site.css">
+<script src="{{ root }}assets/site.js" defer></script>
+</head>
+<body>
+<header>
+<p class="muted"><a href="{{ root }}index.html">Electricity price and battery</a> · <a href="{{ repository }}">source code</a> · <a href="{{ root }}api/v1/index.json">API</a></p>
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+<footer>
+<h2>Sources and terms</h2>
+<ul>
+<li>Day-ahead prices: <a href="https://www.omie.es/">OMIE</a> (Operador del Mercado Ibérico de Energía), cited as its terms ask.</li>
+<li>Forecasts of demand, wind and solar: <a href="https://www.esios.ree.es/">Red Eléctrica de España (REE), ESIOS</a>, used for a non-commercial purpose; this page shows only our own results computed from them, never REE's series. Data last updated {{ updated }}.</li>
+<li>Gas price: <a href="https://www.mibgas.es/">MIBGAS</a>.</li>
+<li>France: <a href="https://transparency.entsoe.eu/">ENTSO-E Transparency Platform</a>.</li>
+</ul>
+<p><strong>The battery is simulated:</strong> no energy is bought or sold. This page is a public demonstration of a personal project, not investment advice. Times are in Madrid time.</p>
+<p>Made by the daily flow from its saved results; see the <a href="{{ repository }}/blob/main/docs/model_card.md">model card</a> and the <a href="{{ repository }}/blob/main/docs/daily.md">daily flow</a>.</p>
+</footer>
+</body>
+</html>

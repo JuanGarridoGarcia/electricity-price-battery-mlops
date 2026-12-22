@@ -13,8 +13,12 @@ RAW_DATA = re.compile(
     r"|\.(csv|parquet|feather|json|jsonl|xlsx|xls|zip|gz|bz2|xz|7z)$",  # data formats
     flags=re.IGNORECASE,
 )
-# Files in a data format that hold no source data, each with its reason. Empty today.
-ALLOWED: dict[str, str] = {}
+# Files in a data format that hold no source data, each with its reason (approved by Juan).
+ALLOWED: dict[str, str] = {
+    # 22 Dec 2026, step 5.2 (D-080, T-276): euros per day and strategy of the test year,
+    # derived and rounded to the cent; no price and nothing of REE or OMIE.
+    "src/electricity_battery/public/test_year.json": "euros of the test year, no prices",
+}
 
 
 def tracked_files(*, include_untracked: bool = True) -> list[str]:

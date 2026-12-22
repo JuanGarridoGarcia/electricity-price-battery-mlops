@@ -96,6 +96,7 @@ def a_full_day(data_dir: Path, **changes: Any) -> list[dict[str, Any]]:
 
 
 # T-239
+# T-272 (the public page built from this day)
 def test_a_whole_day_from_end_to_end(data_dir: Path, tmp_path: Path) -> None:
     copy = tmp_path / "state"
     issues = ls.FakeIssues()
@@ -133,6 +134,15 @@ def test_a_whole_day_from_end_to_end(data_dir: Path, tmp_path: Path) -> None:
     assert len(live.runs()) == 3
     assert len(list((copy / "live" / "runs").glob("*.json"))) == 3
     assert not issues.issues
+    # T-272: the public page is built from what this real day saved, with its real euros.
+    from electricity_battery.public import build as site
+
+    built = site.build(data_dir, tmp_path / "site")
+    assert (built.days, built.evaluated) == (1, 1)
+    page = json.loads((tmp_path / "site" / "api" / "v1" / "days" / f"{TOMORROW}.json").read_text())
+    assert page["plan_used"] == "official"
+    assert page["euros"]["used"] == pytest.approx(euros["used"], abs=0.006)
+    assert None not in page["periods"]["price"]
 
 
 # ---------------------------------------------------------------- T-240

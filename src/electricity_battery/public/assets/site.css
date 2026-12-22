@@ -1,0 +1,114 @@
+/* The public page (step 5.2, D-079 to D-081). Colours: the validated default palette of the
+   dataviz guide (slots 1 to 4 in order, light and dark), chart ink and surfaces. */
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --text: #191919;
+  --text-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.1);
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --ref: #666666;
+  --good: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --text: #efefef;
+    --text-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.1);
+    --s1: #338ced;
+    --s2: #e76624;
+    --s3: #00a888;
+    --s4: #d28e05;
+    --ref: #9c9c9c;
+    --good: #53c556;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header, main, footer { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 24px; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 1.25rem; margin: 32px 0 8px; }
+h3 { font-size: 1.05rem; margin: 20px 0 6px; }
+a { color: var(--s1); }
+.lead, .muted, footer { color: var(--text-2); }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 12px 0;
+}
+.stats { display: flex; flex-wrap: wrap; gap: 24px; margin: 8px 0 12px; }
+.stat b { display: block; font-size: 1.5rem; }
+.stat span { color: var(--text-2); font-size: 0.9rem; }
+.badge {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 10px;
+  font-size: 0.9rem;
+}
+.simulated { border-left: 4px solid var(--s4); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child { text-align: left; }
+td, .tick { font-variant-numeric: tabular-nums; }
+.scroll { max-height: 420px; overflow: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.9rem; color: var(--text-2); }
+.key { display: inline-block; width: 18px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.key.band { height: 10px; border: 0; opacity: 0.25; }
+.key.k1 { border-color: var(--s1); background: var(--s1); }
+.key.k2 { border-color: var(--s2); }
+.key.k3 { border-color: var(--s3); }
+.key.k4 { border-color: var(--s4); }
+.key.kref { border-top-style: dashed; border-color: var(--ref); }
+.chart-box { position: relative; }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+svg.chart:focus { outline: 2px solid var(--s1); outline-offset: 2px; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.zero, .axis { stroke: var(--axis); stroke-width: 1; }
+.tick, .unit, .note { fill: var(--text-2); font-size: 12px; }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.line.s1 { stroke: var(--s1); }
+.line.s2 { stroke: var(--s2); }
+.line.s3 { stroke: var(--s3); }
+.line.s4 { stroke: var(--s4); }
+.line.ref { stroke: var(--ref); stroke-dasharray: 5 4; }
+.band.s1 { fill: var(--s1); opacity: 0.18; stroke: none; }
+.bars.s1 .bar { fill: var(--s1); }
+.end { font-size: 12px; fill: var(--text); }
+.cross { stroke: var(--text-2); stroke-width: 1; pointer-events: none; }
+.tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  max-width: 320px;
+}
+.tip b { display: block; }
+footer { font-size: 0.85rem; padding-bottom: 32px; margin-top: 40px; border-top: 1px solid var(--grid); }
+@media (forced-colors: active) {
+  .line, .bar, .band { forced-color-adjust: auto; }
+}

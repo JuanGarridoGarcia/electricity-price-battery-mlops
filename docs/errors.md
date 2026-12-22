@@ -84,6 +84,10 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-072](#e-072) | 2026-12-20 | 5.1 | The AWS bootstrap failed on a tag with parentheses | Fixed |
 | [E-073](#e-073) | 2026-12-20 | 5.1 | The AWS bootstrap filled CloudShell's 1 GB home | Fixed |
 | [E-074](#e-074) | 2026-12-21 | 5.1 | GitHub's crons came hours late or never: no morning run of the daily flow arrived | Fixed |
+| [E-075](#e-075) | 2026-12-22 | 5.2 | A test of the public page expected a line in the battery's chart, which draws bars | Fixed |
+| [E-076](#e-076) | 2026-12-22 | 5.2 | The first design of the page's hover went over its size budgets with a year of days | Fixed |
+| [E-077](#e-077) | 2026-12-22 | 5.2 | T-272 named the whole-day test without carrying its marker there | Fixed |
+| [E-078](#e-078) | 2026-12-22 | 5.2 | A made-up AWS key in a test stopped the commit at the secrets hook | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -837,3 +841,43 @@ Date: 2026-12-21 · Step: 5.1 · Status: Fixed
 - **Cause**: GitHub runs scheduled workflows on a best-effort basis: its documentation says they may be delayed or dropped under load, and a dropped run fails silently. D-073 relied on them with margins of minutes, and I only checked that late runs were dropped or did no harm, not that runs came at all. The week of skipped runs before AWS was set up (E-067) already showed the pattern, and I did not look at the hours.
 - **Fix**: D-078: a clock in AWS (EventBridge Scheduler and a Lambda function) starts the workflow through GitHub's API at its minute; the crons stay as a spare. Until it was in place, the morning run of 22 December was started by hand.
 - **Prevention**: an alarm emails Juan if the clock fails; T-270 checks the clock's hours against the slots; and the run records say who started each run (`clock`, `schedule` or by hand), so the daily report shows when the clock did not do its job.
+
+<a id="e-075"></a>
+## E-075. A test of the public page expected a line in the battery's chart, which draws bars
+
+Date: 2026-12-22 · Step: 5.2 · Status: Fixed
+
+- **Symptom**: on its first run, T-279's test failed: it asked every chart to contain an SVG `<path>`, and the battery's chart has none.
+- **Cause**: my expectation, not the code: the battery's power is drawn as bars (`<rect>`), as decided with the dataviz guide; I wrote the check thinking only of the line charts.
+- **Fix**: the check asks for the chart's own marks, a path or bars. Found before any commit.
+- **Prevention**: the same as E-055: write an expectation against the form each chart was given, and run each new test once before trusting it.
+
+<a id="e-076"></a>
+## E-076. The first design of the page's hover went over its size budgets with a year of days
+
+Date: 2026-12-22 · Step: 5.2 · Status: Fixed
+
+- **Symptom**: measuring the site with a year of made-up live days, before writing T-283's test, the index weighed 345 KB (budget 300 KB, T-283) and the whole site 26 MB a year, so it would have passed the 50 MB of T-277 in under two years; from then on the build would refuse to publish and the page would stop updating.
+- **Cause**: each period or day of each chart had its own transparent hit area with a `<title>` sentence (about 250 bytes a point), and each day's API file held one object per period with every field name repeated.
+- **Fix**: the hover values became data attributes of each chart (a few bytes a point, the script formats them), long charts are thinned to at most 400 points, the day files of the API hold their periods as columns and the tables of rows are written compactly. With a year of days: index 156 KB, a day's page 29 KB, a day's JSON 7 KB, 13 MB in all, so the 50 MB budget lasts about three and a half years (docs/public_page.md says what to do then).
+- **Prevention**: T-283 builds a year of days and checks the budgets; T-277 checks the total at every publication.
+
+<a id="e-077"></a>
+## E-077. T-272 named the whole-day test without carrying its marker there
+
+Date: 2026-12-22 · Step: 5.2 · Status: Fixed
+
+- **Symptom**: in the full run before the commit, T-17 (the catalogue and the code agree) failed: "T-272: marker missing or in another file".
+- **Cause**: T-272's row names two functions, one in `test_site.py` and the end-to-end test of `test_daily.py`, which now also builds the page; I added the check to that test but only its old marker, `# T-239`, was above it.
+- **Fix**: the line `# T-272` above the end-to-end test as well. Found before any commit.
+- **Prevention**: when a test of another step gains a check, add the marker of the new test beside the old one; T-17 is quick (3 s), so run it with the new tests, not only in the full run.
+
+<a id="e-078"></a>
+## E-078. A made-up AWS key in a test stopped the commit at the secrets hook
+
+Date: 2026-12-22 · Step: 5.2 · Status: Fixed
+
+- **Symptom**: the first commit of step 5.2 was refused by the pre-commit hook gitleaks: "aws-access-token" in `tests/unit/test_site.py`.
+- **Cause**: T-277's test writes a made-up AWS key into a bad site to see the check refuse it, and I wrote the key whole in the source; the hook cannot tell it from a real one. `test_hooks.py` already builds its fake key at run time for this reason.
+- **Fix**: the key is joined at run time (`'AKIA' + ...`), with a comment saying why. Nothing was committed.
+- **Prevention**: a made-up secret in a test is always built at run time, as in `test_hooks.py`.

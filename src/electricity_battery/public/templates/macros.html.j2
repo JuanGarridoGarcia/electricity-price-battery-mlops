@@ -1,0 +1,26 @@
+{% macro euros_table(day, names, strategies) -%}
+<table>
+<thead><tr><th>Strategy</th><th>Euros</th><th>Share of the maximum</th></tr></thead>
+<tbody>
+{% for s in strategies if s in day.euros %}
+<tr><td>{{ names[s] }}</td><td>{{ money(day.euros[s]) }}</td><td>{{ share(day.euros[s], day.max_euros) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{%- endmacro %}
+
+{% macro day_charts(day, charts, prefix) -%}
+{% if day.periods %}
+<div class="legend">
+<span><i class="key k1"></i>{{ "7-day mean used as forecast" if day.used == "safety" else "Forecast" }}</span>
+{% if day.periods[0].low is not none %}<span><i class="key band k1"></i>80 % band</span>{% endif %}
+{% if day.evaluated %}<span><i class="key k2"></i>Real price (OMIE)</span>{% endif %}
+</div>
+<div class="chart-box">{{ charts.price(day, prefix ~ "-price") }}</div>
+<h3>What the battery does</h3>
+<div class="legend"><span><i class="key band k1"></i>Above zero: discharging (selling); below zero: charging (buying)</span></div>
+<div class="chart-box">{{ charts.plan(day, prefix ~ "-plan") }}</div>
+{% else %}
+<p>No plan was ready in time, so the battery stays idle this day ({{ day.reason }}).</p>
+{% endif %}
+{%- endmacro %}

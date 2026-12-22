@@ -91,6 +91,9 @@ Rules (tests T-36 to T-38):
 | [D-076](#d-076) | 2026-12-13 | 2.3 | France's knowledge hours: the measured publication calendar plus a margin | Active |
 | [D-077](#d-077) | 2026-12-13 | 2.3 | France's demand forecast for D+1 only from our own download; its history is not used | Active |
 | [D-078](#d-078) | 2026-12-21 | 5.1 | A clock in AWS starts the daily workflow at its hour; GitHub's crons stay as a spare | Active |
+| [D-079](#d-079) | 2026-12-22 | 5.2 | The public page and its read-only API are static files on GitHub Pages, rebuilt by the daily flow (C-17) | Active |
+| [D-080](#d-080) | 2026-12-22 | 5.2 | The page shows the live days and, apart and marked as a simulation, the test year | Active |
+| [D-081](#d-081) | 2026-12-22 | 5.2 | The charts are SVG drawn by our own code, with a small script of our own for the hover | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -953,3 +956,36 @@ Date: 2026-12-21 · Step: 5.1 · Status: Active
 - **Alternatives**: B, the same with a GitHub App instead of a personal token (no personal token to expire, but more pieces: the app, its private key and a cryptography library in the function to sign); C, a free external cron service calling GitHub (nothing to build in AWS, but the token lives with a third party with no guarantee); D, keep GitHub's crons and add more lines (no work, but with what was measured almost every day would end on the safety plan).
 - **Why**: Juan chose A (21 December 2026): on time, free and without maintenance, with the account and the bootstrap already in place. Cost: about 95 invocations a month against 14 million free for Scheduler; the function, the SSM standard parameter, two alarms and the emails are inside AWS's free tiers; the 1 $ budget stays.
 - **Consequences**: Juan creates the token, stores it in CloudShell and runs the bootstrap again (docs/daily.md, section 4), and confirms AWS's email for the alarm once. The token belongs to Juan's account: if it is revoked, the alarm says so on the next hour. The workflow gains the input `trigger` (default `manual`, so a run started from GitHub's page still counts by hand). Tests T-269 to T-271; T-250 and T-256 extended.
+
+<a id="d-079"></a>
+## D-079. The public page and its read-only API are static files on GitHub Pages, rebuilt by the daily flow (C-17)
+
+Date: 2026-12-22 · Step: 5.2 · Status: Active
+
+- **Context**: step 5.2 asks for a read-only API (forecast, plan, history of euros) and a public page with the forecast and its band, the battery's plan and the euros against the base strategies, at no cost. The daily flow (D-070) already computes all of it once or twice a day and keeps it in the private S3 bucket; nothing needs computing when someone visits. The repository is public, so GitHub Pages is free (limits: 1 GB of site, 100 GB of traffic a month, soft).
+- **Decision**: A. After its run, each slot job of the daily workflow builds a static site from the state it has just pushed (`electricity-battery site build`) and uploads it; the job `publish` deploys it to GitHub Pages (`actions/deploy-pages`, environment `github-pages`). The API is the site's JSON files under `api/v1/` (`index.json`, `latest.json`, `days/<day>.json`, `euros.json`, `test_year.json`). The site is not committed: Pages takes it as an artifact, so git does not grow.
+- **Alternatives**: B, a static site in S3 behind CloudFront (shows AWS in use; CloudFront's free flat plan has 1 million requests and 100 GB a month with no overage, but AWS's own pages disagree on whether free-tier accounts can use it, and it needs more Terraform and another bootstrap); C, a live FastAPI on Lambda reading S3 (queryable, FastAPI already comes with MLflow, but a public endpoint whose abuse is not hard zero cost, cold starts, and an ECR image of about 0.30 $ a month); D, Hugging Face Spaces or Streamlit Community Cloud (quick and interactive, but asleep after 48 h without visits and AWS keys kept by a third party, against the rule on secrets).
+- **Why**: Juan chose A (22 December 2026): the whole step at no cost, always on, with nothing of AWS exposed, no secret in the build and no upkeep after the project (D-061). B can still come in step 7.3.
+- **Consequences**: Juan set the repository's Pages source to GitHub Actions once. The job `publish` may write `pages` and `id-token` (T-32). A failed publication loses nothing: the state is already in S3, and the next slot publishes again. Arbitrary queries (an average between any two dates) are not served; a reader can compute them from the JSON. Tests T-272 to T-283; T-32 and T-14 extended.
+
+<a id="d-080"></a>
+## D-080. The page shows the live days and, apart and marked as a simulation, the test year
+
+Date: 2026-12-22 · Step: 5.2 · Status: Active
+
+- **Context**: live days began on 22 December 2026. Telling two strategies apart by 2 € a day takes about 51 days of euros (step 4.5), so for weeks the live totals are mostly noise. The test year (December 2025 to November 2026) was used once to measure the champion (D-069): 203.60 € a day, 94.0 % of the maximum, +8.56 € a day over the 7-day mean.
+- **Decision**: B. The page always shows tomorrow's (or the last) day: the forecast with its 80 % band, the battery's plan, the plan used and the euros it expects; the last evaluated day against the base strategies and the maximum; the euros added up since the first live day with the capture rate; one page per day; the API; how it works; the sources with their terms. Below the live results, in a section of its own marked as a simulation of the past, the test year: euros per day of the champion and the base strategies. Its file in the repository holds only euros per day and strategy, rounded to the cent (about 50 KB, no price).
+- **Alternatives**: A, only the live days (the most honest and simplest, but for weeks the euros say little); C, the live days, the test year and the validation year (more context, but the models were chosen on validation, so its euros flatter them).
+- **Why**: Juan chose B (22 December 2026): a visitor sees 365 credible days at once and then the real ones adding up, each labelled for what it is.
+- **Consequences**: the page explains the difference between simulated and real. REE's terms allow non-commercial use with a citation and no redistribution of its data, so the page shows only our own results and OMIE's prices with their source, never REE's series (T-277, T-278). The test year's file is allowed by T-14 with its reason.
+
+<a id="d-081"></a>
+## D-081. The charts are SVG drawn by our own code, with a small script of our own for the hover
+
+Date: 2026-12-22 · Step: 5.2 · Status: Active
+
+- **Context**: the page has three kinds of chart: the price over the day with the forecast's band and the real price, the battery's power, and euros added up over days. The site is rebuilt twice a day and must need no upkeep (D-061).
+- **Decision**: A. `public/charts.py` draws each chart as SVG inside the page, with a title and a description, so it is seen without JavaScript; the values of each period or day go in data attributes, and `assets/site.js` (under 10 KB, text only) shows them as one tooltip with a crosshair, by pointer or arrow keys. Colours follow the dataviz guide's validated palette, light and dark. The day pages also give every value as a table.
+- **Alternatives**: B, matplotlib images (the least code, already installed with MLflow, but no values on hover and weaker on phones); C, Vega-Lite (zoom and hover, but nothing shows without JavaScript and its copy inside the site would be updated by hand: Dependabot does not watch it); D, Plotly (interactive, but about 3.5 MB of JavaScript and the same upkeep).
+- **Why**: Juan chose A (22 December 2026): the interaction that matters (the price of a given quarter) with no dependency to keep up and nothing loaded from another site.
+- **Consequences**: about 300 lines of our own code, checked by tests that read the values back from the drawing (T-274). The first design, a hit area with a title per point, went over the size budgets with a year of days (E-076); the values now cost a few bytes per point.
