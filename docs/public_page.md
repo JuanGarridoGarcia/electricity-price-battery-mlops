@@ -10,7 +10,7 @@ Anyone can see what the system does at **https://juangarridogarcia.github.io/ele
 | Live results | Days paid at real prices, euros earned by our plans, share of the maximum (capture rate), the gain over the 7-day mean, and the euros added up per strategy since the first live day (22 December 2026). A note says that a few days of euros are mostly noise (about 51 days to tell 2 € a day, step 4.5) |
 | The test year | Apart, marked as a simulation of the past (D-080): the champion and the base strategies on the year used once in step 4.5 (203.60 € a day, 94.0 % of the maximum, +8.56 over the 7-day mean) |
 | Every live day | A table with a page per day: the two charts and every period as a table (the charts' values without hovering) |
-| How it works, API, sources | Five lines on the flow, the endpoints, and the sources with their terms |
+| How it works, API, sources | Five lines on the flow, the endpoints, the sources with their terms, and the software version of the last run, linked to its commit (step 5.3, D-083) |
 
 Hovering a chart (or moving with the arrow keys once it has focus) shows the values of the period or day under the pointer. Times are Madrid times; on clock-change days the labels carry the offset (02:00 (UTC+2) and 02:00 (UTC+1) in October).
 

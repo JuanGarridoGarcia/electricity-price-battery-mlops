@@ -94,6 +94,8 @@ Rules (tests T-36 to T-38):
 | [D-079](#d-079) | 2026-12-22 | 5.2 | The public page and its read-only API are static files on GitHub Pages, rebuilt by the daily flow (C-17) | Active |
 | [D-080](#d-080) | 2026-12-22 | 5.2 | The page shows the live days and, apart and marked as a simulation, the test year | Active |
 | [D-081](#d-081) | 2026-12-22 | 5.2 | The charts are SVG drawn by our own code, with a small script of our own for the hover | Active |
+| [D-082](#d-082) | 2026-12-22 | 5.3 | Each merge publishes a checked image to GHCR, and the daily flow runs inside it | Active |
+| [D-083](#d-083) | 2026-12-22 | 5.3 | Image versions: `sha-<7>` and `<date>-<7>` that never move, and `main` for the last checked one | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -989,3 +991,25 @@ Date: 2026-12-22 · Step: 5.2 · Status: Active
 - **Alternatives**: B, matplotlib images (the least code, already installed with MLflow, but no values on hover and weaker on phones); C, Vega-Lite (zoom and hover, but nothing shows without JavaScript and its copy inside the site would be updated by hand: Dependabot does not watch it); D, Plotly (interactive, but about 3.5 MB of JavaScript and the same upkeep).
 - **Why**: Juan chose A (22 December 2026): the interaction that matters (the price of a given quarter) with no dependency to keep up and nothing loaded from another site.
 - **Consequences**: about 300 lines of our own code, checked by tests that read the values back from the drawing (T-274). The first design, a hit area with a title per point, went over the size budgets with a year of days (E-076); the values now cost a few bytes per point.
+
+<a id="d-082"></a>
+## D-082. Each merge publishes a checked image to GHCR, and the daily flow runs inside it
+
+Date: 2026-12-22 · Step: 5.3 · Status: Active
+
+- **Context**: step 5.3 asks that every merge publish a verified version and that nothing be deployed by hand. Until now the CI built the application image (2.98 GB, PyTorch and MLflow) and threw it away, and the daily flow ran the code of main with `uv sync` (2 seconds with its cache). GHCR, GitHub's registry, is free for public packages; GitHub says it will give a month's notice before charging for container storage or transfer.
+- **Decision**: A. After a merge, once the five jobs of the CI pass, the job `publish (image)` pushes the image as `sha-<7>`, pulls it back by its digest, scans it with Trivy, runs the smoke test on it and only then names the version and moves `main` to it (D-083). The morning and evening jobs of the daily flow pull `main` and run `daily run` and `site build` inside it, by its digest. The runner keeps the parts that are not the system: it logs in to AWS, lends the image its AWS CLI read-only (the command calls `aws s3`; inside the image the CLI would take it over the 3.0 GB of T-26) and keeps the data folder. If the image cannot be pulled, the job runs the code of the commit with uv and raises the problem `image-pull`.
+- **Alternatives**: B, publish the image but keep the daily flow on uv (the least change, but what runs every day would not be the checked artifact: same libraries, other system and Python); C, as A but with the version the flow uses written in the repository and changed by an automatic pull request after each publication (every deployment in git, but two merges by Juan for each change, against "nothing by hand" and D-061).
+- **Why**: Juan chose A (22 December 2026): what runs every day is, byte for byte, what was checked; merging is deploying; every run tests the image again.
+- **Consequences**: each run pulls the image (about 3 GB; the jobs have 150 and 60 minutes). The CI's docker job runs the smoke test on every pull request too, so a broken image shows before the merge. On Juan's request, Trivy stops the delivery only for HIGH or CRITICAL findings that have a fix; every finding is reported in the job's summary and the weekly scan is unchanged (T-289). The first publication must leave the package public (it should inherit the repository's visibility; checked after the first merge). Until the first image exists, the flow runs with uv and raises `image-pull` once. Tests T-284 to T-289; T-31, T-32 and T-34 changed.
+
+<a id="d-083"></a>
+## D-083. Image versions: `sha-<7>` and `<date>-<7>` that never move, and `main` for the last checked one
+
+Date: 2026-12-22 · Step: 5.3 · Status: Active
+
+- **Context**: each published image needs names to know what code it holds, to tell the daily flow which one to run and to go back to an earlier one. The package was at `0.1.0` since the first day and the repository had no git tags.
+- **Decision**: A, with the date in sight as Juan asked ("in this project the date matters"). Each merge publishes `sha-b2b4df2` and `2026-12-22-b2b4df2` (the commit's date in Madrid and its first seven characters), which never move, and moves `main` to the last checked image. The image carries the version and the commit as labels (`org.opencontainers.image.version`, `revision`, `created`) and in its environment. Every run record names its version and digest; `daily report` shows the versions of each day and the public page the last run's, linked to its commit. To go back, the repository variable `DAILY_IMAGE` names a tag, with no change to the code.
+- **Alternatives**: B, semantic versions (`v0.5.0`) published when Juan creates a git tag (clear names, but a step by hand for every deployment); C, a date version only (`2026.12.22-b2b4df2`; readable, but its own format to keep); D, A plus optional semantic tags at milestones (`v0.5.0` at the end of F5; more code, a command by Juan for each).
+- **Why**: Juan chose A and asked for the date in the name (22 December 2026): automatic, tied to its commit, and readable at a glance. Milestone names can still come in F8 without changing this.
+- **Consequences**: two merges on the same day differ by their seven characters. The date is the commit's in Madrid, not the build's, so the same commit always has the same name. GHCR keeps every version (free for public packages); the libraries' layer is shared (D-059), so while the libraries do not change each new one adds only a few megabytes.

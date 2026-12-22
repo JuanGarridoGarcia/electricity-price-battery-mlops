@@ -13,6 +13,7 @@ Every run also audits a few days by poisoning the future (test T-92).
 import hashlib
 import json
 import logging
+import os
 import random
 import subprocess
 import time
@@ -184,8 +185,9 @@ def forecast_quantiles(model: Model, rows: pl.DataFrame) -> pl.DataFrame | None:
 
 
 def git_commit(repo: Path | None = None) -> str:
-    """The commit of the code, with `-dirty` if tracked files changed; `unknown` outside
-    a git checkout (the Docker image)."""
+    """The commit of the code, with `-dirty` if tracked files changed. Outside a git
+    checkout, the commit the image was built from (`ELECTRICITY_BATTERY_REVISION`, step
+    5.3), or `unknown`."""
     try:
         head = subprocess.run(
             ["git", "rev-parse", "HEAD"],  # noqa: S607 (git from PATH, read-only)
@@ -202,7 +204,7 @@ def git_commit(repo: Path | None = None) -> str:
             check=True,
         ).stdout.strip()
     except OSError, subprocess.CalledProcessError:
-        return "unknown"
+        return os.environ.get("ELECTRICITY_BATTERY_REVISION", "").strip() or "unknown"
     return f"{head}-dirty" if status else head
 
 

@@ -65,6 +65,7 @@ FEATURES_FROM = date(2019, 1, 1)  # the first decision day the recipes train on 
 COMPUTE_BUDGET_S = 20 * 60  # T-252: the morning's own work, waits left out
 ACTOR = "daily flow"
 CALIBRATION_WINDOW = 182  # D-069
+IMAGE_PULL = "image-pull"  # T-288: the workflow could not pull the published image (step 5.3)
 
 
 @dataclass
@@ -80,6 +81,12 @@ class Settings:
     trigger: str = "manual"
     commit: str = "unknown"
     where: str = "a local run"
+    # Step 5.3 (D-082, D-083): the version that runs (`2026-12-22-b2b4df2` in the image,
+    # `uv b2b4df2` outside), the image's digest, and whether the workflow could pull the
+    # image ("ok" or "failed"; None outside the workflow, where nothing is checked).
+    version: str = "unknown"
+    image: str | None = None
+    image_pull: str | None = None
     features_from: date = FEATURES_FROM
     # The champion's recipes; the tests give small made-up ones (fitting the real three
     # members takes minutes).
@@ -121,6 +128,14 @@ class Run:
         self.pushed = remotes.Transfer()
         stamp = self.started.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.run_id = f"{stamp}-{slot or 'none'}-{uuid.uuid4().hex[:6]}"
+        if settings.image_pull is not None:
+            # T-288: the issue closes on its own once a run is back in the image.
+            self.checked.add(IMAGE_PULL)
+            if settings.image_pull != "ok":
+                self.problems[IMAGE_PULL] = (
+                    f"The image of the daily flow could not be pulled on {self.day}: the run "
+                    f"used the code of the commit with uv ({settings.version}, step 5.3)"
+                )
 
     # ------------------------------------------------------------ plumbing
 
@@ -161,6 +176,7 @@ class Run:
             "slot": self.slot,
             "trigger": self.s.trigger,
             "commit": self.s.commit,
+            "software": {"version": self.s.version, "image": self.s.image},
             "where": self.s.where,
             "decision_day": self.day.isoformat(),
             "started_at": self.started.isoformat(),

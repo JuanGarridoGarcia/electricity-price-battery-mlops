@@ -12,7 +12,7 @@ from pathlib import Path
 
 import polars as pl
 
-from electricity_battery import __version__, results
+from electricity_battery import __version__, release, results
 from electricity_battery.backtest import (
     calibrate,
     calibration_run,
@@ -783,6 +783,7 @@ def _parser() -> argparse.ArgumentParser:
 
     live_commands.add_parser(commands)
     site_commands.add_parser(commands)
+    release.add_parser(commands)
 
     push = commands.add_parser("data-push", help="copy new landing files to a lasting folder")
     push.add_argument("--to", dest="copy", type=Path, required=True)
@@ -896,6 +897,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return live_commands.main(args, data_dir(), backtest.git_commit())
         if args.command == "site":
             return site_commands.main(args, data_dir())
+        if args.command == "release":
+            return release.main(args)
         if args.command == "data-push":
             return _print_copy(datacopy.push(store.landing.root, args.copy), "pushed")
         if args.command == "data-pull":

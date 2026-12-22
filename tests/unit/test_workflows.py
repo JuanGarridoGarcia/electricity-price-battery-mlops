@@ -21,6 +21,9 @@ VERSION_COMMENT = re.compile(r"#\s*v\d+(\.\d+)*")
 # A whole word that names a registry image: owner/name:tag, optionally @sha256:digest.
 IMAGE = re.compile(r"^[a-z0-9][a-z0-9.-]*(/[a-z0-9._-]+)+:[\w.-]+(@sha256:[0-9a-f]{64})?$")
 PINNED_IMAGE = re.compile(r"@sha256:[0-9a-f]{64}$")
+# T-31's one exception (step 5.3, D-083): our own image goes by its tag and is pulled by the
+# digest it resolves to when the daily flow runs.
+OWN_IMAGE = "ghcr.io/juangarridogarcia/electricity-price-battery-mlops:"
 # The jobs the ruleset of main requires, by their exact names (T-34).
 REQUIRED_JOBS = {
     "quality (lint, format, types, lock)",
@@ -40,6 +43,8 @@ WRITE_EXCEPTIONS = {
     (DAILY, "evening"): {"id-token", "issues"},
     (DAILY, "keepalive"): {"actions"},
     (DAILY, "publish"): {"pages", "id-token"},
+    # Step 5.3 (D-082), approved by Juan on 22 Dec 2026: the CI's job that publishes the image.
+    ("CI", "publish"): {"packages"},
 }
 TIMEOUT_EXCEPTIONS = {(DAILY, "morning"): 150, (DAILY, "evening"): 60}
 
@@ -67,7 +72,8 @@ def unpinned(text: str) -> list[str]:
         if "uses:" in line or line.strip().startswith("#"):
             continue
         for word in line.split():
-            if IMAGE.match(word) and not PINNED_IMAGE.search(word):
+            own = word.startswith(OWN_IMAGE)
+            if IMAGE.match(word) and not PINNED_IMAGE.search(word) and not own:
                 problems.append(word)
     return problems
 
@@ -218,12 +224,15 @@ def test_unpinned_actions_and_images_are_detected() -> None:
         "  - uses: actions/checkout@v7\n"
         f"  - uses: astral-sh/setup-uv@{'b' * 40}\n"
         "  - run: docker run --rm zricethezav/gitleaks:v8.30.0 git /repo\n"
+        f"  - run: docker pull {OWN_IMAGE}main\n"
+        "  - run: docker pull ghcr.io/someone/electricity-price-battery-mlops:main\n"
     )
 
     assert unpinned(sample) == [
         "actions/checkout@v7",
         f"astral-sh/setup-uv@{'b' * 40}",
         "zricethezav/gitleaks:v8.30.0",
+        "ghcr.io/someone/electricity-price-battery-mlops:main",
     ]
 
 
@@ -274,6 +283,14 @@ def test_only_the_daily_jobs_may_write_and_only_what_was_approved() -> None:
     ]
     # Only the job that publishes the page may write pages (step 5.2).
     sample["jobs"]["morning"]["permissions"]["pages"] = "write"
+    assert privilege_problems(sample)[0] == "job morning asks for write permissions"
+    # Only the CI's job that publishes the image may write packages (step 5.3).
+    ci = {"name": "CI", "permissions": {"contents": "read"}, "jobs": {
+        "publish": {"permissions": {"contents": "read", "packages": "write"}},
+        "docker": {"permissions": {"packages": "write"}},
+    }}  # fmt: skip
+    assert privilege_problems(ci) == ["job docker asks for write permissions"]
+    sample["jobs"]["morning"]["permissions"] = {"packages": "write"}
     assert privilege_problems(sample)[0] == "job morning asks for write permissions"
 
 
@@ -561,3 +578,260 @@ def test_publish_problems_are_detected() -> None:
     ]
     del jobs["publish"]
     assert publish_problems(workflow)[-1] == "no job publish"
+
+
+# ---------------------------------------------------------------- step 5.3 (D-082, D-083)
+
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+SECURITY_WORKFLOW = ROOT / ".github" / "workflows" / "security.yml"
+DAILY_COMMAND = ROOT / ".github" / "scripts" / "daily-command.sh"
+CI_JOBS = {"quality", "tests", "secrets", "infra", "docker"}
+ON_MAIN = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+PUSHES = ("docker push", "push: true", "imagetools create")
+
+
+def _index(steps: list[dict[str, Any]], *words: str) -> int | None:
+    for i, step in enumerate(steps):
+        text = " ".join(str(step.get(k, "")) for k in ("name", "run", "uses", "with", "env"))
+        if all(w in text for w in words):
+            return i
+    return None
+
+
+def image_publish_problems(ci: dict[str, Any], others: dict[str, str]) -> list[str]:
+    """T-284: after a merge, once the whole CI passed, the job `publish` pushes `sha-<7>`,
+    checks the published image (pulled by its digest) and only then names the version and
+    moves `main`, never to an older commit; no other place pushes an image."""
+    problems = []
+    job = ci.get("jobs", {}).get("publish")
+    if job is None:
+        return ["no job publish"]
+    if str(job.get("if", "")).strip() != ON_MAIN:
+        problems.append("publish does not run only after a merge into main")
+    if set(job.get("needs", [])) != CI_JOBS:
+        problems.append("publish does not wait for every job of the CI")
+    if job.get("permissions") != {"contents": "read", "packages": "write"}:
+        problems.append("publish has other permissions than reading and writing packages")
+    if (job.get("concurrency") or {}).get("cancel-in-progress") is not False:
+        problems.append("publish may be cancelled halfway or run twice at once")
+    steps = job.get("steps", [])
+    build = _index(steps, "build-push-action")
+    pull = _index(steps, "docker pull", "steps.build.outputs.digest")
+    trivy = _index(steps, "--ignore-unfixed", "--exit-code 1")
+    smoke = _index(steps, "test_smoke.py", "steps.build.outputs.digest")
+    move = _index(steps, ":main", "imagetools create")
+    found = [build, pull, trivy, smoke, move]
+    if None in found or found != sorted(found):  # type: ignore[type-var]
+        problems.append("publish does not push, pull, scan, smoke-test and then move main")
+    if build is not None:
+        tags = str(steps[build].get("with", {}).get("tags", ""))
+        if "sha_tag" not in tags or ":main" in tags or "dated_tag" in tags:
+            problems.append("publish names the version before checking it")
+    if move is not None and "git ls-remote origin refs/heads/main" not in str(
+        steps[move].get("run", "")
+    ):
+        problems.append("publish may move main back to an older commit")
+    for name, other in ci.get("jobs", {}).items():
+        if name != "publish" and any(p in str(other) for p in PUSHES):
+            problems.append(f"job {name} pushes an image")
+    for where, text in others.items():
+        if any(p in text for p in PUSHES):
+            problems.append(f"{where} pushes an image")
+    return problems
+
+
+def _others() -> dict[str, str]:
+    found = {p.name: p.read_text() for p in WORKFLOWS if p != CI_WORKFLOW}
+    found["Makefile"] = (ROOT / "Makefile").read_text()
+    return found
+
+
+# T-284
+def test_each_merge_publishes_a_checked_image() -> None:
+    assert image_publish_problems(load(CI_WORKFLOW), _others()) == []
+
+
+# T-284
+def test_image_publish_problems_are_detected() -> None:
+    ci = load(CI_WORKFLOW)
+    job = ci["jobs"]["publish"]
+    job["if"] = "github.ref == 'refs/heads/main'"
+    job["needs"] = ["quality", "tests"]
+    job["concurrency"]["cancel-in-progress"] = True
+    steps = job["steps"]
+    smoke = next(i for i, s in enumerate(steps) if "test_smoke.py" in str(s.get("run", "")))
+    move = next(i for i, s in enumerate(steps) if ":main" in str(s.get("run", "")))
+    steps[smoke], steps[move] = steps[move], steps[smoke]
+    steps[smoke]["run"] = steps[smoke]["run"].replace("git ls-remote origin refs/heads/main", "")
+    build = next(i for i, s in enumerate(steps) if "build-push-action" in str(s.get("uses", "")))
+    steps[build]["with"]["tags"] += ",x:main"
+    ci["jobs"]["docker"]["steps"].append({"run": "docker push electricity-battery:latest"})
+    assert image_publish_problems(ci, {"Makefile": "push:\n\tdocker push x"}) == [
+        "publish does not run only after a merge into main",
+        "publish does not wait for every job of the CI",
+        "publish may be cancelled halfway or run twice at once",
+        "publish does not push, pull, scan, smoke-test and then move main",
+        "publish names the version before checking it",
+        "publish may move main back to an older commit",
+        "job docker pushes an image",
+        "Makefile pushes an image",
+    ]
+
+
+TRIVY_IMAGE = "aquasec/trivy:"
+
+
+def trivy_cd_problems(ci: dict[str, Any], security: dict[str, Any]) -> list[str]:
+    """T-289 (Juan, 22 Dec 2026): Trivy stops the delivery only for HIGH or CRITICAL
+    findings that have a fix (and no dated exception); every finding is still reported, and
+    the weekly scan still fails on any that is not excepted."""
+    problems = []
+    job = ci.get("jobs", {}).get("publish", {})
+    steps = job.get("steps", [])
+    runs = [" ".join(str(s.get("run", "")).split()) for s in steps]
+    stops = [
+        i for i, r in enumerate(runs)
+        if "TRIVY" in r and "--exit-code 1" in r and "--severity HIGH,CRITICAL" in r
+    ]  # fmt: skip
+    reports = [i for i, r in enumerate(runs) if "TRIVY" in r and "--exit-code 0" in r]
+    if not stops or any(
+        "--ignore-unfixed" not in runs[i] or "--ignorefile" not in runs[i] for i in stops
+    ):
+        problems.append("the delivery is not stopped only by findings that have a fix")
+    if not reports:
+        problems.append("the findings without a fix are not reported")
+    for i in reports:
+        if "--ignore-unfixed" in runs[i] or "GITHUB_STEP_SUMMARY" not in runs[i]:
+            problems.append("the report hides the findings without a fix")
+        if "!cancelled()" not in str(steps[i].get("if", "")):
+            problems.append("the report is skipped when the delivery stops")
+    if TRIVY_IMAGE not in str(job.get("env", {}).get("TRIVY", "")):
+        problems.append("publish does not say which Trivy it runs")
+    weekly = " ".join(
+        " ".join(str(s.get("run", "")).split())
+        for s in security.get("jobs", {}).get("image", {}).get("steps", [])
+    )
+    if "--exit-code 1" not in weekly or "--ignore-unfixed" in weekly:
+        problems.append("the weekly scan no longer fails on findings without a fix")
+    return problems
+
+
+# T-289
+def test_trivy_stops_the_delivery_only_for_findings_with_a_fix() -> None:
+    assert trivy_cd_problems(load(CI_WORKFLOW), load(SECURITY_WORKFLOW)) == []
+
+
+# T-289
+def test_trivy_cd_problems_are_detected() -> None:
+    ci, security = load(CI_WORKFLOW), load(SECURITY_WORKFLOW)
+    steps = ci["jobs"]["publish"]["steps"]
+    for step in steps:
+        run = str(step.get("run", ""))
+        if "--exit-code 1" in run:
+            step["run"] = run.replace("--ignore-unfixed", "")
+        if "--exit-code 0" in run:
+            step["run"] = run.replace("--exit-code 0", "--ignore-unfixed --exit-code 0")
+            del step["if"]
+    for step in security["jobs"]["image"]["steps"]:
+        if "trivy" in str(step.get("run", "")):
+            step["run"] += " --ignore-unfixed"
+    assert trivy_cd_problems(ci, security) == [
+        "the delivery is not stopped only by findings that have a fix",
+        "the report hides the findings without a fix",
+        "the report is skipped when the delivery stops",
+        "the weekly scan no longer fails on findings without a fix",
+    ]
+    for step in steps:
+        if "--exit-code 0" in str(step.get("run", "")):
+            step["run"] = ""
+    assert "the findings without a fix are not reported" in trivy_cd_problems(ci, security)
+
+
+WANTED_IMAGE = "${{ vars.DAILY_IMAGE || 'main' }}"
+PULLED = "${{ steps.image.outcome == 'success' && 'ok' || 'failed' }}"
+SECRET_NAMES = ("ESIOS_API_TOKEN", "ENTSOE_API_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY")
+
+
+def daily_image_problems(workflow: dict[str, Any], script: str) -> list[str]:
+    """T-287: the slot jobs pull the image (`main` or DAILY_IMAGE) and run both commands in
+    it, falling back to uv only when the pull failed; the script lends the AWS CLI read-only,
+    runs as the runner's user and passes secrets by name only."""
+    problems = []
+    for name in ("morning", "evening"):
+        job = workflow.get("jobs", {}).get(name, {})
+        steps = job.get("steps", [])
+        pull = next((s for s in steps if s.get("id") == "image"), None)
+        if (
+            pull is None
+            or pull.get("continue-on-error") is not True
+            or OWN_IMAGE + WANTED_IMAGE not in str(pull.get("env", {}).get("WANTED", ""))
+            or "docker pull" not in str(pull.get("run", ""))
+        ):
+            problems.append(f"job {name} does not pull the published image")
+        for step in steps:
+            text = str(step.get("uses", "")) + str(step.get("run", ""))
+            only_if_failed = "steps.image.outcome != 'success'" in str(step.get("if", ""))
+            if ("setup-uv" in text or "uv sync" in text) and not only_if_failed:
+                problems.append(f"job {name} sets up uv even when the image was pulled")
+            if "daily run" in text or "site build" in text:
+                env = step.get("env", {})
+                in_image = (
+                    text.startswith(".github/scripts/daily-command.sh")
+                    and env.get("DAILY_IMAGE_PULL") == PULLED
+                    and "steps.image.outputs.digest" in str(env.get("DAILY_IMAGE_DIGEST"))
+                )
+                if not in_image:
+                    problems.append(f"job {name} does not run its commands in the image")
+        if (job.get("permissions") or {}).get("packages") != "read":
+            problems.append(f"job {name} cannot read the package")
+    lines = [line for line in script.splitlines() if not line.lstrip().startswith("#")]
+    body = "\n".join(lines)
+    if '--user "$(id -u):$(id -g)"' not in body:
+        problems.append("the image does not run as the runner's user")
+    if '--volume "${aws_dir}:${aws_dir}:ro"' not in body:
+        problems.append("the AWS CLI is not lent read-only")
+    if 'DAILY_IMAGE_PULL:-}" != "ok"' not in body or "uv run --frozen --no-dev" not in body:
+        problems.append("the script has no way back to uv")
+    for secret in SECRET_NAMES:
+        if f"--env {secret}" not in body:
+            problems.append(f"the image does not get {secret}")
+        if re.search(rf"{secret}=", body):
+            problems.append(f"{secret} is written on the command line")
+    return problems
+
+
+# T-287
+def test_the_daily_flow_runs_in_the_published_image() -> None:
+    assert daily_image_problems(load(DAILY_WORKFLOW), DAILY_COMMAND.read_text()) == []
+    assert DAILY_COMMAND.stat().st_mode & 0o111, "the script is not executable"
+
+
+# T-287
+def test_daily_image_problems_are_detected() -> None:
+    workflow = load(DAILY_WORKFLOW)
+    morning = workflow["jobs"]["morning"]
+    pull = next(s for s in morning["steps"] if s.get("id") == "image")
+    del pull["continue-on-error"]
+    for step in morning["steps"]:
+        if "uv sync" in str(step.get("run", "")):
+            del step["if"]
+    evening = workflow["jobs"]["evening"]
+    for step in evening["steps"]:
+        if "site build" in str(step.get("run", "")):
+            step["run"] = "uv run electricity-battery site build --out _site"
+    del evening["permissions"]["packages"]
+    script = (
+        DAILY_COMMAND.read_text()
+        .replace('--user "$(id -u):$(id -g)"', "")
+        .replace("--env ENTSOE_API_TOKEN", '--env ENTSOE_API_TOKEN="$ENTSOE_API_TOKEN"')
+        .replace(":${aws_dir}:ro", ":${aws_dir}")
+    )
+    assert daily_image_problems(workflow, script) == [
+        "job morning does not pull the published image",
+        "job morning sets up uv even when the image was pulled",
+        "job evening does not run its commands in the image",
+        "job evening cannot read the package",
+        "the image does not run as the runner's user",
+        "the AWS CLI is not lent read-only",
+        "ENTSOE_API_TOKEN is written on the command line",
+    ]
