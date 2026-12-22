@@ -389,5 +389,5 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - The daily flow after its first false alarm of a source (D-092): a failed download that no model uses waits 24 hours, and a spare evening with the work done stops at once.
 - Checked on the real two years: 5 warnings of the model and 3 of the band with nothing wrong; "tomorrow like today" seen in 8 days and a band half as wide in 7 (T-308); the band's limits equal those of the calibrated backtest (T-312).
 - Errors: E-089 (a day without an official forecast told as if it had one), E-090 (the calibrated history could not be put together, before commit), E-091 (failures that change nothing marked the run as failed), E-092 (the made-up half of T-308, before commit), E-093 (the first version of D-092, before commit), E-094 (the CI cut the tests at its limit).
-- `make test` shares the tests among four processes (D-093): 6 min 41 s against more than 15 one after another.
+- `make test` shares the tests among four processes (D-093): 10 minutes in the CI against more than 15 one after another.
 - Decisions D-089 to D-093; tests T-306 to T-320 (approved by Juan on 22 December 2026). Done when the first real evening passes T-317.

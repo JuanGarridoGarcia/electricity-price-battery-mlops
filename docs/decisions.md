@@ -105,7 +105,7 @@ Rules (tests T-36 to T-38):
 | [D-090](#d-090) | 2026-12-22 | 6.2 | The same rule for the 80 % interval, with its own issue | Active |
 | [D-091](#d-091) | 2026-12-22 | 6.2 | The monitoring is shown on one more page of the public site | Active |
 | [D-092](#d-092) | 2026-12-22 | 6.2 | A failed download warns only if it matters, and a spare run repeats no work | Active |
-| [D-093](#d-093) | 2026-12-22 | 6.2 | The tests run in four processes at once | Proposed |
+| [D-093](#d-093) | 2026-12-22 | 6.2 | The tests run in four processes at once | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1136,10 +1136,11 @@ Date: 2026-12-22 · Step: 6.2 · Status: Active
 <a id="d-093"></a>
 ## D-093. The tests run in four processes at once
 
-Date: 2026-12-22 · Step: 6.2 · Status: Proposed
+Date: 2026-12-22 · Step: 6.2 · Status: Active
 
 - **Context**: the CI's tests job stops at 15 minutes (T-34). It took 12 before step 6.2 and was cut at 92 % of the tests with it (E-094). The tests run one after another; those of the daily flow live whole days (download, forecast, plan, evaluate) and take almost 9 minutes.
 - **Decision**: A. `make test` shares the tests among four processes with `pytest-xdist`, a library for development only: it is not in the production image. A free process takes tests from a busy one (`--dist worksteal`). The number can be changed (`make test TEST_WORKERS=1`).
 - **Alternatives**: B, raise the limit to 25 minutes (one number and T-34, but every pull request waits about 16 minutes, and longer with each step); C, two jobs in the CI, the daily flow apart (about 10 minutes and no library, but the coverage of both must be joined and the checks that `main` requires change). Making the tests themselves faster was looked at first: their time is spread over the real work of each step, with nothing big to remove.
 - **Why**: the CI machine has four cores and used little more than one. Measured on a machine with four cores: the same tests and the same coverage in 6 min 41 s. It removes no test and touches no limit, and it costs nothing.
 - **Consequences**: tests must not depend on each other's order, and none did. The lines of the output are mixed, so a failure is read in the summary at the end. One more development library for Dependabot to follow.
+- **Correction (2026-12-22)**: 6 min 41 s was the time on another machine. In the CI the tests job takes 10 minutes, so C would take about as long; A was kept because it has fewer parts to look after. Juan merged [pull request 50](https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/pull/50) with A in it on 22 December 2026, after being told of the corrected time.
