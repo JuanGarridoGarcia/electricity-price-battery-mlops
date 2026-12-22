@@ -49,6 +49,8 @@ dev = [
     "pre-commit>=4.7",
     "pytest>=9.2",
     "pytest-cov>=7.1",
+    # D-093: `make test` runs the tests in four processes at once.
+    "pytest-xdist>=3.9",
     # Tests T-31 to T-35 read the workflows and the Dependabot and Trivy files.
     "pyyaml>=6.0",
     "ruff>=0.17",

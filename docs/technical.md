@@ -53,7 +53,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 5.2 API and public dashboard | Done | #44 | D-079 to D-081; E-075 to E-078; T-272 to T-283 (T-14, T-32 changed). A static page and read-only JSON API on GitHub Pages, rebuilt by the daily flow after each slot; first published on 22 Dec 2026. [public_page.md](public_page.md) |
 | 5.3 Published image and CD | In progress | #46, #47 | D-082, D-083, D-085; E-081 to E-083; T-284 to T-289, T-291 (T-31, T-32, T-33, T-34 changed). Each merge publishes a checked image to GHCR (`sha-<7>`, `<date>-<7>`, `main`) and the daily flow runs inside it. [delivery.md](delivery.md) |
 | 6.1 Daily metrics and drift | In progress | #48 | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
-| 6.2 Dashboards and alerts | In progress | | D-089 to D-092; E-089 to E-093; T-306 to T-320 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
+| 6.2 Dashboards and alerts | In progress | | D-089 to D-093; E-089 to E-094; T-306 to T-320 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
 | 6.3 Recalibration and retraining | Pending | | |
 | 7.1 AWS design and review of money leaks | Pending | | |
 | 7.2 Infrastructure as code | Pending | | |
@@ -388,5 +388,6 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - What is shown ([public_page.md](public_page.md)): a page of its own on the public site (D-091), with the names of the unusual inputs and none of their values.
 - The daily flow after its first false alarm of a source (D-092): a failed download that no model uses waits 24 hours, and a spare evening with the work done stops at once.
 - Checked on the real two years: 5 warnings of the model and 3 of the band with nothing wrong; "tomorrow like today" seen in 8 days and a band half as wide in 7 (T-308); the band's limits equal those of the calibrated backtest (T-312).
-- Errors: E-089 (a day without an official forecast told as if it had one), E-090 (the calibrated history could not be put together, before commit), E-091 (failures that change nothing marked the run as failed), E-092 (the made-up half of T-308, before commit), E-093 (the first version of D-092, before commit).
-- Decisions D-089 to D-092; tests T-306 to T-320 (approved by Juan on 22 December 2026). Done when the first real evening passes T-317.
+- Errors: E-089 (a day without an official forecast told as if it had one), E-090 (the calibrated history could not be put together, before commit), E-091 (failures that change nothing marked the run as failed), E-092 (the made-up half of T-308, before commit), E-093 (the first version of D-092, before commit), E-094 (the CI cut the tests at its limit).
+- `make test` shares the tests among four processes (D-093): 6 min 41 s against more than 15 one after another.
+- Decisions D-089 to D-093; tests T-306 to T-320 (approved by Juan on 22 December 2026). Done when the first real evening passes T-317.

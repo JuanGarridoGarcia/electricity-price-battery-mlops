@@ -105,6 +105,7 @@ Rules (tests T-36 to T-38):
 | [D-090](#d-090) | 2026-12-22 | 6.2 | The same rule for the 80 % interval, with its own issue | Active |
 | [D-091](#d-091) | 2026-12-22 | 6.2 | The monitoring is shown on one more page of the public site | Active |
 | [D-092](#d-092) | 2026-12-22 | 6.2 | A failed download warns only if it matters, and a spare run repeats no work | Active |
+| [D-093](#d-093) | 2026-12-22 | 6.2 | The tests run in four processes at once | Proposed |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1131,3 +1132,14 @@ Date: 2026-12-22 · Step: 6.2 · Status: Active
 - **Alternatives**: A, leave it as it was (every failure is known, among many that do not matter); B, only part (1) (the spare runs keep downloading everything again, each with a chance to fail).
 - **Why**: Juan chose C (22 December 2026): it removes both causes of that day's e-mail and hides no failure that can touch a plan.
 - **Consequences**: a failure of France is known up to a day later. The day a French input joins the model, ENTSO-E warns at once with no change to the code. The records of the runs keep what waits, since when, and what each run checked. Tests T-318 to T-320; T-266 and T-267 changed.
+
+<a id="d-093"></a>
+## D-093. The tests run in four processes at once
+
+Date: 2026-12-22 · Step: 6.2 · Status: Proposed
+
+- **Context**: the CI's tests job stops at 15 minutes (T-34). It took 12 before step 6.2 and was cut at 92 % of the tests with it (E-094). The tests run one after another; those of the daily flow live whole days (download, forecast, plan, evaluate) and take almost 9 minutes.
+- **Decision**: A. `make test` shares the tests among four processes with `pytest-xdist`, a library for development only: it is not in the production image. A free process takes tests from a busy one (`--dist worksteal`). The number can be changed (`make test TEST_WORKERS=1`).
+- **Alternatives**: B, raise the limit to 25 minutes (one number and T-34, but every pull request waits about 16 minutes, and longer with each step); C, two jobs in the CI, the daily flow apart (about 10 minutes and no library, but the coverage of both must be joined and the checks that `main` requires change). Making the tests themselves faster was looked at first: their time is spread over the real work of each step, with nothing big to remove.
+- **Why**: the CI machine has four cores and used little more than one. Measured on a machine with four cores: the same tests and the same coverage in 6 min 41 s. It removes no test and touches no limit, and it costs nothing.
+- **Consequences**: tests must not depend on each other's order, and none did. The lines of the output are mixed, so a failure is read in the summary at the end. One more development library for Dependabot to follow.
