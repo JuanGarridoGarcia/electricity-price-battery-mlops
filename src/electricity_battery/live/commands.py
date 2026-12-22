@@ -19,8 +19,8 @@ from electricity_battery.live.remote import remote_from
 from electricity_battery.live.state import LiveStore
 from electricity_battery.registry.forecaster import FORECASTERS
 
+ON_SCHEDULE = slots.ON_SCHEDULE
 TRIGGERS = ("schedule", "clock", "workflow_dispatch", "manual", "test")
-ON_SCHEDULE = ("schedule", "clock")  # T-256: GitHub's crons and the clock in AWS (D-078)
 ON_TIME = ("official", "fallback")  # T-256: a day counts when a forecast plan was used
 
 

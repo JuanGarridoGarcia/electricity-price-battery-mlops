@@ -87,11 +87,13 @@ def test_the_site_is_made_only_from_the_saved_results_and_is_reproducible(
     files = set(fingerprints(folder))
     expected = {
         "index.html",
+        "monitoring.html",
         "assets/site.css",
         "assets/site.js",
         f"{API}/index.json",
         f"{API}/latest.json",
         f"{API}/euros.json",
+        f"{API}/monitoring.json",
         f"{API}/test_year.json",
         build.MARKER,
     }
@@ -379,7 +381,7 @@ def test_no_secret_nor_forbidden_data_reaches_the_site(
 def test_every_page_cites_the_sources_and_says_the_battery_is_simulated(tmp_path: Path) -> None:
     folder, site = make_site(tmp_path)
     pages = sorted(folder.rglob("*.html"))
-    assert len(pages) == 1 + len(site.days)
+    assert len(pages) == 2 + len(site.days)  # the index and the monitoring
     assert site.updated_at is not None
     updated = build.when(site.updated_at)
     for page in pages:

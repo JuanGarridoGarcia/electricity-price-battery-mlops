@@ -44,7 +44,10 @@ class MonitoringStore:
         folder = self.root / kind
         files = sorted(folder.glob("*.parquet")) if folder.is_dir() else []
         found = [p for p in files if first <= date.fromisoformat(p.stem) <= last]
-        return pl.concat([pl.read_parquet(p) for p in found]) if found else pl.DataFrame()
+        if not found:
+            return pl.DataFrame()
+        # A column added later (D-090) is empty in the days saved before it.
+        return pl.concat([pl.read_parquet(p) for p in found], how="diagonal")
 
     # ------------------------------------------------------------ what is normal
 

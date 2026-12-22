@@ -22,13 +22,11 @@ from electricity_battery.live.state import LiveStore
 from electricity_battery.monitoring import commands, limits, metrics, run
 from electricity_battery.monitoring.health import health
 from electricity_battery.monitoring.store import DRIFT, MEANS, METRICS, MonitoringStore
-from electricity_battery.registry.forecaster import FORECASTERS
 from tests.unit.site_samples import madrid
 from tests.unit.test_strategies import price_table, wobbly
+from tests.unit.watch_samples import DAY, SPEC, history, limits_of_history
 
-DAY = date(2026, 12, 16)
 LEVELS = dict(zip(probabilistic.COLUMNS, (-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0), strict=True))
-SPEC = json.dumps(FORECASTERS["official"].as_dict(), sort_keys=True)
 
 # ---------------------------------------------------------------- T-292
 
@@ -226,38 +224,6 @@ def test_t294_nothing_after_a_day_changes_it(table: pl.DataFrame, tmp_path: Path
 # ---------------------------------------------------------------- T-295
 
 
-def history(
-    n: int, *, ratio: float = 0.55, gain: float = 8.0, seed: int = 0, origin: str = "live",
-    first: date = DAY,
-) -> pl.DataFrame:  # fmt: skip
-    """`n` made-up days: the 7-day mean misses by about 25 EUR/MWh and the official plan by
-    `ratio` of it, earning `gain` EUR more, both with noise from day to day."""
-    rng = np.random.default_rng(seed)
-    other = rng.gamma(6, 25 / 6, n)
-    euros = rng.normal(150, 40, n)
-    parts = {
-        "mean7": (other, euros),
-        "official": (other * ratio * rng.lognormal(0, 0.35, n), euros + rng.normal(gain, 18, n)),
-    }
-    return pl.concat(
-        [
-            pl.DataFrame(
-                {
-                    "delivery_day": [first + timedelta(days=k) for k in range(n)],
-                    "strategy": [name] * n,
-                    "mae": mae,
-                    "euros": earned,
-                    "max_euros": euros + 25,
-                    "pinball": mae / 3,
-                    "held_80": [0.8] * n,
-                    "origin": [origin] * n,
-                }
-            )
-            for name, (mae, earned) in parts.items()
-        ]
-    )
-
-
 # T-295
 def test_t295_the_means_are_sums_over_sums() -> None:
     days = [DAY + timedelta(days=k) for k in range(7)]
@@ -374,11 +340,6 @@ def test_t296_an_idle_day_counts_for_the_battery_and_not_for_the_model(
 # ---------------------------------------------------------------- T-297
 
 
-def limits_of_history(n: int = 730, spec: str = SPEC) -> dict[str, Any]:
-    daily = history(n, seed=1, origin="backtest", first=date(2024, 12, 1))
-    return limits.limits_of(daily, "official", spec)
-
-
 # T-297
 def test_t297_the_limits_are_the_quantiles_of_the_full_windows() -> None:
     daily = history(60, seed=1, origin="backtest", first=date(2024, 12, 1))
@@ -394,11 +355,18 @@ def test_t297_the_limits_are_the_quantiles_of_the_full_windows() -> None:
             ratios.append(sum(a["mae"].to_list()) / sum(b["mae"].to_list()))
             gains.append((sum(a["euros"].to_list()) - sum(b["euros"].to_list())) / size)
         assert len(ratios) == 60 - size + 1
-        for values, share, name in ((ratios, 0.975, "relative_error"), (gains, 0.025, "gain")):
+        held = [sum(ours["held_80"][k : k + size].to_list()) / size for k in range(60 - size + 1)]
+        limit = found["windows"][str(size)]
+        for values, share, given in (
+            (ratios, 0.975, limit["relative_error"]),
+            (gains, 0.025, limit["gain"]),
+            (held, 0.025, limit["held_80"][0]),
+            (held, 0.975, limit["held_80"][1]),
+        ):
             place = share * (len(values) - 1)  # by hand: between two sorted values
             low, high = sorted(values)[math.floor(place)], sorted(values)[math.ceil(place)]
             expected = low + (place - math.floor(place)) * (high - low)
-            assert found["windows"][str(size)][name] == pytest.approx(expected, abs=1e-9)
+            assert given == pytest.approx(expected, abs=1e-9)
 
 
 # T-297
@@ -407,7 +375,10 @@ def test_t297_the_limits_of_another_recipe_are_out_of_date(
 ) -> None:
     made = []
 
-    def reference(live: LiveStore, table: pl.DataFrame, plan: str, recipe: str) -> pl.DataFrame:
+    def reference(
+        live: LiveStore, table: pl.DataFrame, plan: str, recipe: str, window: int
+    ) -> pl.DataFrame:
+        assert window == 182
         if recipe != "combination_with_mlp":
             raise metrics.MonitoringError(f"0 days of history of {recipe}")
         made.append(recipe)
@@ -435,8 +406,12 @@ def test_t297_the_limits_of_another_recipe_are_out_of_date(
 
 def seed(live: LiveStore, table: pl.DataFrame, days: list[date], name: str) -> None:
     for day in days:
-        prices = table.filter(pl.col("delivery_day") == day).select(
-            "delivery_day", "delivery_start", "resolution_min", prediction=pl.col("value") + 3
+        prices = (
+            table.filter(pl.col("delivery_day") == day)
+            .select(
+                "delivery_day", "delivery_start", "resolution_min", prediction=pl.col("value") + 3
+            )
+            .with_columns(**{c: pl.col("prediction") + gap for c, gap in LEVELS.items()})
         )
         live.save_forecast("official", day, prices, {"seeded_from": f"{name}-official-test-0"})
 
@@ -452,18 +427,19 @@ def test_t297_the_reference_is_the_champions_own_history(
     live.save_forecast("official", DAY, live.forecast("official", days[0]), {"plan": "official"})  # type: ignore[arg-type]
     assert limits.history_days(live, "official", "combination_with_mlp") == days
     with pytest.raises(metrics.MonitoringError, match="6 days of history"):
-        limits.reference(live, table, "official", "combination_with_mlp")
+        limits.reference(live, table, "official", "combination_with_mlp", 182)
     monkeypatch.setattr(limits, "MIN_DAYS", 5)
-    found = limits.reference(live, table, "official", "combination_with_mlp")
+    found = limits.reference(live, table, "official", "combination_with_mlp", 182)
     assert set(found["origin"]) == {"backtest"}
     ours = found.filter(pl.col("strategy") == "official")
     assert ours["delivery_day"].to_list() == days
     assert ours["mae"].to_list() == pytest.approx([3.0] * 6)
     assert ours["euros"].to_list() == pytest.approx(ours["max_euros"].to_list(), abs=0.005)
-    assert ours["held_80"].null_count() == 6  # the raw levels say nothing of the calibrated
+    # Six days are too few to calibrate: the raw levels stay, and +-4 holds a gap of 3.
+    assert ours["held_80"].to_list() == pytest.approx([1.0] * 6)
     live.forecast_path("official", days[2]).unlink()
     with pytest.raises(metrics.MonitoringError, match="days missing"):
-        limits.reference(live, table, "official", "combination_with_mlp")
+        limits.reference(live, table, "official", "combination_with_mlp", 182)
 
 
 # T-297 (extension approved on 22 December 2026)

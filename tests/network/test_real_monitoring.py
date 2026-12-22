@@ -1,5 +1,5 @@
 """T-293, T-298 and T-301 on the real history: what the monitoring says of two years of the
-champion (step 6.1).
+champion (step 6.1), and T-308 and T-312: when it warns (step 6.2).
 
 Needs the clean and feature tables from 2023 and the champion's runs of validation and of
 the test year in DATA_DIR (`make data-pull results-pull clean-data features`), so it runs
@@ -7,9 +7,11 @@ with the network tests, outside the CI (about 2 minutes). The test year only say
 healthy champion moves: nothing is chosen with it (D-069, D-086).
 """
 
+import itertools
 import json
 from collections.abc import Callable
 from datetime import date, timedelta
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -21,7 +23,7 @@ from electricity_battery.features.store import features_path
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.live import commands
 from electricity_battery.live.state import LiveStore
-from electricity_battery.monitoring import drift, limits, metrics
+from electricity_battery.monitoring import drift, limits, metrics, notices
 from electricity_battery.registry.forecaster import FORECASTERS, signature_columns
 from tests.network.test_real_models import DATA
 
@@ -30,15 +32,36 @@ pytestmark = pytest.mark.network
 SPEC = json.dumps(FORECASTERS["official"].as_dict(), sort_keys=True)
 
 
-@pytest.fixture(scope="module")
-def history(tmp_path_factory: pytest.TempPathFactory) -> pl.DataFrame:
-    """The champion's two years, official plan, as the daily flow makes its reference."""
+def two_years(tmp_path_factory: pytest.TempPathFactory) -> pl.DataFrame:
     if not (DATA / "clean").exists() or not (DATA / "backtests").exists():
         pytest.skip("no real data here: make data-pull results-pull clean-data")
     live = LiveStore(tmp_path_factory.mktemp("live"))
     commands.seed(live, DATA / "backtests")
     table = read_clean(RawStore(DATA)).table
-    return limits.reference(live, table, "official", FORECASTERS["official"].name)
+    recipe = FORECASTERS["official"]
+    return limits.reference(live, table, "official", recipe.name, recipe.calibration_window)
+
+
+@pytest.fixture(scope="module")
+def history(tmp_path_factory: pytest.TempPathFactory) -> pl.DataFrame:
+    """The champion's two years, official plan, as the daily flow makes its reference."""
+    return two_years(tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def half_the_band(tmp_path_factory: pytest.TempPathFactory) -> pl.DataFrame:
+    """The same two years with a calibrated 80 % band half as wide."""
+    calibrated = limits.calibrated_history
+
+    def narrower(*args: Any) -> pl.DataFrame:
+        middle = pl.col("prediction")
+        return calibrated(*args).with_columns(
+            (middle + (pl.col(c) - middle) / 2).alias(c) for c in ("q10", "q90")
+        )
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(limits, "calibrated_history", narrower)
+        return two_years(tmp_path_factory)
 
 
 def of(history: pl.DataFrame, period: Period, strategy: str) -> pl.DataFrame:
@@ -154,3 +177,50 @@ def test_the_real_signature_is_measured_whole() -> None:
     found = drift.signals(rows, "official", schema, [TEST.last])
     assert found.height == 24 * 2
     assert found["signal"].null_count() == 0
+
+
+# ---------------------------------------------------------------- step 6.2
+
+
+# T-312
+def test_t312_the_margin_has_the_limits_of_the_backtest(history: pl.DataFrame) -> None:
+    normal = limits.limits_of(history, "official", SPEC)
+    low, high = normal["windows"]["7"]["held_80"]
+    print(f"7 days: the 80 % band holds {low:.2%} to {high:.2%}")
+    # Measured on the calibrated backtest of step 3.5 for D-090.
+    assert low == pytest.approx(0.561, abs=0.005)
+    assert high == pytest.approx(0.954, abs=0.005)
+
+
+# T-308
+def test_t308_the_real_history_warns_little_when_healthy_and_soon_when_broken(
+    history: pl.DataFrame, half_the_band: pl.DataFrame
+) -> None:
+    normal = limits.limits_of(history, "official", SPEC)
+    days = history["delivery_day"].unique().sort().to_list()
+    pair = pl.col("strategy").is_in(["mean7", "official"])
+    keep = history.filter(pair)
+    naive = history.filter(pl.col("strategy") == "naive").with_columns(strategy=pl.lit("official"))
+    mean7 = history.filter(pl.col("strategy") == "mean7")
+    faults = {
+        # From a day on, the forecast is "tomorrow like today", or the band half as wide.
+        notices.MODEL: (pl.concat([mean7, naive]), 6, 10),
+        notices.MARGIN: (half_the_band.filter(pair), 5, 12),
+    }
+
+    def replayed(daily: pl.DataFrame, ends: list[date], key: str) -> list[notices.State]:
+        rows = [metrics.judge(metrics.window(daily, "official", d, 7), normal) for d in ends]
+        return list(notices.replay(key, notices.verdicts(metrics.as_table(rows))[key]))
+
+    for key, (broken, most, soon) in faults.items():
+        active = [False] + [s.active for s in replayed(keep, days[6:], key)]
+        started = sum(b and not a for a, b in itertools.pairwise(active))
+        waits = []
+        for start in range(60, len(days) - 40, 20):
+            since = pl.col("delivery_day") >= days[start]
+            both = pl.concat([keep.filter(~since), broken.select(keep.columns).filter(since)])
+            found = replayed(both, days[start - 10 : start + 40], key)[10:]
+            waits.append(next((k for k, s in enumerate(found) if s.active), 40) + 1)
+        print(f"{key}: {started} warnings in two years, seen in {np.median(waits):.0f} days")
+        assert started <= most, key
+        assert np.median(waits) <= soon, key

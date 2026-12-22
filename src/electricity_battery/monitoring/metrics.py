@@ -36,6 +36,7 @@ SUBJECTS = (*MODELS, "used")
 # forecasts must not leave the 28-day mean unjudged for four weeks.
 ENOUGH = 0.75
 LIVE, BACKTEST = "live", "backtest"
+NARROW, WIDE, IN_PLACE = "narrow", "wide", "ok"  # the 80 % interval of a window (D-090)
 HELD = tuple(f"held_{size}" for size in probabilistic.INTERVALS)
 SCORES = ("mae", "bias", "pinball", *HELD)
 SCHEMA: dict[str, Any] = {
@@ -175,7 +176,9 @@ class Window:
     euros: float | None
     capture: float | None
     pinball: float | None
+    # How often the calibrated 80 % interval held the price, and on how many days (D-090).
     held_80: float | None
+    held_days: int = 0
 
     @property
     def complete(self) -> bool:
@@ -183,7 +186,16 @@ class Window:
 
     @property
     def enough(self) -> bool:
-        return self.days >= math.ceil(ENOUGH * self.size)
+        return self.days >= self.needed
+
+    @property
+    def needed(self) -> int:
+        """The days without which nothing is judged."""
+        return needed(self.size)
+
+
+def needed(size: int) -> int:
+    return math.ceil(ENOUGH * size)
 
 
 def window(daily: pl.DataFrame, subject: str, last: date, size: int) -> Window:
@@ -221,6 +233,7 @@ def window(daily: pl.DataFrame, subject: str, last: date, size: int) -> Window:
         capture=_ratio(pairs["euros"].sum(), pairs["max_euros"].sum()),
         pinball=_mean(pairs["pinball"]),
         held_80=_mean(pairs["held_80"]),
+        held_days=int(pairs["held_80"].count()),
     )
 
 
@@ -235,7 +248,9 @@ def _ratio(top: Any, bottom: Any) -> float | None:
 
 def judge(found: Window, limits: Mapping[str, Any] | None, why_not: str = "") -> dict[str, Any]:
     """A window as a row, with whether it is outside what is normal. `outside` is None, with
-    the reason in `note`, when it cannot be judged: no valid limits or too few days."""
+    the reason in `note`, when it cannot be judged: no valid limits or too few days. The
+    interval is judged apart (D-090): `interval` is narrow, wide or ok, None when it cannot
+    be."""
     row: dict[str, Any] = {
         "delivery_day": found.last,
         "subject": found.subject,
@@ -251,6 +266,9 @@ def judge(found: Window, limits: Mapping[str, Any] | None, why_not: str = "") ->
         "held_80": found.held_80,
         "relative_error_limit": None,
         "gain_limit": None,
+        "held_80_low": None,
+        "held_80_high": None,
+        "interval": None,
         "outside": None,
         "note": "",
     }
@@ -259,6 +277,12 @@ def judge(found: Window, limits: Mapping[str, Any] | None, why_not: str = "") ->
     of_size = limits["windows"][str(found.size)]
     row["relative_error_limit"] = of_size["relative_error"]
     row["gain_limit"] = of_size["gain"]
+    row["held_80_low"], row["held_80_high"] = of_size["held_80"]
+    if found.held_80 is not None and found.held_days >= found.needed:
+        low, high = of_size["held_80"]
+        row["interval"] = (
+            NARROW if found.held_80 < low else WIDE if found.held_80 > high else IN_PLACE
+        )
     if not found.enough:
         return {**row, "note": f"only {found.days} of {found.size} days"}
     reasons = []
@@ -280,9 +304,10 @@ WINDOW_SCHEMA: dict[str, Any] = {
     "complete": pl.Boolean,
     **dict.fromkeys(
         ("relative_error", "gain", "mae", "euros", "capture", "pinball", "held_80",
-         "relative_error_limit", "gain_limit"),
+         "relative_error_limit", "gain_limit", "held_80_low", "held_80_high"),
         pl.Float64,
     ),
+    "interval": pl.String,
     "outside": pl.Boolean,
     "note": pl.String,
 }  # fmt: skip

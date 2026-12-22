@@ -41,6 +41,8 @@ Since step 5.3 (D-082) each job runs the commands inside the image published by 
 - **A failed refit** leaves the champion forecasting (T-241).
 - **Lost runs**: data and evaluations are recovered up to 7 days back; a plan is never made late.
 - **Time limits** (D-084): each run records its time split into waits (for the plan hours), downloads (retries included) and computing. A morning that computes for more than 20 minutes raises `compute-time`; one that spends more than 45 minutes downloading raises `download-time`, naming the sources.
+- **What can wait** (D-092): a failed or late download of a source that no champion uses (today, ENTSO-E) is written in the run's record as `pending`, with since when, and the run ends well. Over 24 hours without a good download it is a problem like the others. A source that a champion uses, or OMIE, which pays the battery, is a problem at once.
+- **Spare evening runs** (D-092): GitHub's crons arrive hours after the clock's run. If an evening run of the day ended with nothing left, a later one on schedule stops before downloading; a run by hand always works.
 - **Alerts**: each problem opens one GitHub issue titled `[daily flow] <problem>`, a repeat adds a comment, and the issue closes on its own when the check passes. A failed run also sends GitHub's own email. Messages never carry tokens or data tables (T-253).
 
 ## 4. Starting it (once, Juan)

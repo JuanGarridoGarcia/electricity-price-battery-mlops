@@ -51,10 +51,11 @@ from electricity_battery.ingest import pipeline, timeutil
 from electricity_battery.ingest.sources import SourceError
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.live import alerts as alerting
+from electricity_battery.live import needs, slots
 from electricity_battery.live import remote as remotes
-from electricity_battery.live import slots
 from electricity_battery.live.clock import Clock, SystemClock, wait_until
 from electricity_battery.live.state import IDLE, KINDS, LiveStore, choose
+from electricity_battery.monitoring import notices
 from electricity_battery.monitoring import run as monitoring
 from electricity_battery.quality import validate as quality
 from electricity_battery.registry import forecaster as fc
@@ -67,6 +68,8 @@ COMPUTE_BUDGET_S = 20 * 60  # T-252: the morning's own work, waits and downloads
 DOWNLOAD_BUDGET_S = 45 * 60  # T-290 (D-084): the morning's time spent downloading
 ACTOR = "daily flow"
 CALIBRATION_WINDOW = 182  # D-069
+# D-092: how long a source no model uses may fail before it is a problem.
+PATIENCE = timedelta(hours=24)
 IMAGE_PULL = "image-pull"  # T-288: the workflow could not pull the published image (step 5.3)
 
 
@@ -118,6 +121,13 @@ class Run:
         self.steps: list[StepRecord] = []
         self.problems: dict[str, str] = {}
         self.checked: set[str] = set()
+        # Step 6.2 (D-089, D-090): what the monitoring warns of. Not problems of the run.
+        self.warnings: dict[str, str] = {}
+        # D-092: what failed or is late in sources no model uses: key -> detail, and then
+        # key -> since when, in the record. Not a problem until it lasts over a day.
+        self.delays: dict[str, str] = {}
+        self.pending: dict[str, dict[str, str]] = {}
+        self._needed: frozenset[str] | None = None
         self.waited = 0.0
         # D-084: the time spent downloading (answers and retries of the sources), and from
         # which sources; neither is the run's own work.
@@ -193,6 +203,9 @@ class Run:
             "compute_seconds": round(max(0.0, total - self.waited - self.downloading), 1),
             "steps": [s.__dict__ for s in self.steps],
             "problems": dict(sorted(self.problems.items())),
+            "warnings": sorted(self.warnings),
+            "pending": self.pending,
+            "checked": sorted(self.checked),
             "data_version": self.data_version,
             "model_versions": self.versions,
             "plan_used": self.live.choice(self.day + timedelta(days=1)),
@@ -262,7 +275,8 @@ class Run:
             changed = loaded.downloads > 0
             parts.append(f"{loaded.downloads} downloads, {loaded.unchanged} unchanged")
             for item in loaded.failures:
-                self.problems[f"download-{item.split()[0].lower()}"] = f"Download failed: {item}"
+                source = item.split()[0].lower()
+                self.trouble(f"download-{source}", source, f"Download failed: {item}")
             for source in pipeline.source_names(sources):
                 self.checked.add(f"download-{source}")
         if changed:
@@ -273,7 +287,14 @@ class Run:
                 self.store, first, check_to, pipeline.source_names(sources), now=self.clock.now
             )
             self.checked.add("validation")
-            serious = [f for f in result.critical if not not_due(f, self.clock.now())]
+            due = [f for f in result.critical if not not_due(f, self.clock.now())]
+            serious = [f for f in due if not self.can_wait(f)]
+            # A day of a source nothing uses that is missing or half there can wait (D-092).
+            late = sorted({f"{f.series} {f.delivery_day}" for f in due if f not in serious})
+            self.checked.add("data-incomplete-unused")
+            self.delays.pop("data-incomplete-unused", None)
+            if late:
+                self.delays["data-incomplete-unused"] = "Not whole yet: " + ", ".join(late[:10])
             if serious:
                 names = sorted({f"{f.series} {f.delivery_day}" for f in serious})
                 self.problems["validation"] = (
@@ -294,8 +315,14 @@ class Run:
             quality.read_quarantine(self.store),
         )
         self.checked.add("data-late")
-        if gaps:
-            self.problems["data-late"] = "; ".join(g.line() for g in gaps[:5])
+        needed = [g for g in gaps if SERIES[g.series].source in self.needed()] if gaps else []
+        if needed:
+            self.problems["data-late"] = "; ".join(g.line() for g in needed[:5])
+        self.checked.add("data-late-unused")
+        if spare := [g for g in gaps if g not in needed]:
+            self.delays["data-late-unused"] = "; ".join(g.line() for g in spare[:5])
+        else:
+            self.delays.pop("data-late-unused", None)
         parts.append(f"data {self.data_version}, {self.serious} critical findings")
         return ", ".join(parts)
 
@@ -409,7 +436,7 @@ class Run:
         table = self.table if self.table is not None else read_clean(self.store).table
         seen = border_capacity(table, delivery_day, at)
         if seen.source != "offered":
-            self.problems[key] = seen.message
+            self.trouble(key, "entsoe", seen.message)
         return f"{seen.source or 'none'}: {seen.values.height} periods"
 
     def choose(self, delivery_day: date) -> str:
@@ -523,10 +550,92 @@ class Run:
         rows = pl.read_parquet(features_path(self.store))
         return monitoring.save_drift(self.s.data_dir, rows, self.watch(first, last), schemas)
 
+    def watched(self, first: date, last: date) -> str:
+        """Whether every evaluated day has been watched (test T-316). When a step of the
+        monitoring has just failed its own issue says so: one cause, one e-mail."""
+        if {"step-metrics", "step-drift"} & self.problems.keys():
+            return "skipped: a step of the monitoring failed, and its issue says so"
+        return monitoring.confirm(self.s.data_dir, self.watch(first, last))
+
+    def warn(self) -> str:
+        """Whether the model or its margin deserve a warning (D-089, D-090, step 6.2)."""
+        self.warnings, judged = notices.active(self.s.data_dir)
+        self.checked |= judged
+        return f"active: {', '.join(sorted(self.warnings)) or 'none'}"
+
+    # ------------------------------------------------------------ what can wait (D-092)
+
+    def needed(self) -> frozenset[str]:
+        """The sources behind the champions' inputs (test T-319): all of them when there is
+        no champion to ask, or it cannot be read."""
+        if self._needed is None:
+            reg = registry.Registry(self.s.data_dir, actor=ACTOR)
+            found: set[str] = set()
+            try:
+                for plan in self.s.forecasters:
+                    if reg.alias(plan, registry.CHAMPION) is None:
+                        return frozenset(pipeline.SOURCES)
+                    found |= needs.sources_of(reg.load(plan, alias=registry.CHAMPION).schema)
+            except Exception:  # whatever is wrong with the model, the download goes on
+                log.exception("the champions could not be read: every source counts as needed")
+                found = set(pipeline.SOURCES)
+            self._needed = frozenset(found)
+        return self._needed
+
+    def can_wait(self, finding: quality.Finding) -> bool:
+        """Whether a finding is only a day missing (R-16) or without all its periods (R-20)
+        of a source no model uses. A wrong value never waits."""
+        if finding.rule not in ("R-16", "R-20"):
+            return False
+        sources = {s.source for s in SERIES.values() if s.checked_as == finding.series}
+        return bool(sources) and sources.isdisjoint(self.needed())
+
+    def trouble(self, key: str, source: str, detail: str) -> None:
+        """A failure of `source`: a problem at once if a model needs it, or something that
+        can wait."""
+        if source in self.needed():
+            self.problems[key] = detail
+        else:
+            self.delays[key] = detail
+
+    def settle(self) -> str:
+        """What can wait, with since when (from the records of the runs before): over a day
+        without a good download it becomes a problem (test T-318)."""
+        now = self.clock.now()
+        before = sorted(self.live.runs(), key=lambda r: str(r.get("started_at", "")), reverse=True)
+        for key, detail in sorted(self.delays.items()):
+            last = next((r for r in before if key in r.get("checked", ())), {})
+            since = last.get("pending", {}).get(key, {}).get("since", now.isoformat())
+            self.pending[key] = {"since": since, "detail": alerting.clean(detail)}
+            if now - datetime.fromisoformat(since) > PATIENCE:
+                self.problems[key] = f"{detail} (failing since {since[:16]} UTC)"
+        waiting = sorted(self.pending.keys() - self.problems.keys())
+        return f"waiting: {', '.join(waiting) or 'nothing'}"
+
+    def evening_done(self) -> bool:
+        """Whether an evening run of this day already ended with nothing left to do: no
+        problem, no failed step and nothing waiting (test T-320)."""
+        return any(
+            r.get("slot") == slots.EVENING
+            and r.get("decision_day") == self.day.isoformat()
+            and "pending" in r  # a record of before D-092 does not say what was left
+            and not r["problems"]
+            and not r["pending"]
+            and all(s["outcome"] != "failed" for s in r["steps"])
+            for r in self.live.runs()
+        )
+
     def alert(self) -> str:
         if self.s.issues is None:
             return "skipped: no issues to write to"
-        done = alerting.sync(self.s.issues, self.problems, self.checked, self.s.where)
+        done = alerting.sync(
+            self.s.issues,
+            self.problems,
+            # What waits is not fixed: an issue already open on it stays as it is.
+            self.checked - self.pending.keys(),
+            self.s.where,
+            self.warnings,
+        )
         return (
             f"opened {done.opened or 'none'}, commented {done.commented or 'none'}, "
             f"closed {done.closed or 'none'}"
@@ -582,6 +691,11 @@ def morning(r: Run) -> None:
 def evening(r: Run) -> None:
     d = r.day
     r.step("pull", r.pull)
+    # GitHub's crons arrive hours after the clock's run (E-074): with the work done, they
+    # would only download again, with one more chance to fail (D-092).
+    if r.s.trigger in slots.ON_SCHEDULE and r.evening_done():
+        r.steps.append(StepRecord("evening", "skipped", 0.0, f"the evening of {d} is done"))
+        return
     r.step(
         "data",
         lambda: r.refresh(
@@ -603,6 +717,8 @@ def evening(r: Run) -> None:
     first, last = d - timedelta(days=slots.CATCH_UP_DAYS - 1), d + timedelta(days=1)
     r.step("metrics", lambda: r.metrics(first, last))
     r.step("drift", lambda: r.drift(first, last))
+    r.step("warnings", r.warn)
+    r.step("watched", lambda: r.watched(first, last))
 
 
 def run(settings: Settings, slot: str | None = None) -> dict[str, Any]:
@@ -630,6 +746,7 @@ def run(settings: Settings, slot: str | None = None) -> dict[str, Any]:
             morning(r)
     else:
         evening(r)
+    r.step("waiting", r.settle)
     r.step("alerts", r.alert)
     record = r.record()
     r.live.save_run(r.run_id, record)

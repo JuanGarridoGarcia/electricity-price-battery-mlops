@@ -98,6 +98,11 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-086](#e-086) | 2026-12-22 | 6.1 | The share of days with a drift signal was measured with limits that knew those days | Fixed |
 | [E-087](#e-087) | 2026-12-22 | 6.1 | A fix of the 7-day drift window made it miss faults | Fixed |
 | [E-088](#e-088) | 2026-12-22 | 6.1 | Three monitoring tests were wrong or too strict on their first run | Fixed |
+| [E-089](#e-089) | 2026-12-22 | 6.2 | I told Juan that the first evening compared our forecast of 22 December, which did not exist | Fixed |
+| [E-090](#e-090) | 2026-12-22 | 6.2 | The calibrated history could not be put together: its first days had one column less | Fixed |
+| [E-091](#e-091) | 2026-12-22 | 6.2 | Failures that change nothing marked the run as failed | Fixed |
+| [E-092](#e-092) | 2026-12-22 | 6.2 | The made-up half of T-308 did not measure what the approved figures measured | Fixed |
+| [E-093](#e-093) | 2026-12-22 | 6.2 | The first version of D-092 still called half-downloaded French days a problem | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -992,3 +997,53 @@ Date: 2026-12-22 · Step: 6.1 · Status: Fixed
 - **Cause**: T-294 asked for equality to the last bit, but a mean over groups in polars sums in an order that is not fixed. The scale was a real bug of the code: it was taken from days up to the window. The third was a wrong expectation of mine.
 - **Fix**: the scores are summed in a fixed order and T-294 compares to 1e-9; the scale leaves out the last 28 days, like the limits; the expectation removed. All before any commit.
 - **Prevention**: comparisons of computed floating-point values carry a tolerance, as the approved list already said for the other tests (E-044, E-055).
+
+<a id="e-089"></a>
+## E-089. I told Juan that the first evening compared our forecast of 22 December, which did not exist
+
+Date: 2026-12-22 · Step: 6.2 · Status: Fixed
+
+- **Symptom**: explaining the first evening of the monitoring, I said that it had compared "our forecast" of 22 and 23 December with the simple strategies. For the 22nd there was no official forecast: the morning run never came and the battery used the safety plan (E-074).
+- **Cause**: I described what the step does on a normal day without looking at which plans each day had.
+- **Fix**: corrected to Juan the same afternoon, with the plan and the euros of each day.
+- **Prevention**: what is said of a live day is read from its record. The page of D-091 shows the plan used and whether the official one was made, next to the scores.
+
+<a id="e-090"></a>
+## E-090. The calibrated history could not be put together: its first days had one column less
+
+Date: 2026-12-22 · Step: 6.2 · Status: Fixed
+
+- **Symptom**: T-312 failed on its first run with "unable to append to a DataFrame of width 12 with a DataFrame of width 13".
+- **Cause**: the calibration adds a column that says which rows had their levels reordered, and leaves it out on the first days, which have too few days behind them to be calibrated.
+- **Fix**: only the columns of the forecast are kept. Found by the test, before any commit; without it, the limits of the band could not have been made if the history came without that column.
+- **Prevention**: T-312 runs over days with and without enough history behind them.
+
+<a id="e-091"></a>
+## E-091. Failures that change nothing marked the run as failed
+
+Date: 2026-12-22 · Step: 6.2 · Status: Fixed
+
+- **Symptom**: the run of 16:57 of 22 December ended in red and sent an e-mail because ENTSO-E did not give the French prices, which no model reads.
+- **Cause**: since D-074 every failed download was a problem, whoever used it. The French data joined the flow later (step 2.1 to 2.3 for France) with the same rule. The run itself was a spare one that had nothing to do.
+- **Fix**: D-092. No plan nor evaluation was lost: the clock's run of 16:05 had done the work.
+- **Prevention**: T-318 to T-320. The issue then open ([49](https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/issues/49)) closes on the next good download.
+
+<a id="e-092"></a>
+## E-092. The made-up half of T-308 did not measure what the approved figures measured
+
+Date: 2026-12-22 · Step: 6.2 · Status: Fixed
+
+- **Symptom**: on its first run the made-up healthy history gave 6 warnings of the band against 5 allowed.
+- **Cause**: the figures of D-089 and D-090 come from judging two years with the limits taken from those same years. My test took the limits from another made-up history, which adds error of its own, and looked at a single one: histories that differ only in their random draws give from 3 to 7 warnings.
+- **Fix**: each history is judged with its own limits, as on the real data, and the median of five is compared. The approved figures did not change. The real half gave 5 warnings of the model and 3 of the band in two years.
+- **Prevention**: a rate of rare events is tested on several histories, not on one.
+
+<a id="e-093"></a>
+## E-093. The first version of D-092 still called half-downloaded French days a problem
+
+Date: 2026-12-22 · Step: 6.2 · Status: Fixed
+
+- **Symptom**: before the commit, T-318, T-267 and T-320 failed: with ENTSO-E down, the flow raised "data late" and "critical findings" for the French days, and an issue already open would have been closed while its source was still failing.
+- **Cause**: I made only the failed download wait. The same missing data comes back through two other doors: the rules for a missing or an incomplete day (R-16 and R-20). The drafts of the tests also started from the first evening, before any champion exists, when every source counts as used; and the list of tests approved to change had left out T-240, T-272 and T-278, which Juan approved afterwards.
+- **Fix**: missing and incomplete days of a source that no model uses wait too, and an issue is closed only by a check that was made and passed. The tests start from a day already lived, with its champions.
+- **Prevention**: T-318 has the three cases (failed, late or incomplete, issue already open).

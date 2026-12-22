@@ -17,18 +17,24 @@ import pytest
 from electricity_battery.battery.baselines import run_baselines
 from electricity_battery.battery.optimiser import plan_days
 from electricity_battery.clean.table import read_clean
+from electricity_battery.cli import main
+from electricity_battery.features.catalogue import FEATURES
 from electricity_battery.ingest import pipeline
 from electricity_battery.ingest.sources import Response, SourceError
 from electricity_battery.ingest.tables import RawStore
-from electricity_battery.live import alerts, commands, daily, remote, slots, state
+from electricity_battery.live import alerts, commands, daily, needs, remote, slots, state
 from electricity_battery.live.state import LiveStore
+from electricity_battery.monitoring import notices
 from electricity_battery.monitoring import store as monitored
 from electricity_battery.monitoring.commands import report as commands_report
 from electricity_battery.monitoring.drift import watched
+from electricity_battery.monitoring.health import health
 from electricity_battery.monitoring.store import MonitoringStore
+from electricity_battery.registry.forecaster import FORECASTERS, signature_columns
 from electricity_battery.registry.store import CHAMPION, Registry
 from tests.unit import live_samples as ls
 from tests.unit.registry_samples import Shifted
+from tests.unit.watch_samples import save_days, table_of, verdict
 
 D = ls.DAY
 TOMORROW = ls.TOMORROW
@@ -157,7 +163,8 @@ def test_running_a_slot_again_changes_nothing(data_dir: Path) -> None:
     a_full_day(data_dir)
     live_before = fingerprints(data_dir / "live")
     versions_before = {p: sorted(Registry(data_dir).versions(p)) for p in ls.PAIRS}
-    again = [morning(data_dir, D), evening(data_dir, D)]
+    # By hand: a repeat on schedule stops before it starts (T-320).
+    again = [morning(data_dir, D, trigger="manual"), evening(data_dir, D, trigger="manual")]
     assert fingerprints(data_dir / "live") == live_before
     assert {p: sorted(Registry(data_dir).versions(p)) for p in ls.PAIRS} == versions_before
     steps = outcomes(again[0])
@@ -785,17 +792,18 @@ def test_t267_the_morning_downloads_france_and_keeps_the_early_demand_forecast(
 
 
 # T-267
-def test_t267_without_entsoe_the_plans_of_spain_are_made_with_a_warning(data_dir: Path) -> None:
-    evening(data_dir, YESTERDAY)
+def test_t267_without_entsoe_the_plans_of_spain_are_made(next_day: Path) -> None:
+    after = TOMORROW + timedelta(days=1)
     issues = ls.FakeIssues()
-    record = morning(data_dir, D, holds=ls.Holds(down={"entsoe"}), issues=issues)
-    live = LiveStore(data_dir)
-    assert live.plan("fallback", TOMORROW) is not None
-    assert live.plan("official", TOMORROW) is not None
-    assert used(data_dir) == "official"
-    assert "download-entsoe" in record["problems"]
-    assert "download-entsoe" in issues.open_issues()
-    assert {"plan-official", "plan-fallback", "plan-used"}.isdisjoint(record["problems"])
+    record = morning(next_day, TOMORROW, holds=ls.Holds(down={"entsoe"}), issues=issues)
+    live = LiveStore(next_day)
+    assert live.plan("fallback", after) is not None
+    assert live.plan("official", after) is not None
+    assert used(next_day, after) == "official"
+    # No model uses it: it waits (D-092, T-318).
+    assert "download-entsoe" in record["pending"]
+    assert not record["problems"]
+    assert not issues.issues
     assert "failed" not in outcomes(record).values()
 
 
@@ -818,14 +826,15 @@ def test_t267_without_the_entsoe_token_the_plans_of_spain_are_made(data_dir: Pat
 
 
 # T-266
-def test_t266_a_late_offered_capacity_is_a_warning_and_the_plan_goes_on(data_dir: Path) -> None:
-    evening(data_dir, YESTERDAY)
-    record = morning(data_dir, D, holds=ls.Holds(fr_offered={TOMORROW}))
-    assert used(data_dir) == "official"
-    assert "the forecast capacity is used" in record["problems"]["fr-capacity"]
+def test_t266_a_late_offered_capacity_waits_and_the_plan_goes_on(next_day: Path) -> None:
+    after = TOMORROW + timedelta(days=1)
+    record = morning(next_day, TOMORROW, holds=ls.Holds(fr_offered={after}))
+    assert used(next_day, after) == "official"
+    # No model uses it: it is written down, and it is not a problem (D-092).
+    assert "the forecast capacity is used" in record["pending"]["fr-capacity"]["detail"]
     step = next(s for s in record["steps"] if s["name"] == "fr-capacity")
     assert step["detail"].startswith("forecast: 24 periods")
-    assert {"plan-official", "plan-fallback"}.isdisjoint(record["problems"])
+    assert not record["problems"]
 
 
 # ---------------------------------------------------------------- T-288 (step 5.3)
@@ -931,3 +940,238 @@ def test_the_evening_watches_its_days_and_a_failure_there_stops_nothing_else(
     assert means["outside"].null_count() == means.height
     assert means["note"].str.contains("no limits yet").all()
     assert commands_report(data_dir, 1)[1]  # T-305: the report accepts the day
+
+
+# T-316
+def test_a_day_left_unwatched_opens_an_issue_and_closes_when_recovered(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issues = ls.FakeIssues()
+    quiet = evening(data_dir, YESTERDAY, issues=issues)
+    assert detail_of(quiet, "watched") == "skipped: no live day evaluated yet"
+    morning(data_dir, D, issues=issues)
+    with monkeypatch.context() as patch:
+        # The step ends well and saves nothing: only the check can tell.
+        patch.setattr("electricity_battery.monitoring.run.save_drift", lambda *a: "drift: done")
+        record = evening(data_dir, D, issues=issues)
+    steps = outcomes(record)
+    assert (steps["metrics"], steps["drift"], steps["watched"]) == ("done", "done", "failed")
+    assert set(record["problems"]) == {"step-watched"}
+    assert f"{TOMORROW}: no drift" in record["problems"]["step-watched"]
+    assert list(issues.open_issues()) == ["step-watched"]
+
+    record = evening(data_dir, D, issues=issues)
+    assert not issues.open_issues()
+    said = detail_of(record, "watched")
+    # Which days and nothing else: no value of any series, plan or measure.
+    assert said == f"every evaluated day from {TOMORROW} to {TOMORROW} is watched (1)"
+
+
+def detail_of(record: dict[str, Any], name: str) -> str:
+    return next(str(s["detail"]) for s in record["steps"] if s["name"] == name)
+
+
+# T-310
+def test_a_warning_is_not_a_failure_of_the_run_and_changes_no_plan(
+    data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calm = ls.copy_world(data_dir, tmp_path / "calm")
+    # The seven days before were bad: four in a row outside what is normal.
+    before = [YESTERDAY - timedelta(days=k) for k in range(4)]
+    save_days(data_dir, table_of(verdict(day, True, "narrow") for day in before))
+    issues = ls.FakeIssues()
+    records = a_full_day(data_dir, issues=issues)
+    a_full_day(calm)
+    for record in (records[0], records[2]):
+        assert record["warnings"] == sorted([notices.MODEL, notices.MARGIN])
+        assert outcomes(record)["warnings"] == "done"
+        assert not record["problems"]
+        assert "failed" not in outcomes(record).values()
+    assert set(issues.open_issues()) == {notices.MODEL, notices.MARGIN}
+    assert all(i["comments"] == [] for i in issues.issues.values())
+    # The command ends well: a run is marked as failed only by a problem or a failed step.
+    monkeypatch.setattr(daily, "run", lambda *a: records[2])
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    assert main(["daily", "run", "--slot", "evening", "--no-download"]) == 0
+    live, other = LiveStore(data_dir), LiveStore(calm)
+    assert health(live, [TOMORROW])["status"].to_list() == ["ok"]
+    assert live.choice(TOMORROW) == other.choice(TOMORROW)
+    for kind in state.KINDS:
+        ours, theirs = live.plan(kind, TOMORROW), other.plan(kind, TOMORROW)
+        assert ours is not None
+        assert theirs is not None
+        assert ours.rows.equals(theirs.rows), kind
+
+
+# ---------------------------------------------------------------- T-318 to T-320 (D-092)
+
+
+@pytest.fixture(scope="module")
+def lived(world: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The world after its first whole day: the flow has a champion for each plan, whose
+    inputs say which sources are used (before the first one, all of them are)."""
+    folder = ls.copy_world(world, tmp_path_factory.mktemp("lived") / "data")
+    a_full_day(folder)
+    return folder
+
+
+@pytest.fixture
+def next_day(lived: Path, tmp_path: Path) -> Path:
+    """A copy of that world, on the evening of D."""
+    return ls.copy_world(lived, tmp_path / "data")
+
+
+# T-318
+# T-267
+def test_t318_a_source_no_model_uses_waits_a_day_before_it_is_a_problem(
+    next_day: Path, tmp_path: Path
+) -> None:
+    after = TOMORROW + timedelta(days=1)
+    calm = ls.copy_world(next_day, tmp_path / "calm")
+    morning(calm, TOMORROW)
+    issues = ls.FakeIssues()
+    down = ls.Holds(down={"entsoe"})
+    first = morning(next_day, TOMORROW, holds=down, issues=issues)
+    second = evening(next_day, TOMORROW, holds=down, issues=issues)
+    for record in (first, second):
+        assert not record["problems"]
+        assert "failed" not in outcomes(record).values()
+        # Written down, with since when: the first of the failures in a row.
+        waiting = record["pending"]["download-entsoe"]
+        assert waiting["since"] == first["pending"]["download-entsoe"]["since"]
+        assert "Download failed" in waiting["detail"]
+    # So are the French days that are late because of it.
+    assert "fr_" in second["pending"]["data-late-unused"]["detail"]
+    assert not issues.issues
+    assert "download-entsoe" in detail_of(second, "waiting")
+    # The plans are those of a day with France.
+    for kind in state.KINDS:
+        ours, theirs = (LiveStore(d).plan(kind, after) for d in (next_day, calm))
+        assert ours is not None
+        assert theirs is not None
+        assert ours.rows.equals(theirs.rows), kind
+    # The evening after, over a day later, it is a problem; it closes when it comes back.
+    late = evening(next_day, after, holds=down, issues=issues)
+    assert "failing since 2026-12-17T" in late["problems"]["download-entsoe"]
+    assert "download-entsoe" in issues.open_issues()
+    fixed = evening(next_day, after, issues=issues)
+    assert not fixed["pending"]
+    assert not {"download-entsoe", "data-late-unused"} & issues.open_issues().keys()
+
+
+# T-318
+def test_t318_the_clock_of_a_delay_starts_again_after_a_good_download(data_dir: Path) -> None:
+    started = ls.madrid(D, 9, 35)
+    clock = ls.FakeClock(started)
+    run = daily.Run(ls.settings(data_dir, clock, ls.World(clock)), slots.MORNING)
+    key = "download-entsoe"
+
+    def before(hours: float, since: float | None, checked: bool = True) -> None:
+        moment = started - timedelta(hours=hours)
+        waits = {} if since is None else {
+            key: {"since": (started - timedelta(hours=since)).isoformat(), "detail": "down"}
+        }  # fmt: skip
+        run.live.save_run(
+            f"made-up-{hours}",
+            {"started_at": moment.isoformat(), "pending": waits, "checked": [key] * checked},
+        )
+
+    def settled() -> tuple[str, bool]:
+        run.pending, run.problems, run.delays = {}, {}, {key: "Download failed: no answer"}
+        run.settle()
+        return run.pending[key]["since"], key in run.problems
+
+    assert settled() == (started.isoformat(), False)  # the first failure
+    before(24, 24)
+    assert settled() == ((started - timedelta(hours=24)).isoformat(), False)  # not over a day
+    before(23, 24.1)
+    assert settled() == ((started - timedelta(hours=24.1)).isoformat(), True)
+    before(2, None, checked=False)  # a run that did not ask says nothing
+    assert settled()[1] is True
+    before(1, None)  # a good download: the count starts again
+    assert settled() == (started.isoformat(), False)
+
+
+# T-318
+def test_t318_an_issue_already_open_stays_while_the_source_waits(next_day: Path) -> None:
+    issues = ls.FakeIssues()
+    issues.create("download-entsoe", "opened before D-092")
+    evening(next_day, TOMORROW, holds=ls.Holds(down={"entsoe"}), issues=issues)
+    assert issues.issues[1]["state"] == "open"
+    assert issues.issues[1]["comments"] == []
+    evening(next_day, TOMORROW, issues=issues)
+    assert str(issues.issues[1]["state"]) == "closed"
+
+
+# T-319
+@pytest.mark.parametrize("source", ["omie", "esios", "mibgas"])
+def test_t319_a_source_the_models_use_warns_at_once(next_day: Path, source: str) -> None:
+    issues = ls.FakeIssues()
+    record = evening(next_day, TOMORROW, holds=ls.Holds(down={source}), issues=issues)
+    assert f"download-{source}" in record["problems"]
+    assert f"download-{source}" in issues.open_issues()
+    assert f"download-{source}" not in record["pending"]
+
+
+# T-319
+def test_t319_what_is_used_comes_from_the_inputs_of_the_champions() -> None:
+    for plan in FORECASTERS:
+        used_now = needs.sources_of(signature_columns(plan))
+        assert "entsoe" not in used_now  # no French input yet
+        assert {"omie", "mibgas"} <= used_now
+    assert "esios" in needs.sources_of(signature_columns("official"))
+    assert needs.sources_of(["hour"]) == {"omie"}  # it pays the battery, always
+    # An input of unknown origin, as a French one would be today, makes every source count.
+    assert needs.sources_of(["hour", "fr_price_lag1"]) == set(pipeline.SOURCES)
+    # Every group of the catalogue says where it comes from.
+    assert {f.group for f in FEATURES} <= set(needs.GROUP_SOURCES)
+    assert {s for g in needs.GROUP_SOURCES.values() for s in g} <= set(pipeline.SOURCES)
+
+
+# T-319
+def test_t319_with_a_french_input_in_the_champion_its_failure_warns_at_once(
+    next_day: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As if one group of the champion's inputs were made with ENTSO-E.
+    monkeypatch.setitem(needs.GROUP_SOURCES, "gas", ("entsoe",))
+    record = evening(next_day, TOMORROW, holds=ls.Holds(down={"entsoe"}))
+    assert "download-entsoe" in record["problems"]
+    assert "download-entsoe" not in record["pending"]
+
+
+# T-320
+def test_t320_a_spare_evening_does_nothing_once_the_work_is_done(next_day: Path) -> None:
+    before = fingerprints(next_day)
+    # It does not even ask: with every source down it still ends well.
+    down = ls.Holds(down={"omie", "esios", "mibgas", "entsoe"})
+    issues = ls.FakeIssues()
+    issues.create("plan-official", "of the morning")
+    spare = run_at(next_day, (D, 16, 57), holds=down, trigger="schedule", issues=issues)
+    assert not spare["problems"]
+    assert outcomes(spare)["evening"] == "skipped"
+    assert {"data", "evaluate", "metrics"}.isdisjoint(outcomes(spare))
+    assert fingerprints(next_day) == before
+    assert issues.open_issues() == {"plan-official": 1}  # nor does it close or comment
+    assert issues.issues[1]["comments"] == []
+    # By hand it always works, and the next evening is another day.
+    by_hand = run_at(next_day, (D, 17, 30), trigger="manual")
+    assert outcomes(by_hand)["data"] == "done"
+    assert outcomes(evening(next_day, TOMORROW, trigger="clock"))["data"] == "done"
+
+
+# T-320
+@pytest.mark.parametrize("left", ["a problem", "something waiting", "a failed step"])
+def test_t320_a_spare_evening_works_when_something_was_left(
+    next_day: Path, monkeypatch: pytest.MonkeyPatch, left: str
+) -> None:
+    down = {"a problem": {"mibgas"}, "something waiting": {"entsoe"}}.get(left, set())
+    with monkeypatch.context() as patch:
+        if left == "a failed step":
+            patch.setattr(daily.Run, "cleanup", lambda self: 1 / 0)
+        first = evening(next_day, TOMORROW, holds=ls.Holds(down=down), trigger="clock")
+    assert bool(first["pending"]) is (left == "something waiting")
+    assert bool(first["problems"]) is (left != "something waiting")
+    spare = run_at(next_day, (TOMORROW, 16, 57), trigger="schedule")
+    assert outcomes(spare)["data"] == "done"
+    assert not spare["pending"]
+    assert not {"step-cleanup", "download-mibgas"} & spare["problems"].keys()

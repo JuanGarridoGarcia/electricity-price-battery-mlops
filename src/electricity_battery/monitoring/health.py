@@ -33,7 +33,8 @@ def health(live: LiveStore, days: Iterable[date]) -> pl.DataFrame:
     run says so."""
     by_day: dict[str, list[dict[str, Any]]] = {}
     for record in live.runs():
-        by_day.setdefault(record["decision_day"], []).append(record)
+        if day_of := record.get("decision_day"):
+            by_day.setdefault(day_of, []).append(record)
     rows = []
     for day in days:
         runs = by_day.get((day - timedelta(days=1)).isoformat(), [])

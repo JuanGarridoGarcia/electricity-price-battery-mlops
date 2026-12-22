@@ -1,5 +1,5 @@
-"""The two steps of the evening run that watch the system (step 6.1), and the check that
-every live day has been watched (test T-305)."""
+"""The steps of the evening run that watch the system (step 6.1), and the check that every
+live day has been watched (tests T-305 and T-316)."""
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -16,6 +16,7 @@ from electricity_battery.monitoring.metrics import (
     MODELS,
     SUBJECTS,
     WINDOWS,
+    MonitoringError,
     as_table,
     day_metrics,
     judge,
@@ -93,6 +94,23 @@ def save_drift(
     )
 
 
+def _lacking(store: MonitoringStore, days: Iterable[date]) -> list[str]:
+    return [f"{day}: no {kind}" for day in days for kind in KINDS if not store.has(kind, day)]
+
+
+def confirm(data_dir: Path, days: Iterable[date]) -> str:
+    """The evening's own check that nothing is missing from the evaluated days (T-316): it
+    says only which days and kinds, never a value, and fails when one is missing. A day
+    whose eve had no run is a fact of the flow, not something left to watch."""
+    wanted = sorted(days)
+    lacking = _lacking(MonitoringStore(data_dir), wanted)
+    if lacking:
+        raise MonitoringError(f"live days not watched: {'; '.join(lacking)}")
+    if not wanted:
+        return "skipped: no live day evaluated yet"
+    return f"every evaluated day from {wanted[0]} to {wanted[-1]} is watched ({len(wanted)})"
+
+
 @dataclass(frozen=True)
 class Watched:
     days: list[date]  # the evaluated live days asked about
@@ -108,9 +126,7 @@ def check(data_dir: Path, days: Iterable[date]) -> Watched:
     record of its run (test T-305)."""
     live, store = LiveStore(data_dir), MonitoringStore(data_dir)
     evaluated = [d for d in days if live.evaluation(d) is not None]
-    lacking = [
-        f"{day}: no {kind}" for day in evaluated for kind in KINDS if not store.has(kind, day)
-    ]
+    lacking = _lacking(store, evaluated)
     status = health(live, evaluated)
     lacking += [
         f"{day}: no run recorded"
