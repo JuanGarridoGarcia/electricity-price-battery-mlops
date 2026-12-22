@@ -106,6 +106,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-094](#e-094) | 2026-12-22 | 6.2 | The CI cut the tests at its 15 minutes, and two figures told to Juan were wrong | Fixed |
 | [E-095](#e-095) | 2026-12-22 | 6.3 | The network was measured with two years and a half of history missing | Fixed |
 | [E-096](#e-096) | 2026-12-22 | 6.3 | D-044 said that every model recomputes the quarter-hour profile every day | Fixed |
+| [E-097](#e-097) | 2026-12-23 | 7.1 | The cost of AWS left out the reads, which grow every day | Open |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1080,3 +1081,13 @@ Date: 2026-12-22 · Step: 6.3 · Status: Fixed
 - **Cause**: the profile is fitted with the model. LEAR is fitted every day, but LightGBM and the network every 7, so two of the three members carry a profile up to 6 days old. D-044 was written before the weekly refit was decided (D-047) and nobody went back to its text.
 - **Fix**: a correction in D-044. The published results are right, because the runs and the daily flow both work this way. Recomputing it every day in all of them is one of the candidates of D-096.
 - **Prevention**: T-326 holds the comparison between the champion's profile and one recomputed every day, so the difference is written down and measured.
+
+<a id="e-097"></a>
+## E-097. The cost of AWS left out the reads, which grow every day
+
+Date: 2026-12-23 · Step: 7.1 · Status: Open
+
+- **Symptom**: found in the review of money leaks of step 7.1, although it comes from step 5.1: each run copies the whole state from S3 file by file, 4,945 files on the evening of 22 December 2026 against 4,601 two days before. At six runs a day that is about 0.36 $ a month, not the 6 cents in total that D-075 gives, and it grows: about 5.6 $ a month and 26 minutes of download in each run after a year.
+- **Cause**: the estimate of D-075 counted the size of the data and not the number of files, and S3 bills each read. The limit of T-251 looks at megabytes too, so nothing would have warned.
+- **Fix**: decided in D-098 (one compressed photo of the state), not applied yet.
+- **Prevention**: a limit on the number of files a run copies, and the cost measured in the account after a week with everything applied ([aws.md](aws.md#4-cost-a-month)).

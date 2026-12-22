@@ -55,8 +55,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 6.1 Daily metrics and drift | In progress | #48 | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
 | 6.2 Dashboards and alerts | In progress | #50 | D-089 to D-093; E-089 to E-094; T-306 to T-320 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
 | 6.3 Recalibration and retraining | In progress | | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. [retraining.md](retraining.md) |
-| 7.1 AWS design and review of money leaks | Pending | | |
-| 7.2 Infrastructure as code | Pending | | |
+| 7.1 AWS design and review of money leaks | In progress | | D-097 to D-099; E-097. What runs where, every resource, the money leaks and the cost a month. [aws.md](aws.md) |
+| 7.2 Infrastructure as code | In progress | | D-100. The bootstrap of F5 exists; the copy, the destroy command and the sweep are to come |
 | 7.3 Live public demo | Pending | | |
 | 8.1 End to end and reproducibility | Pending | | |
 | 8.2 Final documentation | Pending | | |
