@@ -31,6 +31,8 @@ In the private bucket `electricity-battery-state-<account id>` (eu-north-1). Eac
 
 The clean and feature tables are rebuilt in each run. Nothing is ever deleted except old registry files. A run that pulls more than 300 MB raises a problem (S3 egress is free up to 100 GB a month; a run pulls about 100 MB). Expected cost: about 6 cents a month, inside a budget of 1 $ with email alerts (D-075).
 
+Since step 5.3 (D-082) each job runs the commands inside the image published by the CI (`main` in GHCR, or the variable `DAILY_IMAGE`), with the runner's AWS CLI lent read-only; if the image cannot be pulled it runs the code with uv and raises `image-pull` ([delivery.md](delivery.md)).
+
 ## 3. When something fails (D-074)
 
 - **The plan used** for each delivery day is the first that exists of: official, fallback, safety (the 7-day mean of step 4.2, which earned 88 % of the ceiling on validation, made the evening two days before), all made before 12:00 the day before. With none, the battery stays idle that day and earns 0 EUR. `live/choices/<day>.json` records which plan and why.

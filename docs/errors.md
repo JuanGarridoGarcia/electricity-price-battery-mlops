@@ -88,6 +88,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-076](#e-076) | 2026-12-22 | 5.2 | The first design of the page's hover went over its size budgets with a year of days | Fixed |
 | [E-077](#e-077) | 2026-12-22 | 5.2 | T-272 named the whole-day test without carrying its marker there | Fixed |
 | [E-078](#e-078) | 2026-12-22 | 5.2 | A made-up AWS key in a test stopped the commit at the secrets hook | Fixed |
+| [E-079](#e-079) | 2026-12-22 | 5.1 | E-074 said the morning run of 22 December was started by hand; the clock started it | Fixed |
+| [E-080](#e-080) | 2026-12-22 | 5.1 | The first morning started by the clock went over the 20 minutes of T-252, mostly waiting for ENTSO-E | Open |
+| [E-081](#e-081) | 2026-12-22 | 5.3 | A test read the build arguments of the publication wrongly | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -841,6 +844,7 @@ Date: 2026-12-21 · Step: 5.1 · Status: Fixed
 - **Cause**: GitHub runs scheduled workflows on a best-effort basis: its documentation says they may be delayed or dropped under load, and a dropped run fails silently. D-073 relied on them with margins of minutes, and I only checked that late runs were dropped or did no harm, not that runs came at all. The week of skipped runs before AWS was set up (E-067) already showed the pattern, and I did not look at the hours.
 - **Fix**: D-078: a clock in AWS (EventBridge Scheduler and a Lambda function) starts the workflow through GitHub's API at its minute; the crons stay as a spare. Until it was in place, the morning run of 22 December was started by hand.
 - **Prevention**: an alarm emails Juan if the clock fails; T-270 checks the clock's hours against the slots; and the run records say who started each run (`clock`, `schedule` or by hand), so the daily report shows when the clock did not do its job.
+- **Update 2026-12-22**: correction (E-079). The morning run of 22 December was not started by hand: the stand-by start planned for 09:33 was cancelled once the clock was in place, and the clock started that run at 09:35:17 (GitHub run 51012163624, started by `clock`).
 
 <a id="e-075"></a>
 ## E-075. A test of the public page expected a line in the battery's chart, which draws bars
@@ -881,3 +885,33 @@ Date: 2026-12-22 · Step: 5.2 · Status: Fixed
 - **Cause**: T-277's test writes a made-up AWS key into a bad site to see the check refuse it, and I wrote the key whole in the source; the hook cannot tell it from a real one. `test_hooks.py` already builds its fake key at run time for this reason.
 - **Fix**: the key is joined at run time (`'AKIA' + ...`), with a comment saying why. Nothing was committed.
 - **Prevention**: a made-up secret in a test is always built at run time, as in `test_hooks.py`.
+
+<a id="e-079"></a>
+## E-079. E-074 said the morning run of 22 December was started by hand; the clock started it
+
+Date: 2026-12-22 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: E-074's fix, merged on 21 December, says "the morning run of 22 December was started by hand". It was not: the run began at 09:35:17 Madrid with the trigger `clock` (GitHub run 51012163624).
+- **Cause**: I wrote E-074 while a start by hand was planned for 09:33 as a stand-by; once the clock was in place I cancelled it, so as not to start before the clock, and did not correct the text, which described the plan as if it had happened.
+- **Fix**: a dated correction in E-074 (22 December 2026). Found when checking that morning's run, as planned.
+- **Prevention**: a statement about something that has not happened yet is written in the future or left out until it is checked; the checks after a change of plan include the texts that described the old plan.
+
+<a id="e-080"></a>
+## E-080. The first morning started by the clock went over the 20 minutes of T-252, mostly waiting for ENTSO-E
+
+Date: 2026-12-22 · Step: 5.1 · Status: Open
+
+- **Symptom**: the morning of 22 December made both plans on time (fallback at 10:07, official at 11:03, the official used for 23 December) but ended with the problem `compute-time`: its own work, waits left out, took about 22 minutes against the 20 of T-252, so the run was marked failed and an issue opened. The data step took 571 s and the fallback step 459 s.
+- **Cause**: almost all of it was downloads from ENTSO-E (France, added in PR 37 after T-252 was measured): about 24 s a request, the morning asks again for the last 7 days of each French series, and several requests answered HTTP 599 or 527 and were retried. T-252 counts that waiting for the network as work.
+- **Fix**: pending: a proposal to Juan (for example, counting the waits for the network apart, or asking ENTSO-E only for the days still missing). Until then the issue repeats on mornings like this one; no plan is late.
+- **Prevention**: a budget measured before a new source is added is measured again with it; the first real run after such a change is read step by step.
+
+<a id="e-081"></a>
+## E-081. A test read the build arguments of the publication wrongly
+
+Date: 2026-12-22 · Step: 5.3 · Status: Fixed
+
+- **Symptom**: on its first run, T-285's test of the image labels failed with "dictionary update sequence element #1 has length 1".
+- **Cause**: the test split the build arguments of the job `publish (image)` on any blank, and the values hold blanks (`${{ github.sha }}`); the workflow was right.
+- **Fix**: the test splits them by line, as the action reads them. Found before any commit.
+- **Prevention**: the same as E-055: parse a value the way its reader does, and run each new test once before trusting it.

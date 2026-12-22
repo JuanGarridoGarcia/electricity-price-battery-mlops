@@ -758,3 +758,52 @@ def test_t266_a_late_offered_capacity_is_a_warning_and_the_plan_goes_on(data_dir
     step = next(s for s in record["steps"] if s["name"] == "fr-capacity")
     assert step["detail"].startswith("forecast: 24 periods")
     assert {"plan-official", "plan-fallback"}.isdisjoint(record["problems"])
+
+
+# ---------------------------------------------------------------- T-288 (step 5.3)
+
+
+# T-288
+def test_each_run_names_its_version_and_a_failed_pull_is_a_problem(
+    data_dir: Path, tmp_path: Path
+) -> None:
+    from dataclasses import replace
+
+    from electricity_battery.public import build as site
+
+    issues = ls.FakeIssues()
+    digest = "ghcr.io/juangarridogarcia/electricity-price-battery-mlops@sha256:" + "a" * 64
+
+    def late_morning(minute: int, **software: Any) -> dict[str, Any]:
+        clock = ls.FakeClock(ls.madrid(D, 12, minute))  # after 12:00: data only, no plan
+        settings = ls.settings(data_dir, clock, ls.World(clock), issues=issues)
+        return daily.run(replace(settings, **software), "morning")
+
+    # The workflow could not pull the image: the run goes on with uv and says so.
+    fell_back = late_morning(30, version="uv b2b4df2", image_pull="failed")
+    assert set(fell_back["problems"]) == {daily.IMAGE_PULL}
+    assert fell_back["software"] == {"version": "uv b2b4df2", "image": None}
+    assert daily.IMAGE_PULL in issues.open_issues()
+    # Back in the image: the issue closes on its own.
+    in_image = late_morning(40, version="2026-12-22-b2b4df2", image=digest, image_pull="ok")
+    assert not in_image["problems"]
+    assert in_image["software"] == {"version": "2026-12-22-b2b4df2", "image": digest}
+    assert daily.IMAGE_PULL not in issues.open_issues()
+    # A local run (no workflow) neither opens nor closes it.
+    issues.create(daily.IMAGE_PULL, "left open on purpose")
+    late_morning(50)
+    assert daily.IMAGE_PULL in issues.open_issues()
+    # The report shows the versions that ran for each day, and the page the last one.
+    frame, _ = commands.report(LiveStore(data_dir), D + timedelta(days=1), 1)
+    assert frame["versions"].to_list() == ["2026-12-22-b2b4df2, uv b2b4df2"]
+    site.build(data_dir, tmp_path / "site", allow_empty=True)
+    page = (tmp_path / "site" / "index.html").read_text()
+    assert "Software version" not in page  # the last run (local) names no version
+    late_morning(55, version="2026-12-22-b2b4df2", image=digest, image_pull="ok")
+    site.build(data_dir, tmp_path / "site", allow_empty=True)
+    page = (tmp_path / "site" / "index.html").read_text()
+    assert (
+        'Software version <a href="https://github.com/JuanGarridoGarcia/'
+        'electricity-price-battery-mlops/commit/b2b4df2">2026-12-22-b2b4df2</a>'
+    ) in page
+    assert "sha256" not in page

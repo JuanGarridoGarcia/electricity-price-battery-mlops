@@ -23,6 +23,7 @@ from typing import Any
 import jinja2
 from markupsafe import Markup
 
+from electricity_battery import release
 from electricity_battery.clean.table import CleanError, read_clean
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.ingest.timeutil import MADRID
@@ -204,6 +205,7 @@ def write_site(site: Site, folder: Path) -> Built:
         "strategies": COMPARED,
         "charts": _Charts(site),
         "updated": when(site.updated_at) if site.updated_at else "not yet",
+        "version_commit": release.commit_of(site.version) if site.version else None,
     }
     files: dict[str, str] = {}
     euros = site.euros_api()

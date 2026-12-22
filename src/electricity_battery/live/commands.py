@@ -10,6 +10,7 @@ from typing import Any
 
 import polars as pl
 
+from electricity_battery import release
 from electricity_battery.ingest import pipeline
 from electricity_battery.live import alerts as alerting
 from electricity_battery.live import daily, slots
@@ -102,6 +103,9 @@ def main(args: argparse.Namespace, data_dir: Path, commit: str) -> int:
             trigger=args.trigger,
             commit=commit,
             where=_where(),
+            version=release.running_version(commit),
+            image=os.environ.get("DAILY_IMAGE_DIGEST") or None,
+            image_pull=os.environ.get("DAILY_IMAGE_PULL") or None,
         )
         record = daily.run(settings, args.slot)
         for step in record["steps"]:
@@ -132,7 +136,7 @@ def main(args: argparse.Namespace, data_dir: Path, commit: str) -> int:
 def report(live: LiveStore, today: date, days: int) -> tuple[pl.DataFrame, bool]:
     """One row per delivery day of the last `days` (today's included when evaluated): the
     plan used, whether it was evaluated, its euros and capture, and the runs that were not
-    started by the schedule (T-256)."""
+    started by the schedule (T-256), and the versions that ran (T-288)."""
     runs = live.runs()
     rows = []
     for k in range(days):
@@ -141,12 +145,13 @@ def report(live: LiveStore, today: date, days: int) -> tuple[pl.DataFrame, bool]
         evaluation = live.evaluation(day)
         used = evaluation.filter(pl.col("strategy") == "used") if evaluation is not None else None
         decision = (day - timedelta(days=1)).isoformat()
-        by_hand = [
-            r["run_id"]
-            for r in runs
-            if r["decision_day"] in (decision, day.isoformat())
-            and r.get("trigger") not in ON_SCHEDULE
-        ]
+        of_day = [r for r in runs if r["decision_day"] in (decision, day.isoformat())]
+        by_hand = [r["run_id"] for r in of_day if r.get("trigger") not in ON_SCHEDULE]
+        # T-288: the versions that ran for this day (older records have none).
+        versions: list[str] = sorted(
+            {str(v) for r in of_day if (v := (r.get("software") or {}).get("version"))}
+            - {"unknown"}
+        )
         rows.append(
             {
                 "delivery_day": day,
@@ -157,6 +162,7 @@ def report(live: LiveStore, today: date, days: int) -> tuple[pl.DataFrame, bool]
                 if used is not None and used.height
                 else None,
                 "runs_by_hand": len(by_hand),
+                "versions": ", ".join(versions) or None,
             }
         )
     frame = pl.DataFrame(rows)

@@ -90,6 +90,15 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     --mount=from=wheel,source=/dist,target=/dist \
     uv pip install --python /opt/venv/bin/python --no-deps --no-cache --compile-bytecode \
     /dist/*.whl
+# The version of a published image (step 5.3, D-083), given by the CI's job `publish
+# (image)`: the commit, the version (`<YYYY-MM-DD>-<7>`) and the commit's moment. Last, so
+# that a new commit only changes this metadata; empty in images built for the tests.
+ARG REVISION="" VERSION="" CREATED=""
+LABEL org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.created="${CREATED}"
+ENV ELECTRICITY_BATTERY_REVISION="${REVISION}" \
+    ELECTRICITY_BATTERY_VERSION="${VERSION}"
 USER app
 ENTRYPOINT ["electricity-battery"]
 CMD ["version"]

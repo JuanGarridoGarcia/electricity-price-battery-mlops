@@ -22,6 +22,11 @@
 # the saved results and uploads it; the job `publish` puts it on GitHub Pages, the only job
 # that may write `pages` and `id-token` for that (T-32, approved by Juan on 22 Dec 2026).
 # The state is already in S3 when the site is built: a failed publication loses nothing.
+# Continuous delivery (step 5.3, D-082): the slot jobs run the commands inside the image the
+# CI published and checked (`main` in GHCR, or the variable DAILY_IMAGE), with the runner's
+# AWS CLI lent read-only; they may read `packages` for that (T-32, approved by Juan on
+# 22 Dec 2026). If the image cannot be pulled, they run the code of the commit with uv and
+# raise the problem `image-pull` (T-287, T-288).
 
 name: Daily flow
 
@@ -76,13 +81,29 @@ jobs:
       contents: read
       id-token: write
       issues: write
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Step 5.3 (D-082): the run uses the image the CI published and verified (`main`, or
+      # the tag in the variable DAILY_IMAGE to go back to a version), pulled by its digest.
+      - name: Pull the published image
+        id: image
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ghcr.io/juangarridogarcia/electricity-price-battery-mlops:${{ vars.DAILY_IMAGE || 'main' }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull "$WANTED"
+          echo "digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$WANTED")" >> "$GITHUB_OUTPUT"
+      # Only if the image could not be pulled: the code of this commit with uv (T-287, T-288).
+      - if: steps.image.outcome != 'success'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - run: uv sync --frozen --no-dev
+      - if: steps.image.outcome != 'success'
+        run: uv sync --frozen --no-dev
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/electricity-battery-daily
@@ -97,11 +118,16 @@ jobs:
           DAILY_STATE: s3://electricity-battery-state-${{ vars.AWS_ACCOUNT_ID }}
           DAILY_TRIGGER: ${{ inputs.trigger == 'clock' && 'clock' || github.event_name }}
           DAILY_SLOT: ${{ inputs.slot }}
-        run: uv run --frozen --no-dev electricity-battery daily run --issues
+          DAILY_IMAGE_PULL: ${{ steps.image.outcome == 'success' && 'ok' || 'failed' }}
+          DAILY_IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: .github/scripts/daily-command.sh daily run --issues
       # Also after a run with problems (it exits with 1): the page shows what was saved.
       - name: Build the public page
         if: ${{ !cancelled() }}
-        run: uv run --frozen --no-dev electricity-battery site build --out _site
+        env:
+          DAILY_IMAGE_PULL: ${{ steps.image.outcome == 'success' && 'ok' || 'failed' }}
+          DAILY_IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: .github/scripts/daily-command.sh site build --out _site
       - id: site
         if: ${{ !cancelled() }}
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -124,13 +150,29 @@ jobs:
       contents: read
       id-token: write
       issues: write
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Step 5.3 (D-082): the run uses the image the CI published and verified (`main`, or
+      # the tag in the variable DAILY_IMAGE to go back to a version), pulled by its digest.
+      - name: Pull the published image
+        id: image
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ghcr.io/juangarridogarcia/electricity-price-battery-mlops:${{ vars.DAILY_IMAGE || 'main' }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull "$WANTED"
+          echo "digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$WANTED")" >> "$GITHUB_OUTPUT"
+      # Only if the image could not be pulled: the code of this commit with uv (T-287, T-288).
+      - if: steps.image.outcome != 'success'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - run: uv sync --frozen --no-dev
+      - if: steps.image.outcome != 'success'
+        run: uv sync --frozen --no-dev
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/electricity-battery-daily
@@ -144,11 +186,16 @@ jobs:
           DAILY_STATE: s3://electricity-battery-state-${{ vars.AWS_ACCOUNT_ID }}
           DAILY_TRIGGER: ${{ inputs.trigger == 'clock' && 'clock' || github.event_name }}
           DAILY_SLOT: ${{ inputs.slot }}
-        run: uv run --frozen --no-dev electricity-battery daily run --issues
+          DAILY_IMAGE_PULL: ${{ steps.image.outcome == 'success' && 'ok' || 'failed' }}
+          DAILY_IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: .github/scripts/daily-command.sh daily run --issues
       # Also after a run with problems (it exits with 1): the page shows what was saved.
       - name: Build the public page
         if: ${{ !cancelled() }}
-        run: uv run --frozen --no-dev electricity-battery site build --out _site
+        env:
+          DAILY_IMAGE_PULL: ${{ steps.image.outcome == 'success' && 'ok' || 'failed' }}
+          DAILY_IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: .github/scripts/daily-command.sh site build --out _site
       - id: site
         if: ${{ !cancelled() }}
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

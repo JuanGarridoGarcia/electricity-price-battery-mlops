@@ -25,6 +25,7 @@
 </ul>
 <p><strong>The battery is simulated:</strong> no energy is bought or sold. This page is a public demonstration of a personal project, not investment advice. Times are in Madrid time.</p>
 <p>Made by the daily flow from its saved results; see the <a href="{{ repository }}/blob/main/docs/model_card.md">model card</a> and the <a href="{{ repository }}/blob/main/docs/daily.md">daily flow</a>.</p>
+{% if site.version %}<p>Software version {% if version_commit %}<a href="{{ repository }}/commit/{{ version_commit }}">{{ site.version }}</a>{% else %}{{ site.version }}{% endif %}: the one that made the last run.</p>{% endif %}
 </footer>
 </body>
 </html>

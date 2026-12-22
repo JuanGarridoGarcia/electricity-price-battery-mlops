@@ -119,6 +119,7 @@ class Site:
     first_live_day: date | None
     test_year: dict[str, Any]
     problems: list[str] = field(default_factory=list)
+    version: str | None = None  # the software of the last run (T-288, D-083)
 
     @property
     def latest(self) -> Day | None:
@@ -305,11 +306,13 @@ def collect(live: LiveStore, table: pl.DataFrame | None, test_year: dict[str, An
         frame = omie_prices(table, evaluated)
         prices = dict(zip(frame["delivery_start"], frame["price"], strict=True))
     built = [found for d in days if (found := _day(live, d, prices)) is not None]
-    runs = live.runs()
-    ended = [datetime.fromisoformat(r["ended_at"]) for r in runs if r.get("ended_at")]
+    runs = [r for r in live.runs() if r.get("ended_at")]
+    last = max(runs, key=lambda r: datetime.fromisoformat(r["ended_at"]), default=None)
+    version = ((last or {}).get("software") or {}).get("version")
     return Site(
         days=built,
-        updated_at=max(ended) if ended else None,
+        updated_at=datetime.fromisoformat(last["ended_at"]) if last else None,
         first_live_day=first_live_day(live),
         test_year=test_year,
+        version=version if version and version != "unknown" else None,
     )
