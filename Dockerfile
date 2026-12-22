@@ -9,7 +9,7 @@
 # must match .python-version (test T-18).
 
 FROM astral/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
-FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS python-base
+FROM python:3.14.11-slim-trixie@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS python-base
 # LightGBM (D-046) needs the GNU OpenMP runtime, which the slim image does not have.
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends libgomp1 \

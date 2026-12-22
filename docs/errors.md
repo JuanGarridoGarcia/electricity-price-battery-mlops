@@ -91,6 +91,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-079](#e-079) | 2026-12-22 | 5.1 | E-074 said the morning run of 22 December was started by hand; the clock started it | Fixed |
 | [E-080](#e-080) | 2026-12-22 | 5.1 | The first morning started by the clock went over the 20 minutes of T-252, mostly waiting for ENTSO-E | Open |
 | [E-081](#e-081) | 2026-12-22 | 5.3 | A test read the build arguments of the publication wrongly | Fixed |
+| [E-082](#e-082) | 2026-12-22 | 5.3 | The weekly security scan failed on 21 December and nobody looked until the PR of step 5.3 | Fixed |
+| [E-083](#e-083) | 2026-12-22 | 5.3 | Three Trivy exceptions said SQLite was not used, but MLflow's registry is a SQLite file | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -915,3 +917,23 @@ Date: 2026-12-22 · Step: 5.3 · Status: Fixed
 - **Cause**: the test split the build arguments of the job `publish (image)` on any blank, and the values hold blanks (`${{ github.sha }}`); the workflow was right.
 - **Fix**: the test splits them by line, as the action reads them. Found before any commit.
 - **Prevention**: the same as E-055: parse a value the way its reader does, and run each new test once before trusting it.
+
+<a id="e-082"></a>
+## E-082. The weekly security scan failed on 21 December and nobody looked until the PR of step 5.3
+
+Date: 2026-12-22 · Step: 5.3 · Status: Fixed
+
+- **Symptom**: the scans of the PR of step 5.3 failed (Trivy and pip-audit). The scheduled scan of Monday 21 December had already failed, and GitHub's e-mail went unread for a day.
+- **Cause**: three exceptions of D-021 expired on 19 December (OpenSSL twice, zstd), with the fixed official image already out that day (Python 3.14.11, Debian 13.8). The Dependabot PR that should have brought it had not. New findings had come too: five in the base image with no fix in Debian (SQLite three times, glibc, dpkg) and two in Python libraries with no fix (LightGBM, Pillow). With the old base image, the new job `publish (image)` would have stopped the first delivery, since its Trivy stops for findings with a fix (T-289).
+- **Fix**: the base image moves to `python:3.14.11-slim-trixie` (pinned by digest), which fixes the four findings that waited for it; their exceptions are gone. The five new findings in the base image get exceptions that expire in 3 weeks (D-021), each with its reason. The image scanned as the delivery does passes; the smoke test passes on it. The two library findings are left to a decision of Juan (they block neither the merge nor the delivery).
+- **Prevention**: a red scheduled scan is read the same day; the thread of the live flow checks the Security workflow with the daily runs.
+
+<a id="e-083"></a>
+## E-083. Three Trivy exceptions said SQLite was not used, but MLflow's registry is a SQLite file
+
+Date: 2026-12-22 · Step: 5.3 · Status: Fixed
+
+- **Symptom**: reviewing the exceptions for E-082: three SQLite entries of `.trivyignore.yaml` said "SQLite is not used" or "the system stores data in Parquet with DuckDB, not SQLite".
+- **Cause**: true when written (5 December, step 1.3); false since step 3.2 (D-042), when MLflow's registry came, kept in a SQLite file (`mlflow.db`). Nobody read the exceptions again when a new library came.
+- **Fix**: the reasons now say what holds: SQLite opens only MLflow's own registry, a file the system writes itself, with no FTS5 table and no outside SQL, which is what those findings need. The exceptions stay; their dates do not change.
+- **Prevention**: a decision that adds a library or a store reads `.trivyignore.yaml` again.
