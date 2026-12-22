@@ -37,7 +37,7 @@ from electricity_battery.backtest import (
     scenarios,
 )
 from electricity_battery.backtest.periods import PERIODS, VALIDATION, check_lock, touches_test
-from electricity_battery.backtest.recipes import Model, Recipe
+from electricity_battery.backtest.recipes import FIRST_FEATURE_DAY, Model, Recipe
 from electricity_battery.clean.calendar import OMIE_ES
 from electricity_battery.clean.query import as_of, decision_time
 from electricity_battery.clean.table import VERSION_KEY, read_clean
@@ -80,11 +80,13 @@ class NotReproducibleError(BacktestError):
 @dataclass(frozen=True)
 class BacktestData:
     """What the engine holds: the feature table (both plans), every version of the target
-    with the time it became known, and the data version (D-034)."""
+    with the time it became known, and the data version (D-034). `begins` is the first
+    delivery day a whole feature table holds; made-up data says its own."""
 
     features: pl.DataFrame
     history: pl.DataFrame  # OMIE's price of Spain, every version, clean-table columns
     version: str
+    begins: date = FIRST_FEATURE_DAY
 
     def final_labels(self) -> pl.DataFrame:
         """The last version of each price: what the battery is paid with, used to score."""
@@ -113,12 +115,19 @@ def training_rows(
 ) -> pl.DataFrame:
     """The rows a recipe may train with on `decision_day`: its plan, delivery days inside
     its window up to the decision day, each with the version of the price known at the
-    plan's hour (test T-93)."""
+    plan's hour (test T-93). Refused when the feature table starts after the window does:
+    training with fewer years than the recipe asks for looks like any other (E-095, T-322)."""
     at = decision_time(decision_day, plan)
     first = recipe.window.first_day(decision_day)
-    rows = data.features.filter(
-        (pl.col("plan") == plan) & pl.col("delivery_day").is_between(first, decision_day)
-    )
+    table = data.features.filter(pl.col("plan") == plan)
+    wanted, starts = max(first, data.begins), table.get_column("delivery_day").min()
+    if starts is None or starts > wanted:  # type: ignore[operator]
+        raise BacktestError(
+            f"{recipe.name} ({plan} plan, {decision_day}) trains from {wanted}, and the feature "
+            f"table starts on {starts!s}: build it again with `electricity-battery "
+            f"features --from {wanted - timedelta(days=1)}`"
+        )
+    rows = table.filter(pl.col("delivery_day").is_between(first, decision_day))
     known = as_of(data.history, at, [OMIE_ES.name]).select(
         "delivery_start", pl.col("value").alias(TARGET)
     )

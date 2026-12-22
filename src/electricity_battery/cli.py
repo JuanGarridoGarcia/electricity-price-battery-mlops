@@ -41,7 +41,9 @@ from electricity_battery.ingest.sources import (
 from electricity_battery.ingest.tables import RawStore, StoreBusyError
 from electricity_battery.ingest.timeutil import MADRID, days
 from electricity_battery.live import commands as live_commands
+from electricity_battery.live.state import LiveStore
 from electricity_battery.monitoring import commands as monitor_commands
+from electricity_battery.monitoring import profiles
 from electricity_battery.public import commands as site_commands
 from electricity_battery.quality import validate as quality
 from electricity_battery.registry import forecaster as fc
@@ -340,6 +342,25 @@ def _print_promotion(store: RawStore, plan: str) -> int:
         )
     print(f"results in {folder}")
     return _save_results(store, 0)
+
+
+def _print_profiles(store: RawStore, live: bool) -> int:
+    """Step 6.3: the candidates to the quarter-hour profile against the champion's (D-096), on
+    the live days or, as a reference, on the quarter-hour days of validation."""
+    if live:
+        forecast = profiles.live_forecasts(LiveStore(store.data_dir))
+    else:
+        recipe = fc.FORECASTERS["official"].name
+        folder = compare.latest_run(store.data_dir / "backtests", recipe, "official", "validation")
+        forecast = pl.read_parquet(folder / "predictions.parquet").select(
+            *profiles.KEYS, price="prediction"
+        )
+    quarters = forecast.filter(pl.col("resolution_min") == 15)["delivery_day"]
+    table = read_clean(store).table
+    last: date = min(quarters.max(), table["delivery_day"].max())  # type: ignore[type-var, assignment]
+    first = profiles.past_from(quarters.min())  # type: ignore[arg-type]
+    print(profiles.report(profiles.compare(forecast, baselines.actual_prices(table, first, last))))
+    return 0
 
 
 def _print_final(store: RawStore, plan: str, final: bool) -> int:
@@ -692,6 +713,13 @@ def _parser() -> argparse.ArgumentParser:
     final_cmd.add_argument("--plan", choices=sorted(query.PLANS), default="official")
     final_cmd.add_argument("--final", action="store_true", help="the test period (D-039)")
 
+    shapes = commands.add_parser(
+        "profiles", help="candidates to the quarter-hour profile, in euros (step 6.3, D-096)"
+    )
+    shapes.add_argument(
+        "--live", action="store_true", help="the live days (default: validation, a reference)"
+    )
+
     risk = commands.add_parser(
         "uncertainty", help="plans on the price scenarios against the point plan (step 4.4)"
     )
@@ -873,6 +901,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print_euros(store, args.period, args.plan, args.final)
         if args.command == "promotion":
             return _print_promotion(store, args.plan)
+        if args.command == "profiles":
+            return _print_profiles(store, args.live)
         if args.command == "final":
             return _print_final(store, args.plan, args.final)
         if args.command == "uncertainty":
@@ -922,6 +952,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         euros.EuroError,
         uncertainty.UncertaintyError,
         promotion.PromotionError,
+        profiles.ProfileError,
         backtest.BacktestError,
         compare.CompareError,
         combine.CombineError,

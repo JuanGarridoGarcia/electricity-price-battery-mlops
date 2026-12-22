@@ -103,7 +103,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-091](#e-091) | 2026-12-22 | 6.2 | Failures that change nothing marked the run as failed | Fixed |
 | [E-092](#e-092) | 2026-12-22 | 6.2 | The made-up half of T-308 did not measure what the approved figures measured | Fixed |
 | [E-093](#e-093) | 2026-12-22 | 6.2 | The first version of D-092 still called half-downloaded French days a problem | Fixed |
-| [E-094](#e-094) | 2026-12-22 | 6.2 | The CI cut the tests at its 15 minutes, and two figures of the pull request were wrong | Fixed |
+| [E-094](#e-094) | 2026-12-22 | 6.2 | The CI cut the tests at its 15 minutes, and two figures told to Juan were wrong | Fixed |
+| [E-095](#e-095) | 2026-12-22 | 6.3 | The network was measured with two years and a half of history missing | Fixed |
+| [E-096](#e-096) | 2026-12-22 | 6.3 | D-044 said that every model recomputes the quarter-hour profile every day | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1050,11 +1052,31 @@ Date: 2026-12-22 · Step: 6.2 · Status: Fixed
 - **Prevention**: T-318 has the three cases (failed, late or incomplete, issue already open).
 
 <a id="e-094"></a>
-## E-094. The CI cut the tests at its 15 minutes, and two figures of the pull request were wrong
+## E-094. The CI cut the tests at its 15 minutes, and two figures told to Juan were wrong
 
 Date: 2026-12-22 · Step: 6.2 · Status: Fixed
 
 - **Symptom**: the tests job of [pull request 50](https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/pull/50) was cancelled at 15 minutes with 92 % of the tests done and none failed. Juan had been told to merge it once it was green.
-- **Cause**: step 6.2 added about 20 tests that live whole days of the flow. The job already took 12 minutes, I had estimated that it could pass the limit, and I opened the pull request without telling Juan. In the same message I said that 890 tests pass: 890 is the total, of which 888 pass and 2 are skipped without Terraform (I had added up four parts that repeated two tests).
-- **Fix**: D-093. Juan was told both things the same day.
-- **Prevention**: a job that uses over 80 % of its limit is raised with Juan before adding more to it. The number of tests is read from one whole run.
+- **Cause**: step 6.2 added about 20 tests that live whole days of the flow. The job already took 12 minutes, I had estimated that it could pass the limit, and I opened the pull request without telling Juan. In the same message I said that 890 tests pass: 890 is the total, of which 888 pass and 2 are skipped without Terraform (I had added up four parts that repeated two tests). When proposing D-093 I also gave under 7 minutes for the CI, which was the time on another machine: the CI took 10.
+- **Fix**: D-093. Juan was told each of them the same day, the time before he chose.
+- **Prevention**: a job that uses over 80 % of its limit is raised with Juan before adding more to it. The number of tests is read from one whole run, and the time of the CI from the CI.
+
+<a id="e-095"></a>
+## E-095. The network was measured with two years and a half of history missing
+
+Date: 2026-12-22 · Step: 6.3 · Status: Fixed
+
+- **Symptom**: the first measurement of "train when a warning starts" said that the network got much worse: 0.54 EUR/MWh more MAE in the champion and 2.28 EUR/day less for the network alone. A run started on a day when the calendar tunes anyway should have repeated the original forecast, and did not.
+- **Cause**: the feature table of the machine used had been built from June 2021, enough for steps 6.1 and 6.2, and the network trains from 2019. `training_rows` keeps the rows that exist inside the window and says nothing about those that do not, so the network was trained with fewer years in silence. Two end times given to Juan for these runs (22:10 and 23:00) were also wrong: four trainings of the network at once on this machine are about five times slower than two.
+- **Fix**: the table was built again from 2019 and the runs repeated; on the tuning day the difference is now exactly 0. No figure of the first runs was used in a decision. The daily flow builds its table from 2019.
+- **Prevention**: the training refuses a table that starts later than the recipe asks (T-322). An experiment has a control that must give a known answer before its other figures are read.
+
+<a id="e-096"></a>
+## E-096. D-044 said that every model recomputes the quarter-hour profile every day
+
+Date: 2026-12-22 · Step: 6.3 · Status: Fixed
+
+- **Symptom**: found in step 6.3, although it comes from step 3.3: my own copy of the profile of the last 56 days did not give the forecasts saved. The two were equal only on one day a week.
+- **Cause**: the profile is fitted with the model. LEAR is fitted every day, but LightGBM and the network every 7, so two of the three members carry a profile up to 6 days old. D-044 was written before the weekly refit was decided (D-047) and nobody went back to its text.
+- **Fix**: a correction in D-044. The published results are right, because the runs and the daily flow both work this way. Recomputing it every day in all of them is one of the candidates of D-096.
+- **Prevention**: T-326 holds the comparison between the champion's profile and one recomputed every day, so the difference is written down and measured.
