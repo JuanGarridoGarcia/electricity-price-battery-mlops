@@ -25,6 +25,9 @@ ARTIFACTS = "mlflow/artifacts/"
 # The most a run may pull, in bytes (T-251): 300 MB keeps a month of runs far from S3's
 # 100 GB of free transfer out.
 PULL_BUDGET = 300 * 1024 * 1024
+# The most files a run may copy one by one when it opened the snapshot (T-331): each one is a
+# billed read (E-097). After the snapshot, a run copies what the one before it wrote.
+PULL_FILES = 1000
 
 
 class RemoteError(RuntimeError):
@@ -81,7 +84,7 @@ def _copy(source: Path, target: Path) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _files(root: Path, key: str) -> list[tuple[str, Path]]:
+def area_files(root: Path, key: str) -> list[tuple[str, Path]]:
     """The files of `key` under `root`, as (relative key, path); hidden ones left out."""
     base = root / key
     if not key.endswith("/"):
@@ -98,7 +101,7 @@ def _files(root: Path, key: str) -> list[tuple[str, Path]]:
 
 def _mirror(source: Path, target: Path, key: str) -> Transfer:
     done = Transfer()
-    for relative, path in _files(source, key):
+    for relative, path in area_files(source, key):
         there = target / relative
         if there.exists() and _same(path, there):
             continue
@@ -158,9 +161,9 @@ class S3Remote:
             raise RemoteError(f"aws s3 {arguments[0]} failed: {done.stderr.strip()[:300]}")
         return str(done.stdout)
 
-    def _sync(self, source: str, target: str, key: str, local: Path) -> Transfer:
+    def _sync(self, source: str, target: str, key: str, local: Path, *options: str) -> Transfer:
         if key.endswith("/"):
-            output = self._aws(["sync", f"{source}{key}", f"{target}{key}"])
+            output = self._aws(["sync", f"{source}{key}", f"{target}{key}", *options])
         else:  # one file: sync its folder with a filter, so a missing file is no error
             folder, name = key.rpartition("/")[0], key.rpartition("/")[2]
             prefix = f"{folder}/" if folder else ""
@@ -169,6 +172,7 @@ class S3Remote:
                     "sync",
                     f"{source}{prefix}",
                     f"{target}{prefix}",
+                    *options,
                     "--exclude",
                     "*",
                     "--include",
@@ -192,7 +196,11 @@ class S3Remote:
     def pull(self, key: str, data_dir: Path) -> Transfer:
         check_key(key)
         data_dir.mkdir(parents=True, exist_ok=True)
-        return self._sync(f"s3://{self.bucket}/", f"{data_dir}/", key, data_dir)
+        # Over the files of the snapshot, the default options keep the old version of a file
+        # that changed without changing size, as the registry's database can (T-329).
+        return self._sync(
+            f"s3://{self.bucket}/", f"{data_dir}/", key, data_dir, "--exact-timestamps"
+        )
 
     def push(self, data_dir: Path, key: str) -> Transfer:
         check_key(key)

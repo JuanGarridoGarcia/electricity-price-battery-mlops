@@ -2,8 +2,8 @@ data "aws_caller_identity" "current" {}
 
 locals {
   bucket = "electricity-battery-state-${data.aws_caller_identity.current.account_id}"
-  # What the daily flow reads and writes (live/remote.py AREAS); nothing else in the bucket.
-  areas = ["landing/", "raw/", "quality/", "mlflow/", "live/"]
+  # What the daily flow reads and writes (live/remote.py AREAS and live/snapshot.py); nothing else in the bucket.
+  areas = ["landing/", "raw/", "quality/", "mlflow/", "live/", "snapshot/"]
   # Only the registry's old versions are deleted (D-061 cleanup, test T-251).
   deletable = "mlflow/artifacts/"
   subject = format(

@@ -1089,5 +1089,5 @@ Date: 2026-12-23 · Step: 7.1 · Status: Open
 
 - **Symptom**: found in the review of money leaks of step 7.1, although it comes from step 5.1: each run copies the whole state from S3 file by file, 4,945 files on the evening of 22 December 2026 against 4,601 two days before. At six runs a day that is about 0.36 $ a month, not the 6 cents in total that D-075 gives, and it grows: about 5.6 $ a month and 26 minutes of download in each run after a year.
 - **Cause**: the estimate of D-075 counted the size of the data and not the number of files, and S3 bills each read. The limit of T-251 looks at megabytes too, so nothing would have warned.
-- **Fix**: decided in D-098 (one compressed photo of the state), not applied yet.
+- **Fix**: decided in D-098 (one compressed snapshot of the state), not applied yet.
 - **Prevention**: a limit on the number of files a run copies, and the cost measured in the account after a week with everything applied ([aws.md](aws.md#4-cost-a-month)).

@@ -110,7 +110,7 @@ Rules (tests T-36 to T-38):
 | [D-095](#d-095) | 2026-12-22 | 6.3 | The limits of "normal" are fixed for each recipe | Active |
 | [D-096](#d-096) | 2026-12-22 | 6.3 | The quarter-hour profile stays until a live year judges three written candidates | Active |
 | [D-097](#d-097) | 2026-12-23 | 7.1 | The daily computing stays on GitHub Actions; AWS keeps the state and the clock (C-16, part 3) | Active |
-| [D-098](#d-098) | 2026-12-23 | 7.1 | One compressed photo of the state, so that a run does not read it file by file | Active |
+| [D-098](#d-098) | 2026-12-23 | 7.1 | One compressed snapshot of the state, so that a run does not read it file by file | Active |
 | [D-099](#d-099) | 2026-12-23 | 7.1 | A closed list of services and one region for the project's AWS account | Active |
 | [D-100](#d-100) | 2026-12-23 | 7.2 | Destroying and creating again is rehearsed with a copy in the same account | Active |
 
@@ -1199,15 +1199,15 @@ Date: 2026-12-23 · Step: 7.1 · Status: Active
 - **Consequences**: the clock still needs its GitHub token. The 30 minutes of Lambda were read in search results of AWS's pages, not checked in the account. Design in [aws.md](aws.md).
 
 <a id="d-098"></a>
-## D-098. One compressed photo of the state, so that a run does not read it file by file
+## D-098. One compressed snapshot of the state, so that a run does not read it file by file
 
 Date: 2026-12-23 · Step: 7.1 · Status: Active
 
 - **Context**: each run starts on an empty machine and copies the state from S3 one file at a time (E-097): 4,945 files on 22 December 2026, about 200 more each day, six runs a day. Reads are billed by number, not by size: 0.36 $ a month today, about 5.6 $ in a year, with about 26 minutes of download in each run.
-- **Decision**: A. At its end each run also saves one compressed file with the whole state, and the next one opens it and then syncs only what differs. The loose files stay in the bucket and are the truth; the photo is a shortcut. A photo that is missing, damaged or cannot be saved changes nothing: the run copies file by file, as before.
+- **Decision**: A. At its end each run also saves one compressed file with the whole state, and the next one opens it and then syncs only what differs. The loose files stay in the bucket and are the truth; the snapshot is a shortcut. A snapshot that is missing, damaged or cannot be saved changes nothing: the run copies file by file, as before.
 - **Alternatives**: B, one package per closed month and the current month loose (a closed package is never touched again, but up to about 6,200 loose files, about 0.20 $ a month and a monthly task that can fail); C, copying only the recent downloads (the smallest change, but forecasts, reports and records pile up too, and the daily check that the original files are intact, R-18, would stop seeing the old ones).
 - **Why**: Juan chose A: it is the only one that stops the reads from growing. Tried on the state of 20 December: 4,601 files fit in 23 MB, packed in 1.4 seconds and opened in 0.2, identical.
-- **Consequences**: the sync after the photo must use `--exact-timestamps`: tried against a simulated S3, the default options kept the old version of a file that changed without changing size, as a SQLite database can. The role needs a new area of the bucket, so Juan runs the bootstrap again. Listing the files still grows with their number (about 0.15 $ a month in a year). Nothing is merged before the live checks T-256 and T-327 pass.
+- **Consequences**: the sync after the snapshot must use `--exact-timestamps`: tried against a simulated S3, the default options kept the old version of a file that changed without changing size, as a SQLite database can. The role needs a new area of the bucket, so Juan runs the bootstrap again. Listing the files still grows with their number (about 0.15 $ a month in a year). Nothing is merged before the live checks T-256 and T-327 pass.
 
 <a id="d-099"></a>
 ## D-099. A closed list of services and one region for the project's AWS account

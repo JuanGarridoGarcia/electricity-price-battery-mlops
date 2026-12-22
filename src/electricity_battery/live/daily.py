@@ -51,7 +51,7 @@ from electricity_battery.ingest import pipeline, timeutil
 from electricity_battery.ingest.sources import SourceError
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.live import alerts as alerting
-from electricity_battery.live import needs, slots
+from electricity_battery.live import needs, slots, snapshot
 from electricity_battery.live import remote as remotes
 from electricity_battery.live.clock import Clock, SystemClock, wait_until
 from electricity_battery.live.state import IDLE, KINDS, LiveStore, choose
@@ -70,6 +70,7 @@ ACTOR = "daily flow"
 CALIBRATION_WINDOW = 182  # D-069
 # D-092: how long a source no model uses may fail before it is a problem.
 PATIENCE = timedelta(hours=24)
+SNAPSHOT_PENDING = "no-snapshot"  # T-331: a run that had to copy the state file by file
 IMAGE_PULL = "image-pull"  # T-288: the workflow could not pull the published image (step 5.3)
 
 
@@ -142,6 +143,8 @@ class Run:
         self.serious = 0
         self.pulled = remotes.Transfer()
         self.pushed = remotes.Transfer()
+        # D-098: whether the run started from the snapshot and saved the next one.
+        self.snapshot: dict[str, Any] = {"opened": False, "saved": False}
         stamp = self.started.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.run_id = f"{stamp}-{slot or 'none'}-{uuid.uuid4().hex[:6]}"
         if settings.image_pull is not None:
@@ -210,6 +213,7 @@ class Run:
             "model_versions": self.versions,
             "plan_used": self.live.choice(self.day + timedelta(days=1)),
             "pulled": {"files": self.pulled.files, "bytes": self.pulled.bytes},
+            "snapshot": self.snapshot,
             "pushed": {"files": self.pushed.files, "bytes": self.pushed.bytes},
         }
 
@@ -219,18 +223,62 @@ class Run:
         remote = self.s.remote
         if remote is None:
             return "skipped: no copy of the state"
+        loose = remotes.Transfer()
+        opened = self.open_snapshot(remote)
         for key in remotes.AREAS:
-            self.pulled.add(remote.pull(key, self.s.data_dir))
+            loose.add(remote.pull(key, self.s.data_dir))
         reg = registry.Registry(self.s.data_dir, actor=ACTOR)
         for key in needed_artifacts(reg, self.s.data_dir, list(self.s.forecasters)):
-            self.pulled.add(remote.pull(key, self.s.data_dir))
-        self.checked.add("pull-size")
+            loose.add(remote.pull(key, self.s.data_dir))
+        self.pulled.add(loose)
+        self.checked |= {"pull-size", "pull-files", SNAPSHOT_PENDING}
+        if loose.files > remotes.PULL_FILES:
+            detail = f"The run copied {loose.files} files one by one, over {remotes.PULL_FILES}"
+            if self.snapshot["opened"]:
+                self.problems["pull-files"] = f"{detail}, after opening the snapshot (T-331)"
+            else:  # expected once; every day, it is E-097 again
+                self.delays[SNAPSHOT_PENDING] = f"{detail}: {opened}"
         if self.pulled.bytes > remotes.PULL_BUDGET:
             self.problems["pull-size"] = (
                 f"The run pulled {self.pulled.bytes / 2**20:.0f} MB, over the budget of "
                 f"{remotes.PULL_BUDGET / 2**20:.0f} MB (T-251)"
             )
-        return f"{self.pulled.files} files, {self.pulled.bytes / 2**20:.1f} MB"
+        return f"{self.pulled.files} files, {self.pulled.bytes / 2**20:.1f} MB; {opened}"
+
+    def open_snapshot(self, remote: remotes.Remote) -> str:
+        """Start from the snapshot of the state (D-098) if this machine has none of it. It is
+        only a shortcut: whatever goes wrong, the areas are copied file by file."""
+        if snapshot.has_state(self.s.data_dir):
+            return "snapshot not needed"
+        try:
+            found = remote.pull(snapshot.SNAPSHOT, self.s.data_dir)
+            if not (self.s.data_dir / snapshot.SNAPSHOT).exists():
+                return "no snapshot"
+            count = snapshot.restore(self.s.data_dir)
+        except (remotes.RemoteError, snapshot.SnapshotError, OSError) as error:
+            log.warning("the snapshot was not used: %s", error)
+            return f"snapshot not used: {alerting.clean(str(error))}"
+        self.pulled.add(found)
+        self.snapshot["opened"] = True
+        return f"snapshot of {count} files"
+
+    def save_snapshot(self) -> str:
+        """Save the snapshot for the next run, once the loose files are in the copy. Failing
+        costs the next run some reads, never this one its plans (test T-330)."""
+        remote = self.s.remote
+        if remote is None:
+            return "skipped: no copy of the state"
+        if any(s.name == "push" and s.outcome == "failed" for s in self.steps):
+            return "skipped: the state was not pushed whole"
+        try:
+            count = snapshot.save(self.s.data_dir)
+            self.pushed.add(remote.push(self.s.data_dir, snapshot.SNAPSHOT))
+        except (remotes.RemoteError, OSError) as error:
+            log.warning("the snapshot was not saved: %s", error)
+            self.snapshot["error"] = alerting.clean(str(error))
+            return f"not saved: {self.snapshot['error']}"
+        self.snapshot["saved"] = True
+        return f"{count} files"
 
     def push(self) -> str:
         remote = self.s.remote
@@ -620,7 +668,7 @@ class Run:
             and r.get("decision_day") == self.day.isoformat()
             and "pending" in r  # a record of before D-092 does not say what was left
             and not r["problems"]
-            and not r["pending"]
+            and not r["pending"].keys() - {SNAPSHOT_PENDING}
             and all(s["outcome"] != "failed" for s in r["steps"])
             for r in self.live.runs()
         )
@@ -751,6 +799,7 @@ def run(settings: Settings, slot: str | None = None) -> dict[str, Any]:
     record = r.record()
     r.live.save_run(r.run_id, record)
     r.step("push", r.push)
+    r.step("snapshot", r.save_snapshot)
     record = r.record()
     r.live.save_run(r.run_id, record)
     if settings.remote is not None:

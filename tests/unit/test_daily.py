@@ -480,7 +480,8 @@ def test_only_the_listed_areas_move_and_nothing_is_deleted(data_dir: Path, tmp_p
     copy = tmp_path / "state"
     a_full_day(data_dir, state=copy)
     tops = {p.relative_to(copy).parts[0] for p in copy.rglob("*") if p.is_file()}
-    assert tops <= {"landing", "raw", "quality", "mlflow", "live"}
+    assert tops <= {"landing", "raw", "quality", "mlflow", "live", "snapshot"}
+    assert [p.name for p in (copy / "snapshot").iterdir()] == ["state.tar.gz"]  # D-098
     assert not (copy / "clean").exists()
     assert not (copy / "features").exists()
     # A fresh machine starts from the copy alone and carries on.

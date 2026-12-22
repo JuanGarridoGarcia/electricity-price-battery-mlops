@@ -41,7 +41,7 @@ One thing is put by hand on purpose: the clock's GitHub token, in SSM Parameter 
 
 | Leak | Could it happen? | What stops it |
 |---|---|---|
-| **Reading the state file by file** | **It was happening** (E-097): a read per file, in every run, of a history that grows by about 200 files a day | **New**: one compressed photo of the state (D-098); a run that reads more than 1,000 files raises a problem |
+| **Reading the state file by file** | **It was happening** (E-097): a read per file, in every run, of a history that grows by about 200 files a day | **New**: one compressed snapshot of the state (D-098); a run that reads more than 1,000 files raises a problem |
 | Someone gets into the account and starts expensive machines | Possible in any account; a budget warns 8 to 12 hours late | **New**: a closed list of services and one region, set from the management account (D-099) |
 | Storage that only grows | Slowly: old registry versions are deleted after 30 days (D-061), the rest adds about 0.3 MB a day | The clean-up; no versioning; cut uploads dropped after a day |
 | Data out to the internet | A run pulls about 115 MB, about 20 GB a month against 100 GB free | A problem over 300 MB in a run (T-251) |
@@ -57,16 +57,16 @@ What is left: the closed list has to allow S3, so a fault of our own flow could 
 
 In dollars, before credits. Measured from 20 to 22 December 2026: about 6 runs a day (3 of the clock and about 3 late spare crons), 4,945 files in the state, about 165 written a day.
 
-| Part | Price | Before the photo | With the photo | With the photo, a year later |
+| Part | Price | Before the snapshot | With it | With it, a year later |
 |---|---|---|---|---|
 | Storage, 0.95 GB (its ceiling, D-061) | 0.023 per GB | 0.02 | 0.02 | 0.02 |
 | Reading files | 0.0004 per 1,000 | 0.36 | 0.01 | 0.01 |
-| Writing files, the photo included | 0.005 per 1,000 | 0.03 | 0.03 | 0.03 |
+| Writing files, the snapshot included | 0.005 per 1,000 | 0.03 | 0.03 | 0.03 |
 | Listing files, to know what changed | 0.005 per 1,000 calls | 0.02 | 0.02 | 0.15 |
 | Everything else | | 0 | 0 | 0 |
 | **Total** | | **0.43** | **0.08** | **0.21** |
 
-The last column assumes 200 new files a day for a year (about 78,000). Without the photo that year would end at about 5.8 $ a month and with about 26 minutes of download in each run. Listing keeps growing with the number of files, a thousand per call; if it ever matters, old files can be packed by month.
+The last column assumes 200 new files a day for a year (about 78,000). Without the snapshot that year would end at about 5.8 $ a month and with about 26 minutes of download in each run. Listing keeps growing with the number of files, a thousand per call; if it ever matters, old files can be packed by month.
 
 ## 5. The closed list of services (D-099, new)
 
