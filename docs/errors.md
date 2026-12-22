@@ -89,7 +89,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-077](#e-077) | 2026-12-22 | 5.2 | T-272 named the whole-day test without carrying its marker there | Fixed |
 | [E-078](#e-078) | 2026-12-22 | 5.2 | A made-up AWS key in a test stopped the commit at the secrets hook | Fixed |
 | [E-079](#e-079) | 2026-12-22 | 5.1 | E-074 said the morning run of 22 December was started by hand; the clock started it | Fixed |
-| [E-080](#e-080) | 2026-12-22 | 5.1 | The first morning started by the clock went over the 20 minutes of T-252, mostly waiting for ENTSO-E | Open |
+| [E-080](#e-080) | 2026-12-22 | 5.1 | The first morning started by the clock went over the 20 minutes of T-252, mostly waiting for ENTSO-E | Fixed |
 | [E-081](#e-081) | 2026-12-22 | 5.3 | A test read the build arguments of the publication wrongly | Fixed |
 | [E-082](#e-082) | 2026-12-22 | 5.3 | The weekly security scan failed on 21 December and nobody looked until the PR of step 5.3 | Fixed |
 | [E-083](#e-083) | 2026-12-22 | 5.3 | Three Trivy exceptions said SQLite was not used, but MLflow's registry is a SQLite file | Fixed |
@@ -901,11 +901,11 @@ Date: 2026-12-22 · Step: 5.1 · Status: Fixed
 <a id="e-080"></a>
 ## E-080. The first morning started by the clock went over the 20 minutes of T-252, mostly waiting for ENTSO-E
 
-Date: 2026-12-22 · Step: 5.1 · Status: Open
+Date: 2026-12-22 · Step: 5.1 · Status: Fixed
 
 - **Symptom**: the morning of 22 December made both plans on time (fallback at 10:07, official at 11:03, the official used for 23 December) but ended with the problem `compute-time`: its own work, waits left out, took about 22 minutes against the 20 of T-252, so the run was marked failed and an issue opened. The data step took 571 s and the fallback step 459 s.
 - **Cause**: almost all of it was downloads from ENTSO-E (France, added in PR 37 after T-252 was measured): about 24 s a request, the morning asks again for the last 7 days of each French series, and several requests answered HTTP 599 or 527 and were retried. T-252 counts that waiting for the network as work.
-- **Fix**: pending: a proposal to Juan (for example, counting the waits for the network apart, or asking ENTSO-E only for the days still missing). Until then the issue repeats on mornings like this one; no plan is late.
+- **Fix**: D-084 (chosen by Juan on 22 December 2026): the run measures the downloads apart, `compute-time` counts only the computing, and a new problem `download-time` fires after 45 minutes of downloads (T-252 changed, T-290).
 - **Prevention**: a budget measured before a new source is added is measured again with it; the first real run after such a change is read step by step.
 
 <a id="e-081"></a>
