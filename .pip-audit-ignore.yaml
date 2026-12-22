@@ -1,0 +1,17 @@
+# pip-audit exceptions (D-085): known vulnerabilities in Python libraries with no fixed
+# version yet. The same rule as D-021 for the base image: every entry names the library and
+# its exact locked version, gives its reason and expires within 60 days (test T-33). `make
+# audit` passes pip-audit only the entries not yet expired, so on expiry the finding counts
+# again and the weekly scan fails, forcing a review. An entry whose version is no longer in
+# uv.lock is stale and must go (test T-291).
+vulnerabilities:
+  - id: CVE-2026-92786
+    package: lightgbm
+    version: 4.7.0
+    statement: "Out-of-bounds write when a crafted text model is parsed for SHAP contributions. No fixed version yet; the system loads only the models it trained itself, from its own private bucket"
+    expired_at: 2027-01-12
+  - id: CVE-2026-137940
+    package: pillow
+    version: 13.0.0
+    statement: "ImageMath divide or modulo of INT32_MIN by -1 crashes the process (a crafted TIFF). No fixed version yet; Pillow comes with MLflow (through matplotlib) and the system never opens an image"
+    expired_at: 2027-01-12

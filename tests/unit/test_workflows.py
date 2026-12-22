@@ -4,7 +4,9 @@ T-249 (with the workflow side of T-246): the rules of the daily flow (step 5.1, 
 Each test checks the real files and, on a small sample, that its rule can fail.
 """
 
+import importlib.util
 import re
+import tomllib
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -296,11 +298,11 @@ def test_only_the_daily_jobs_may_write_and_only_what_was_approved() -> None:
 
 # T-33
 def test_trivy_exceptions_have_a_reason_and_a_near_expiry() -> None:
-    entries: list[dict[str, Any]] = load(ROOT / ".trivyignore.yaml")["vulnerabilities"]
     today = datetime.now(UTC).date()
-
-    assert entries
-    assert exception_problems(entries, today) == []
+    for name in (".trivyignore.yaml", ".pip-audit-ignore.yaml"):  # D-085: both lists
+        entries: list[dict[str, Any]] = load(ROOT / name)["vulnerabilities"]
+        assert entries, name
+        assert exception_problems(entries, today) == [], name
 
 
 def test_exception_problems_are_detected() -> None:
@@ -834,4 +836,98 @@ def test_daily_image_problems_are_detected() -> None:
         "the image does not run as the runner's user",
         "the AWS CLI is not lent read-only",
         "ENTSOE_API_TOKEN is written on the command line",
+    ]
+
+
+# ---------------------------------------------------------------- T-291 (D-085)
+
+
+def audit_ignores() -> Any:
+    """The script that turns the pip-audit exceptions into arguments (not a package)."""
+    path = ROOT / ".github" / "scripts" / "audit_ignores.py"
+    spec = importlib.util.spec_from_file_location("audit_ignores", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def locked_versions() -> dict[str, set[str]]:
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    versions: dict[str, set[str]] = {}
+    for package in lock["package"]:
+        versions.setdefault(package["name"].lower(), set()).add(str(package.get("version")))
+    return versions
+
+
+def library_exception_problems(
+    audit: list[dict[str, Any]], trivy: list[dict[str, Any]], locked: dict[str, set[str]]
+) -> list[str]:
+    """Each library exception names a locked package and version; a Trivy exception for a
+    library is limited to its package by purl."""
+    problems = []
+    named = [(e.get("id", "?"), e.get("package"), e.get("version")) for e in audit]
+    for entry in trivy:
+        for purl in entry.get("purls", []):
+            found = re.fullmatch(r"pkg:pypi/([^@]+)@(.+)", str(purl))
+            if found is None:
+                problems.append(f"{entry.get('id', '?')} has a purl that is not a PyPI package")
+            else:
+                named.append((entry.get("id", "?"), found[1], found[2]))
+    for vuln, package, version in named:
+        if not package or not version:
+            problems.append(f"{vuln} names no package and version")
+        elif str(version) not in locked.get(str(package).lower(), set()):
+            problems.append(f"{vuln} is stale: {package} {version} is not in uv.lock")
+    library = {str(e["id"]) for e in audit}
+    for entry in trivy:
+        if str(entry.get("id")) in library and not entry.get("purls"):
+            problems.append(f"{entry['id']} is a library's but not limited to its package")
+    return problems
+
+
+# T-291
+def test_library_exceptions_name_a_locked_version_and_only_live_ones_apply(
+    tmp_path: Path,
+) -> None:
+    audit = load(ROOT / ".pip-audit-ignore.yaml")["vulnerabilities"]
+    trivy = load(ROOT / ".trivyignore.yaml")["vulnerabilities"]
+    assert library_exception_problems(audit, trivy, locked_versions()) == []
+    # make audit hands pip-audit only the exceptions in force.
+    assert "audit_ignores.py" in (ROOT / "Makefile").read_text()
+    script = audit_ignores()
+    sample = tmp_path / "ignore.yaml"
+    sample.write_text(
+        "vulnerabilities:\n"
+        "  - {id: CVE-1, package: a, version: '1', statement: r, expired_at: 2026-12-19}\n"
+        "  - {id: CVE-2, package: b, version: '2', statement: r, expired_at: 2026-12-31}\n"
+        "  - {id: CVE-3, package: c, version: '3', statement: r}\n"
+    )
+    assert script.arguments(sample, date(2026, 12, 19)) == [
+        "--ignore-vuln", "CVE-1", "--ignore-vuln", "CVE-2",
+    ]  # fmt: skip
+    assert script.arguments(sample, date(2026, 12, 20)) == ["--ignore-vuln", "CVE-2"]
+    assert script.arguments(sample, date(2027, 1, 1)) == []
+    assert script.main([str(sample), "--today", "2026-12-20"]) == 0
+
+
+def test_library_exception_problems_are_detected() -> None:
+    locked = {"lightgbm": {"4.8.0"}, "pillow": {"13.0.0"}}
+    audit: list[dict[str, Any]] = [
+        {"id": "CVE-1", "package": "lightgbm", "version": "4.7.0"},  # fixed and upgraded
+        {"id": "CVE-2", "package": "Pillow", "version": "13.0.0"},
+        {"id": "CVE-3"},
+    ]
+    trivy: list[dict[str, Any]] = [
+        {"id": "CVE-1", "purls": ["pkg:pypi/lightgbm@4.7.0"]},
+        {"id": "CVE-2"},  # would hide the same id anywhere in the image
+        {"id": "CVE-9", "purls": ["pkg:deb/debian/zlib@1"]},
+    ]
+    assert library_exception_problems(audit, trivy, locked) == [
+        "CVE-9 has a purl that is not a PyPI package",
+        "CVE-1 is stale: lightgbm 4.7.0 is not in uv.lock",
+        "CVE-3 names no package and version",
+        "CVE-1 is stale: lightgbm 4.7.0 is not in uv.lock",
+        "CVE-2 is a library's but not limited to its package",
     ]

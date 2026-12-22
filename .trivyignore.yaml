@@ -57,3 +57,10 @@ vulnerabilities:
   - id: CVE-2026-91094
     statement: "dpkg unpacking of source packages. No fix in Debian 13 yet; the image never unpacks a source package and runs no dpkg"
     expired_at: 2027-01-12
+  # Python libraries with no fixed version yet (D-085): limited to the locked package by its
+  # purl, so the same id elsewhere still counts; the twin entry is in .pip-audit-ignore.yaml.
+  - id: CVE-2026-92786
+    purls:
+      - pkg:pypi/lightgbm@4.7.0
+    statement: "LightGBM out-of-bounds write when a crafted text model is parsed for SHAP contributions. No fixed version yet; the system loads only the models it trained itself, from its own private bucket"
+    expired_at: 2027-01-12

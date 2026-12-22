@@ -167,6 +167,8 @@ clean: ## Remove caches and build outputs
 
 # PyPI knows torch as 2.15.0, not 2.15.0+cpu (the label of PyTorch's own index): the label is
 # removed so torch is audited too; advisories are per version, the same for both (E-008).
+# Findings with no fix yet are ignored while their dated exception in .pip-audit-ignore.yaml
+# lasts (D-085); an expired one counts again.
 audit: ## Check every locked dependency (all groups) against known vulnerabilities
 	uv export --frozen --all-groups --no-emit-project --format requirements-txt | sed -E 's/^(torch==[^+ ;]+)\+cpu/\1/' > .audit-requirements.txt
-	$(UV) pip-audit --strict --disable-pip --require-hashes -r .audit-requirements.txt; status=$$?; rm -f .audit-requirements.txt; exit $$status
+	$(UV) pip-audit --strict --disable-pip --require-hashes -r .audit-requirements.txt $$($(UV) python .github/scripts/audit_ignores.py); status=$$?; rm -f .audit-requirements.txt; exit $$status

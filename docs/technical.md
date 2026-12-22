@@ -50,7 +50,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 4.5 Promotion rules for forecast and strategy | Done | #33 | D-068, D-069; E-062, E-063; T-231 to T-238 (T-176 replaced by T-231). The challenger's rule in euros, the first champion (the mean of LEAR, LightGBM and the network, calibrated on 182 days) and its one run on the test period. [promotion.md](promotion.md) |
 | 5.1 Orchestrated daily flow | In progress | #34, #36, #39, #43 | D-070 to D-075, D-078, D-084; E-064 to E-067, E-072 to E-074, E-079, E-080; T-239 to T-256, T-269 to T-271, T-290 (T-32, T-34, T-249, T-250, T-252, T-256 changed). The `daily` command on GitHub Actions with its state in S3, the AWS bootstrap, a clock in AWS that starts it on time, a week live. [daily.md](daily.md) |
 | 5.2 API and public dashboard | Done | #44 | D-079 to D-081; E-075 to E-078; T-272 to T-283 (T-14, T-32 changed). A static page and read-only JSON API on GitHub Pages, rebuilt by the daily flow after each slot; first published on 22 Dec 2026. [public_page.md](public_page.md) |
-| 5.3 Published image and CD | In progress | | D-082, D-083; E-081 to E-083; T-284 to T-289 (T-31, T-32, T-34 changed). Each merge publishes a checked image to GHCR (`sha-<7>`, `<date>-<7>`, `main`) and the daily flow runs inside it. [delivery.md](delivery.md) |
+| 5.3 Published image and CD | In progress | | D-082, D-083, D-085; E-081 to E-083; T-284 to T-289, T-291 (T-31, T-32, T-33, T-34 changed). Each merge publishes a checked image to GHCR (`sha-<7>`, `<date>-<7>`, `main`) and the daily flow runs inside it. [delivery.md](delivery.md) |
 | 6.1 Daily metrics and drift | Pending | | |
 | 6.2 Dashboards and alerts | Pending | | |
 | 6.3 Recalibration and retraining | Pending | | |
