@@ -98,6 +98,9 @@ Rules (tests T-36 to T-38):
 | [D-083](#d-083) | 2026-12-22 | 5.3 | Image versions: `sha-<7>` and `<date>-<7>` that never move, and `main` for the last checked one | Active |
 | [D-084](#d-084) | 2026-12-22 | 5.1 | The morning's time limit counts only its own work; downloads have their own limit of 45 minutes | Active |
 | [D-085](#d-085) | 2026-12-22 | 5.3 | Vulnerabilities with no fix in Python libraries: dated exceptions, as D-021 | Active |
+| [D-086](#d-086) | 2026-12-22 | 6.1 | The model is judged against the simple strategies on the same days | Active |
+| [D-087](#d-087) | 2026-12-22 | 6.1 | The scores are averaged over 7 and 28 days at once | Active |
+| [D-088](#d-088) | 2026-12-22 | 6.1 | Drift: the distance of each input of the champion to its most alike past stretch | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1037,3 +1040,37 @@ Date: 2026-12-22 · Step: 5.3 · Status: Active
 - **Alternatives**: B, leave the scans red until a fix comes (nothing to change, but a permanent red hides any new finding and teaches to ignore the e-mail, as E-082 showed); C, remove the libraries (impossible without redoing work: LightGBM is part of the champion and Pillow comes with MLflow through matplotlib).
 - **Why**: Juan chose A (22 December 2026): the scan goes back to green, so a red means something new, and every exception is reviewed on expiry. Trivy is not blinded: the delivery's summary still lists every finding (T-289). The system loads only the models it trained itself, from its own private bucket, and never opens an image.
 - **Consequences**: two lists of exceptions, both checked by T-33 (reason and expiry) and T-291 (locked version, only live ones applied, Trivy scoped by package). Cost zero.
+
+<a id="d-086"></a>
+## D-086. The model is judged against the simple strategies on the same days
+
+Date: 2026-12-22 · Step: 6.1 · Status: Active
+
+- **Context**: to say that the model has got worse, its scores of each day need something to be compared with. The error in €/MWh follows the price level: the champion's mean absolute error was 9.7 in November 2025 (mean price 59) and 28.6 in November 2026 (mean price 168) with the model healthy in both. Measured on the champion's two years of history (validation and test year), limits taken from the first year and read on the second, means of 28 days.
+- **Decision**: D. Two scores per day. The **relative error** is the model's mean absolute error over the one of the 7-day mean (the average price of the same hour in the last seven days, D-063) on the same days: above 1 the model is worse than that average. The **gain** is the euros a day the plan earns over the plan made with the 7-day mean. A mean is out when its relative error is above the 97.5 % quantile of the champion's own history, or its gain below the 2.5 % quantile. The errors in €/MWh, the capture rate, the pinball loss and the coverage of the intervals are kept and shown, but judge nothing.
+- **Alternatives**: A, a fixed limit on the error in €/MWh (simple, but 123 of 365 days out in the second year, only because prices rose); B, 1.3 times the error of the last 182 days (162 of 365 out; after a while a broken model becomes the norm); C, 1.3 times the error of the same weeks a year earlier (136 of 338 out; it follows the season but not the price level). With D, 28 days are out by the relative error, 55 by the gain and 65 by either.
+- **Why**: Juan chose D (22 December 2026): the simple strategy suffers the same hard days, so what is left is the model's own merit, in the two units that matter (error and euros).
+- **Consequences**: a day out changes nothing in the battery's plan and never moves the champion back on its own (D-061); step 6.2 decides what warns and step 6.3 measures in euros whether reacting pays. The limits come from the champion's recipe over validation and the test year: the test year was used once with everything chosen (D-069) and here only says how much a healthy champion moves; `monitoring/limits.py` is the only code that reads it, and nothing that chooses a model may import the monitoring (T-297). The limits kept are those of both years (about 5 % of days out, by construction). When another recipe becomes the champion its limits are out of date and nothing is judged until its own history is there. The plan used and the fallback plan are judged too, apart from the official forecast (T-296).
+
+<a id="d-087"></a>
+## D-087. The scores are averaged over 7 and 28 days at once
+
+Date: 2026-12-22 · Step: 6.1 · Status: Active
+
+- **Context**: one day says little, since the euros of a day are mostly noise. A short mean reacts early and is noisy; a long one is steady and late. Measured with limits of the first year on the second: days out with a healthy model, and days until the model is seen replaced by "tomorrow like today" or, a milder fault, by the fallback model.
+- **Decision**: D. Both means every day, each with its own limits: 7 days (20 days out in a year; it sees "tomorrow like today" in 5 days and the milder fault in 12) and 28 days (65 out; 12 and 20 days). A mean is over sums (all the error over all the benchmark's error), not a mean of daily ratios. A missing day is named and never filled, and a mean is judged only with at least 75 % of its days (6 of 7, 21 of 28). Live days are never mixed with days of the backtest.
+- **Alternatives**: A, only 7 days (early, but blind to a slow decline); B, only 28 days (steady, but a broken model costs nearly two weeks before it shows); C, 56 days (62 out; 23 and 46 days, too late for a daily system).
+- **Why**: Juan chose D (22 December 2026): the short mean says "something has just broken", the long one "this has lasted".
+- **Consequences**: the first 28-day mean is judged once there are 21 live days, about 11 January 2027. A slight loss (5 € a day) is hardly told from chance by any window; that is the job of the comparison with a challenger (D-068). The rule of 75 % was set while writing the code.
+
+<a id="d-088"></a>
+## D-088. Drift: the distance of each input of the champion to its most alike past stretch
+
+Date: 2026-12-22 · Step: 6.1 · Status: Active
+
+- **Context**: drift is a change in the inputs of the model with respect to what it learnt from. It gives the cause when the scores fall, and shows a fault in a source that passes the data rules: solar power at zero all day passes every one of them today. Prices and renewables have strong seasons, so a plain comparison with all the past calls every winter a change.
+- **Decision**: C, improved after Juan asked whether it could be. For each input, the last 7 and 28 days are described by ten levels (5 % to 95 %) in each of the six four-hour blocks of the day, and compared with every earlier stretch of the same length since 2023 that does not overlap; the distance to the **most alike** is kept, in standard deviations of the input (a Wasserstein distance on a coarse grid). It is a signal when it is above the 97.5 % quantile of the distances of the two years before; that limit leaves out the last 28 days, so a fault does not raise its own (T-302).
+- **What is watched**: exactly the inputs of the champion in production, read from its own signature (accepted by Juan: "que no se olvide", let it not be forgotten). Only the calendar and the market regimes are left out, since they are known in advance: 24 inputs for the official plan and 17 for the fallback. An input that joins the model, for example one of France or Portugal, is watched from that day with no change to the code (T-299).
+- **Alternatives**: A, the Kolmogorov-Smirnov test (with thousands of hours any small change is "significant"); B, the population stability index over 0.25 (a rule of thumb from credit scoring, blind to seasons); C as first proposed, the distance to all the training data (it saw 22 % of eight injected faults on average, against 73 % of the improved one, with similar false signals); D, the share of hours outside the range seen (blind to a wrong value inside the range).
+- **Why**: Juan chose C improved (22 December 2026): a normal January is close to another January, and the four-hour blocks also see solar power at the wrong hours.
+- **Consequences**: on the real history, solar power at zero or three hours late, prices three times as high and demand flat all day are seen 87 to 100 % of the times; +10 % of demand or +30 % of wind only 33 to 47 % (T-301). The two windows take turns with a fault that lasts: the 7-day one sees it appear, and from the second week, when the week before is already faulty, the 28-day one sees it. Comparing the 7-day window only with stretches 28 days back was tried and is worse (E-087). In the last year some input of the official plan had a signal on 90 % of the days (74 % by the 7-day window, 79 % by the 28-day one; 3 and 4 inputs on average), and with reason: solar power in March and April, prices in August and the autumn, gas in March and September. So "some input has changed" cannot warn: drift explains, and what warns is for step 6.2. The limits get old as the market changes; renewing them is for step 6.3.

@@ -18,7 +18,7 @@ DOCKER_BUILD_FLAGS ?=
 
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
 	test-network ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
-	results-push results-pull daily daily-report infra-test \
+	results-push results-pull daily daily-report monitor-report infra-test \
 	backtest baselines euros uncertainty promotion compare combine calibrate model-check registry track mlflow-ui
 
 help: ## List the available commands
@@ -155,6 +155,9 @@ daily: ## Run the slot of the daily flow due now on DATA_DIR (step 5.1): make da
 
 daily-report: ## The last days of the daily flow (T-256): make daily-report [DAYS=7]
 	$(UV) electricity-battery daily report --days $(or $(DAYS),7)
+
+monitor-report: ## Scores, drift and health of the last days (T-305): make monitor-report [DAYS=7]
+	$(UV) electricity-battery monitor report --days $(or $(DAYS),7)
 
 infra-test: ## Check the AWS bootstrap with a mock provider, nothing is created (T-250; needs terraform)
 	$(UV) pytest tests/repo/test_infra.py -p no:cacheprovider

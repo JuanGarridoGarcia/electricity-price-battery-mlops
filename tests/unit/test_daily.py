@@ -22,6 +22,10 @@ from electricity_battery.ingest.sources import Response, SourceError
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.live import alerts, commands, daily, remote, slots, state
 from electricity_battery.live.state import LiveStore
+from electricity_battery.monitoring import store as monitored
+from electricity_battery.monitoring.commands import report as commands_report
+from electricity_battery.monitoring.drift import watched
+from electricity_battery.monitoring.store import MonitoringStore
 from electricity_battery.registry.store import CHAMPION, Registry
 from tests.unit import live_samples as ls
 from tests.unit.registry_samples import Shifted
@@ -871,3 +875,59 @@ def test_each_run_names_its_version_and_a_failed_pull_is_a_problem(
         'electricity-price-battery-mlops/commit/b2b4df2">2026-12-22-b2b4df2</a>'
     ) in page
     assert "sha256" not in page
+
+
+# ---------------------------------------------------------------- T-304 (step 6.1)
+
+
+# T-304
+# T-299
+# T-305
+def test_the_evening_watches_its_days_and_a_failure_there_stops_nothing_else(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issues = ls.FakeIssues()
+    evening(data_dir, YESTERDAY, issues=issues)
+    morning(data_dir, D, issues=issues)
+
+    def broken(*args: object) -> str:
+        raise RuntimeError("the scores broke")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("electricity_battery.monitoring.run.save_metrics", broken)
+        steps = outcomes(evening(data_dir, D, issues=issues))
+    assert steps.pop("metrics") == "failed"
+    assert "failed" not in steps.values()
+    for name in ("evaluate", "safety", "register-official", "register-fallback", "drift"):
+        assert steps[name] == "done", name
+    store, live = MonitoringStore(data_dir), LiveStore(data_dir)
+    evaluation = live.evaluation(TOMORROW)
+    assert evaluation is not None
+    assert not store.has(monitored.METRICS, TOMORROW)
+    assert list(issues.open_issues()) == ["step-metrics"]
+    assert not commands_report(data_dir, 1)[1]
+
+    # The next evening recovers the day, and the issue closes on its own.
+    record = evening(data_dir, D, issues=issues)
+    assert outcomes(record)["metrics"] == "done"
+    assert not issues.open_issues()
+    seconds = {s["name"]: s["seconds"] for s in record["steps"]}
+    assert seconds["metrics"] + seconds["drift"] < 120
+    evaluated = {p.stem for p in (data_dir / "live" / "evaluations").glob("*.parquet")}
+    for kind in monitored.KINDS:
+        assert {p.stem for p in (store.root / kind).glob("*.parquet")} == evaluated, kind
+    found = store.read(monitored.METRICS, TOMORROW, TOMORROW)
+    for name in ("used", "official", "mean7"):
+        ours = found.filter(pl.col("strategy") == name)["euros"][0]
+        assert ours == evaluation.filter(pl.col("strategy") == name)["euros"][0], name
+    # T-299: what is watched is the signature of the champion of each plan.
+    drifted = store.read(monitored.DRIFT, TOMORROW, TOMORROW)
+    for plan in ls.PAIRS:
+        schema = Registry(data_dir).load(plan, alias=CHAMPION).schema
+        of_plan = drifted.filter(pl.col("plan") == plan)
+        assert set(of_plan["input"]) == set(watched(schema)), plan
+    # A made-up champion has no history of its own: nothing is judged with wrong limits.
+    means = store.read(monitored.MEANS, TOMORROW, TOMORROW)
+    assert means["outside"].null_count() == means.height
+    assert means["note"].str.contains("no limits yet").all()
+    assert commands_report(data_dir, 1)[1]  # T-305: the report accepts the day

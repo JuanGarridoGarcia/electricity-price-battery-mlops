@@ -13,8 +13,9 @@ Related documents: [problem and metrics](problem.md), [reference battery](batter
 5. [F3 Forecasting](#5-f3-forecasting) (steps 3.1 to 3.7)
 6. [F4 Decision](#6-f4-decision) (steps 4.1 to 4.5)
 7. [F5 Production](#7-f5-production) (steps 5.1 to 5.3, in progress)
+8. [F6 Monitoring](#8-f6-monitoring) (steps 6.1 to 6.3, in progress)
 
-Sections for F6 to F8 are added as each phase starts.
+Sections for F7 and F8 are added as each phase starts.
 
 ---
 
@@ -48,10 +49,10 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 4.3 Decision backtest in euros | Done | #30, #31 | D-065, D-066; E-057, E-058; T-204 to T-219. Results kept in the project folder (#30); every forecast in euros on validation, both plans: the mean of LEAR, LightGBM and the network makes 148.19 EUR/day (94.2 % of the ceiling, official). [euros.md](euros.md) |
 | 4.4 Deciding with uncertainty | Done | #32 | D-067; E-059 to E-061; T-220 to T-230. Planning on the scenarios (mean or CVaR) earns no more than the point forecast on validation: production keeps the point plan. [uncertainty.md](uncertainty.md) |
 | 4.5 Promotion rules for forecast and strategy | Done | #33 | D-068, D-069; E-062, E-063; T-231 to T-238 (T-176 replaced by T-231). The challenger's rule in euros, the first champion (the mean of LEAR, LightGBM and the network, calibrated on 182 days) and its one run on the test period. [promotion.md](promotion.md) |
-| 5.1 Orchestrated daily flow | In progress | #34, #36, #39, #43 | D-070 to D-075, D-078, D-084; E-064 to E-067, E-072 to E-074, E-079, E-080; T-239 to T-256, T-269 to T-271, T-290 (T-32, T-34, T-249, T-250, T-252, T-256 changed). The `daily` command on GitHub Actions with its state in S3, the AWS bootstrap, a clock in AWS that starts it on time, a week live. [daily.md](daily.md) |
+| 5.1 Orchestrated daily flow | In progress | #34, #36, #39, #43, #47 | D-070 to D-075, D-078, D-084; E-064 to E-067, E-072 to E-074, E-079, E-080; T-239 to T-256, T-269 to T-271, T-290 (T-32, T-34, T-249, T-250, T-252, T-256 changed). The `daily` command on GitHub Actions with its state in S3, the AWS bootstrap, a clock in AWS that starts it on time, a week live. [daily.md](daily.md) |
 | 5.2 API and public dashboard | Done | #44 | D-079 to D-081; E-075 to E-078; T-272 to T-283 (T-14, T-32 changed). A static page and read-only JSON API on GitHub Pages, rebuilt by the daily flow after each slot; first published on 22 Dec 2026. [public_page.md](public_page.md) |
-| 5.3 Published image and CD | In progress | | D-082, D-083, D-085; E-081 to E-083; T-284 to T-289, T-291 (T-31, T-32, T-33, T-34 changed). Each merge publishes a checked image to GHCR (`sha-<7>`, `<date>-<7>`, `main`) and the daily flow runs inside it. [delivery.md](delivery.md) |
-| 6.1 Daily metrics and drift | Pending | | |
+| 5.3 Published image and CD | In progress | #46, #47 | D-082, D-083, D-085; E-081 to E-083; T-284 to T-289, T-291 (T-31, T-32, T-33, T-34 changed). Each merge publishes a checked image to GHCR (`sha-<7>`, `<date>-<7>`, `main`) and the daily flow runs inside it. [delivery.md](delivery.md) |
+| 6.1 Daily metrics and drift | In progress | | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
 | 6.2 Dashboards and alerts | Pending | | |
 | 6.3 Recalibration and retraining | Pending | | |
 | 7.1 AWS design and review of money leaks | Pending | | |
@@ -366,3 +367,16 @@ Phase F5 puts the system to work every day on its own (5.1), shows it through an
 - How it works ([delivery.md](delivery.md)): after a merge, once the CI passes, the image is pushed as `sha-<7>`, pulled back by its digest, scanned by Trivy (stops only for findings with a fix, T-289) and smoke-tested, then named `<date>-<7>` and `main`. The morning and evening runs pull `main` and run inside it; if they cannot, they run the commit with uv and raise `image-pull`.
 - Errors: E-081 (a test read the build arguments wrongly, before commit), E-082 (the weekly security scan failed on 21 December unseen; base image moved to Python 3.14.11 and new exceptions), E-083 (three Trivy exceptions said SQLite was not used; MLflow's registry is SQLite).
 - Decisions D-082, D-083; tests T-284 to T-289 (approved by Juan on 22 December 2026, T-289 at his request), with T-31, T-32 and T-34 changed. Done when nothing is deployed by hand: after the first merge, the first publication and a daily run inside the image.
+
+---
+## 8. F6 Monitoring
+
+Phase F6 watches the system while it runs: the scores of the model, its inputs and the flow itself (6.1), what is shown and what warns (6.2), and when to calibrate or train again (6.3). One pull request per step.
+
+### Step 6.1 Daily metrics and drift
+
+- Code: `monitoring/` (`metrics.py` the scores of a live day, their means over 7 and 28 days and the judgement; `limits.py` the champion's own history and the limits from it; `drift.py` the distance of each input to its most alike past stretch; `health.py` one row per day from the run records; `store.py` the files under `live/monitoring/`; `run.py` the two steps of the evening and the acceptance check; `commands.py` the command `electricity-battery monitor report`). `live/daily.py` runs the steps `metrics` and `drift` at the end of the evening, after everything the plans need. Command `make monitor-report`.
+- What it says ([monitoring.md](monitoring.md)): whether the model still beats the 7-day mean in error and in euros as it did in its two years of history (D-086, D-087), and which of its inputs are unlike anything seen since 2023 (D-088). It changes no plan and moves no champion.
+- Checked on real data: the reference gives F4's figures to the cent (T-293); with the model replaced by "tomorrow like today" the 7-day mean is out in 5 days (T-298); gross faults in an input are seen 87 to 100 % of the times (T-301).
+- Errors: E-084 to E-086 (three figures about drift told wrongly to Juan and corrected the same day), E-087 (a fix that made the 7-day window miss faults, undone), E-088 (three tests wrong at first).
+- Decisions D-086 to D-088; tests T-292 to T-305 (approved by Juan on 22 December 2026). Done when the first real evening passes the acceptance check (T-305).

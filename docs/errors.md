@@ -93,6 +93,11 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-081](#e-081) | 2026-12-22 | 5.3 | A test read the build arguments of the publication wrongly | Fixed |
 | [E-082](#e-082) | 2026-12-22 | 5.3 | The weekly security scan failed on 21 December and nobody looked until the PR of step 5.3 | Fixed |
 | [E-083](#e-083) | 2026-12-22 | 5.3 | Three Trivy exceptions said SQLite was not used, but MLflow's registry is a SQLite file | Fixed |
+| [E-084](#e-084) | 2026-12-22 | 6.1 | I told Juan that the first drift method saw faults that it does not see | Fixed |
+| [E-085](#e-085) | 2026-12-22 | 6.1 | A correlation between drift and the model's results was an effect between two years | Fixed |
+| [E-086](#e-086) | 2026-12-22 | 6.1 | The share of days with a drift signal was measured with limits that knew those days | Fixed |
+| [E-087](#e-087) | 2026-12-22 | 6.1 | A fix of the 7-day drift window made it miss faults | Fixed |
+| [E-088](#e-088) | 2026-12-22 | 6.1 | Three monitoring tests were wrong or too strict on their first run | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -937,3 +942,53 @@ Date: 2026-12-22 · Step: 5.3 · Status: Fixed
 - **Cause**: true when written (5 December, step 1.3); false since step 3.2 (D-042), when MLflow's registry came, kept in a SQLite file (`mlflow.db`). Nobody read the exceptions again when a new library came.
 - **Fix**: the reasons now say what holds: SQLite opens only MLflow's own registry, a file the system writes itself, with no FTS5 table and no outside SQL, which is what those findings need. The exceptions stay; their dates do not change.
 - **Prevention**: a decision that adds a library or a store reads `.trivyignore.yaml` again.
+
+<a id="e-084"></a>
+## E-084. I told Juan that the first drift method saw faults that it does not see
+
+Date: 2026-12-22 · Step: 6.1 · Status: Fixed
+
+- **Symptom**: when presenting D-088 I told Juan that the first version of option C (distance to all the training data) saw solar power at zero and gas at twice its price 100 % of the times. With the limits it would really use, it sees them 0 % and 47 %.
+- **Cause**: the detection had been measured with limits taken from one year, and the false signals with limits from two; I put both figures together as if they were of the same method.
+- **Fix**: every variant measured again with the same two-year limits; the figures corrected to Juan before he chose, and the improved C recommended with them (D-088).
+- **Prevention**: detection and false signals of a method always come from the same run, with the same limits; the measuring scripts print both together.
+
+<a id="e-085"></a>
+## E-085. A correlation between drift and the model's results was an effect between two years
+
+Date: 2026-12-22 · Step: 6.1 · Status: Fixed
+
+- **Symptom**: I told Juan that the drift of the inputs went with the model losing its edge over the 7-day mean (Spearman correlation 0.46). Inside each year it is 0.25 and 0.03.
+- **Cause**: the second year had both more drift and a different relative error than the first; joining the two years made a correlation out of one difference between them.
+- **Fix**: corrected to Juan before he chose. Drift is presented as an explanation to look at, not as a predictor of losses.
+- **Prevention**: a correlation over time is also computed inside each year before it is reported.
+
+<a id="e-086"></a>
+## E-086. The share of days with a drift signal was measured with limits that knew those days
+
+Date: 2026-12-22 · Step: 6.1 · Status: Fixed
+
+- **Symptom**: I told Juan that 16 %, and then 28 %, of the days would have a drift signal in some input. As it works every day, it was 90 % of the days in the last year (74 % by the 7-day window, 79 % by the 28-day one).
+- **Cause**: first, only six inputs were measured instead of the champion's 24. Then the limits were the 97.5 % quantile of the same two years they were judged on, so they already knew the days being counted. The real limits of each day know only the past, and the market kept changing.
+- **Fix**: measured with the final code, each day with the limits it would have had; corrected to Juan the same day. The signals are real changes (solar power in spring, prices, gas), so the method stays, but "some input has changed" is not a reason to warn (D-088; step 6.2 decides).
+- **Prevention**: a rate of false signals is reported only from a replay in which each day uses what was known before it, like the backtest.
+
+<a id="e-087"></a>
+## E-087. A fix of the 7-day drift window made it miss faults
+
+Date: 2026-12-22 · Step: 6.1 · Status: Fixed
+
+- **Symptom**: with a fault lasting four weeks, the 7-day drift window stopped seeing it after the first week, and four fault tests on made-up data failed (50 to 67 % seen). I then left the last 28 days out of the comparison for both windows; the made-up tests passed, but on real data solar power at zero was seen on 40 % of the days instead of 100 %.
+- **Cause**: the week before a lasting fault is faulty too, so the 7-day window finds a stretch just like itself. That is the 28-day window's turn, and the test asked it of the wrong one. The stretch 28 days back is also less alike in season, which raises every limit.
+- **Fix**: back to comparing with any earlier stretch that does not overlap; only the limits leave out the last 28 days. T-301 now injects faults as long as the window, and also faults of 1 to 4 weeks that one window or the other must see. Found by the real-data part of T-301, before any commit.
+- **Prevention**: a change to a detector is measured on real data, detection and false signals, before it is kept; passing on made-up data is not enough.
+
+<a id="e-088"></a>
+## E-088. Three monitoring tests were wrong or too strict on their first run
+
+Date: 2026-12-22 · Step: 6.1 · Status: Fixed
+
+- **Symptom**: on their first runs, T-294 (nothing after a day changes it) failed by 1 in the 15th digit; the first case of T-302 on limits failed because the scale it divided by included the faulty days; and T-302 expected a larger distance of a faulty week whose week before was faulty too.
+- **Cause**: T-294 asked for equality to the last bit, but a mean over groups in polars sums in an order that is not fixed. The scale was a real bug of the code: it was taken from days up to the window. The third was a wrong expectation of mine.
+- **Fix**: the scores are summed in a fixed order and T-294 compares to 1e-9; the scale leaves out the last 28 days, like the limits; the expectation removed. All before any commit.
+- **Prevention**: comparisons of computed floating-point values carry a tolerance, as the approved list already said for the other tests (E-044, E-055).
