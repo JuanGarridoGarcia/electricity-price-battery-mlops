@@ -83,4 +83,4 @@ def model_data(
         .with_columns(quarter=(local.dt.minute() // 15).cast(pl.Int8))
         .sort("plan", "delivery_start")
     )
-    return BacktestData(features, data.history, data.version)
+    return BacktestData(features, data.history, data.version, data.begins)

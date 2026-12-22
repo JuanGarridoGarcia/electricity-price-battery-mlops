@@ -14,6 +14,8 @@ from typing import Any
 import polars as pl
 import pytest
 
+from electricity_battery.backtest.engine import load_data, prediction_rows
+from electricity_battery.backtest.recipes import Expanding
 from electricity_battery.battery.baselines import run_baselines
 from electricity_battery.battery.optimiser import plan_days
 from electricity_battery.clean.table import read_clean
@@ -30,10 +32,13 @@ from electricity_battery.monitoring.commands import report as commands_report
 from electricity_battery.monitoring.drift import watched
 from electricity_battery.monitoring.health import health
 from electricity_battery.monitoring.store import MonitoringStore
+from electricity_battery.quality.validate import read_quarantine
 from electricity_battery.registry.forecaster import FORECASTERS, signature_columns
 from electricity_battery.registry.store import CHAMPION, Registry
 from tests.unit import live_samples as ls
+from tests.unit.ingest_samples import omie_file
 from tests.unit.registry_samples import Shifted
+from tests.unit.registry_samples import recipes as made_up_recipes
 from tests.unit.watch_samples import save_days, table_of, verdict
 
 D = ls.DAY
@@ -1175,3 +1180,133 @@ def test_t320_a_spare_evening_works_when_something_was_left(
     assert outcomes(spare)["data"] == "done"
     assert not spare["pending"]
     assert not {"step-cleanup", "download-mibgas"} & spare["problems"].keys()
+
+
+# ---------------------------------------------------------------- T-321, T-322, T-324 (step 6.3)
+
+
+def versions_of(data_dir: Path) -> dict[str, dict[int, dict[str, str]]]:
+    """What each version is: its day, its members' fits and tunings, and its data."""
+    reg = Registry(data_dir)
+    keys = ("decision_day", "parts", "data_version", "recipe_spec")
+    return {
+        plan: {v: {k: m.tags[k] for k in keys} for v, m in reg.versions(plan).items()}
+        for plan in ls.PAIRS
+    }
+
+
+# T-321
+def test_t321_a_warning_trains_tunes_and_switches_nothing(data_dir: Path, tmp_path: Path) -> None:
+    calm = ls.copy_world(data_dir, tmp_path / "calm")
+    before = [YESTERDAY - timedelta(days=k) for k in range(4)]
+    save_days(data_dir, table_of(verdict(day, True, "narrow") for day in before))
+    warned, quiet = a_full_day(data_dir), a_full_day(calm)
+    assert [r["warnings"] for r in (warned[0], warned[2])] == [
+        sorted([notices.MODEL, notices.MARGIN])
+    ] * 2
+    assert not any(r.get("warnings") for r in quiet)
+    # The same fits, tunings and versions, the same champion moved at the same time, and the
+    # same plans and choice.
+    assert versions_of(data_dir) == versions_of(calm)
+    assert all(len(v) == 2 for v in versions_of(calm).values())
+    ours, theirs = Registry(data_dir), Registry(calm)
+    for plan in ls.PAIRS:
+        assert ours.alias(plan, CHAMPION) == theirs.alias(plan, CHAMPION)
+        moves = [[(m["action"], m.get("from"), m.get("to")) for m in r.moves(plan)]
+                 for r in (ours, theirs)]  # fmt: skip
+        assert moves[0] == moves[1]
+    live, other = LiveStore(data_dir), LiveStore(calm)
+    assert live.choice(TOMORROW) == other.choice(TOMORROW)
+    for kind in state.KINDS:
+        a, b = live.plan(kind, TOMORROW), other.plan(kind, TOMORROW)
+        assert a is not None
+        assert b is not None
+        assert a.rows.equals(b.rows), kind
+        assert a.meta.get("model_version") == b.meta.get("model_version"), kind
+
+
+# T-322
+def test_t322_with_years_missing_the_flow_keeps_the_last_version_and_says_so(
+    data_dir: Path,
+) -> None:
+    evening(data_dir, D - timedelta(days=2))
+    morning(data_dir, YESTERDAY)
+    first = Registry(data_dir).alias("official", CHAMPION)
+    # Member `a` now asks for more years than the table of this world holds.
+    longer = made_up_recipes(a={"window": Expanding(date(2023, 1, 1))})
+    issues = ls.FakeIssues()
+    record = evening(data_dir, YESTERDAY, recipes=longer, issues=issues)
+    for plan in ls.PAIRS:
+        assert outcomes(record)[f"register-{plan}"] == "failed"
+        step = next(s for s in record["steps"] if s["name"] == f"register-{plan}")
+        assert "from 2023-01-01" in step["detail"]
+        assert f"step-register-{plan}" in record["problems"]
+        assert f"step-register-{plan}" in issues.open_issues()
+    morning(data_dir, D, recipes=longer, issues=issues)
+    plan_made = LiveStore(data_dir).plan("official", TOMORROW)
+    assert plan_made is not None
+    assert plan_made.meta["model_version"] == str(first)
+    assert used(data_dir) == "official"
+
+
+# T-324
+def test_t324_a_whole_cycle_and_what_must_not_get_through_it(
+    data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    a_full_day(data_dir)
+    reg = Registry(data_dir)
+    old = reg.alias("official", CHAMPION)
+    assert old is not None
+    after = TOMORROW + timedelta(days=1)
+    bad, without = (ls.copy_world(data_dir, tmp_path / n) for n in ("bad", "without"))
+
+    # The good cycle: the version fitted in the evening of D passes the gates in the morning
+    # of the next day, becomes the champion and forecasts the day after.
+    record = morning(data_dir, TOMORROW)
+    new = reg.alias("official", CHAMPION)
+    assert new == max(reg.versions("official")) != old
+    assert reg.tags("official", new)["decision_day"] == TOMORROW.isoformat()
+    plan = LiveStore(data_dir).plan("official", after)
+    assert plan is not None
+    assert plan.meta["model_version"] == str(new)
+    assert not record["problems"]
+
+    # A new version far from the champion fails a gate: it is kept out, and the old one works.
+    far = {**made_up_recipes(), "a": Shifted("a", shift=100.0)}
+    evening(data_dir, TOMORROW, recipes=far)
+    broken = max(reg.versions("official"))
+    morning(data_dir, after, recipes=far)
+    assert broken != new
+    assert reg.alias("official", CHAMPION) == new
+    last = reg.moves("official")[-1]
+    assert last["action"] == "kept"
+    assert "distance" in str(last["why"])
+    plan = LiveStore(data_dir).plan("official", after + timedelta(days=1))
+    assert plan is not None
+    assert plan.meta["model_version"] == str(new)
+
+    # Impossible prices go to the quarantine and never reach the training: the model is the
+    # one it would have been had they not been downloaded.
+    right = omie_file
+    wrong_day = after
+    monkeypatch.setattr(
+        ls,
+        "omie_file",
+        lambda day: right(day, [(9999.0, 9999.0)] * 96) if day == wrong_day else right(day),
+    )
+    first = evening(bad, TOMORROW)
+    monkeypatch.setattr(ls, "omie_file", right)
+    evening(without, TOMORROW, holds=ls.Holds(omie={wrong_day}))
+    assert "left out by the quarantine" in first["problems"]["validation"]
+    held = [read_quarantine(RawStore(f)).filter(pl.col("rule") == "R-07") for f in (bad, without)]
+    assert held[0].height > 0
+    assert held[1].is_empty()
+    made = []
+    for folder in (bad, without):
+        its = Registry(folder)
+        version = max(its.versions("official"))
+        assert its.tags("official", version)["decision_day"] == after.isoformat()
+        rows = prediction_rows(load_data(RawStore(data_dir)), TOMORROW, "official")
+        made.append(its.load("official", version=version).predict(rows))
+    assert made[0].equals(made[1])
+    assert made[0]["prediction"].max() < 1000  # type: ignore[operator]

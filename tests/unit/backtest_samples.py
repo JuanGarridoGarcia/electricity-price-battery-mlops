@@ -98,7 +98,7 @@ def synthetic(
         pl.col("known_at").cast(utc),
         pl.col("revision").cast(pl.Int16),
     )
-    return BacktestData(features, history, version)
+    return BacktestData(features, history, version, begins=first)
 
 
 # ---------------------------------------------------------------- recipes for the tests

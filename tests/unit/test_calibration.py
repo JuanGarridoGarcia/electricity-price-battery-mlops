@@ -1,6 +1,7 @@
 """Tests of step 3.5: the conformal recalibration (T-143 to T-147, D-054) and the scenarios
 of whole days (T-148 to T-152, D-055). Made-up data only (T-14)."""
 
+import dataclasses
 import json
 from datetime import date, timedelta
 from pathlib import Path
@@ -278,7 +279,7 @@ def test_t147_runs_that_cannot_be_calibrated_are_refused(tmp_path: Path) -> None
     with pytest.raises(calibrate.CalibrationError, match="audit"):
         engine.run_calibration(unaudited, data, tmp_path / "out", 56)
     other = fake_run(tmp_path / "c", data, first, last)
-    newer = BacktestData(data.features, data.history, "data-test-11111111")
+    newer = dataclasses.replace(data, version="data-test-11111111")
     with pytest.raises(calibrate.CalibrationError, match="data"):
         engine.run_calibration(other, newer, tmp_path / "out", 56)
     with pytest.raises(calibrate.CalibrationError, match="shorter"):

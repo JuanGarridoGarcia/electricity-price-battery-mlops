@@ -2,7 +2,7 @@
 
 Every evening, after the plans are safe, the daily flow asks three questions: is the model still as good as it was, do its inputs look like anything it has seen, and did the flow itself work. This page says how each is answered and how to read the answers. Decisions D-086 (what the model is compared with), D-087 (windows), D-088 (drift), D-089 and D-090 (what warns) and D-091 (the page); tests T-292 to T-317.
 
-Nothing here changes a plan or a champion. The results are on the public page [monitoring.html](https://juangarridogarcia.github.io/electricity-price-battery-mlops/monitoring.html). When to calibrate or train again is for step 6.3.
+Nothing here changes a plan or a champion. The results are on the public page [monitoring.html](https://juangarridogarcia.github.io/electricity-price-battery-mlops/monitoring.html). When the models are calibrated and trained again, and why a warning does not do it, is in [retraining.md](retraining.md).
 
 ## 1. Is the model still good?
 
@@ -31,7 +31,7 @@ By construction a healthy model is out on about 5 % of days (5.5 % at 7 days, 4.
 
 Three things are judged apart: the `official` forecast, the `fallback` forecast and the plan the battery `used`, which may be the safety plan. When the safety plan was used, the battery's relative error is 1 and its gain 0, and the model keeps its own scores.
 
-The limits belong to a recipe. If another recipe becomes the champion, the report says that they are out of date and judges nothing until that recipe has its own history of at least a year in `live/forecasts/`.
+The limits belong to a recipe and stay fixed while it is the champion, however many live days are added and however often it is trained (D-095, T-323). If another recipe becomes the champion, the report says that they are out of date and judges nothing until that recipe has its own history of at least a year in `live/forecasts/`.
 
 ## 2. Do the inputs look like the past?
 

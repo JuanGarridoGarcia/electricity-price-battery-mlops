@@ -106,6 +106,9 @@ Rules (tests T-36 to T-38):
 | [D-091](#d-091) | 2026-12-22 | 6.2 | The monitoring is shown on one more page of the public site | Active |
 | [D-092](#d-092) | 2026-12-22 | 6.2 | A failed download warns only if it matters, and a spare run repeats no work | Active |
 | [D-093](#d-093) | 2026-12-22 | 6.2 | The tests run in four processes at once | Active |
+| [D-094](#d-094) | 2026-12-22 | 6.3 | A warning does not train anything: the calendar goes on | Active |
+| [D-095](#d-095) | 2026-12-22 | 6.3 | The limits of "normal" are fixed for each recipe | Active |
+| [D-096](#d-096) | 2026-12-22 | 6.3 | The quarter-hour profile stays until a live year judges three written candidates | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -593,6 +596,7 @@ Date: 2026-12-08 · Step: 3.3 · Status: Active
 - **Alternatives**: A, by hour with equal quarters (each quarter takes its hour's forecast: simple, but loses the ramps inside the hour); C, native quarter-hours (LEAR with 96 models, LightGBM with the quarter as a feature: only about 9 weeks of real quarters, 4 times the time).
 - **Why**: years of hourly history stay usable, and the ramps, which are regular, come back with little data.
 - **Consequences**: subject to review, as Juan asked: eight weeks impose the shape of the last two months, while the shape has a yearly pattern (sunset moves the evening ramp). Review in step 3.4 (the network can learn quarters) and live in F6 once more than a year of quarters exists (a seasonal profile: same weeks of the previous year, or the hour relative to sunset). The profile does not widen the ranges, so coverage on quarter-hour days may be a little low; calibration is step 3.5. The validation results report flat against profile on the 61 quarter-hour days. Tests T-112, T-113.
+- **Correction (2026-12-22)**: the profile is fitted with each model, so it is recomputed every day only in LEAR; in LightGBM and the network it is recomputed at their weekly refit (E-096). The results reported were measured that way. The review Juan asked for is D-096.
 
 <a id="d-045"></a>
 ## D-045. LEAR as published (Lago et al. 2021), with its default window, its ensemble and D-013's windows
@@ -1144,3 +1148,36 @@ Date: 2026-12-22 · Step: 6.2 · Status: Active
 - **Why**: the CI machine has four cores and used little more than one. Measured on a machine with four cores: the same tests and the same coverage in 6 min 41 s. It removes no test and touches no limit, and it costs nothing.
 - **Consequences**: tests must not depend on each other's order, and none did. The lines of the output are mixed, so a failure is read in the summary at the end. One more development library for Dependabot to follow.
 - **Correction (2026-12-22)**: 6 min 41 s was the time on another machine. In the CI the tests job takes 10 minutes, so C would take about as long; A was kept because it has fewer parts to look after. Juan merged [pull request 50](https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/pull/50) with A in it on 22 December 2026, after being told of the corrected time.
+
+<a id="d-094"></a>
+## D-094. A warning does not train anything: the calendar goes on
+
+Date: 2026-12-22 · Step: 6.3 · Status: Active
+
+- **Context**: LEAR and the calibration are fitted every day, LightGBM and the network every 7 days, and their settings are tuned again every 91 (D-047, D-052, D-061). A warning (D-089, D-090) therefore finds a model at most 6 days old. The playbook expected a warning to start a training, and step 6.2 left the reaction for this step.
+- **Decision**: A. Nothing is trained, tuned or switched because of a warning. The calendar goes on, the champion stays, and the warning asks a person to look for the cause.
+- **Alternatives**: B, fit and tune LightGBM and the network as soon as a warning starts; C, use the fallback plan while it lasts; D, fit LightGBM and the network every day, warning or not.
+- **Why**: measured on validation inside the champion (148.19 EUR/day), none of them earns more. B, at 8 dates and for 28 days each: -0.28 EUR/day [-0.97; 0.32]; on the one real warning that did not fall on a tuning day (10 May 2025), +0.04 [-1.64; 1.98]. C, on the 6 days with a warning: -1.60 EUR/day, and -2.55 with the 7-day mean. D, for LightGBM: -0.02 [-0.30; 0.29], with a MAE 0.09 EUR/MWh lower. With so few warnings a small gain cannot be ruled out, but there is no sign of one to pay for the extra parts.
+- **Consequences**: the playbook's test "crossing the threshold starts a training" becomes the opposite (T-321). If a warning lasts, the way out is a new recipe that goes through D-068. The figures are in [retraining.md](retraining.md).
+
+<a id="d-095"></a>
+## D-095. The limits of "normal" are fixed for each recipe
+
+Date: 2026-12-22 · Step: 6.3 · Status: Active
+
+- **Context**: the limits that decide when the model or its band is out of normal come from the champion's two years of history (D-086, D-090). Markets change, so the limits can age. Those of the drift are already renewed every day (D-088).
+- **Decision**: A. They are worked out once for each recipe and kept. Fitting or tuning the same recipe again does not move them. Another champion gets its own, from its own history of at least a year; until it has them nothing is judged.
+- **Alternatives**: B, renew them by hand once a year; C, renew them every day with the last two years.
+- **Why**: limits that move learn to accept a bad model. With limits from one year judged on the next, a healthy model gives 3 warnings with fixed limits and 3 with moving ones, but a model replaced by the naive forecast for a year is under warning on 199 days with fixed limits and on 63 with moving ones. The fixed limits barely age: 1.085 from the first year against 1.093 from the second for the relative error, and -2.83 against -4.05 EUR/day for the gain.
+- **Consequences**: after a lasting change in the market the warnings may be too many; then the limits, or the recipe, are looked at with Juan. Test T-323.
+
+<a id="d-096"></a>
+## D-096. The quarter-hour profile stays until a live year judges three written candidates
+
+Date: 2026-12-22 · Step: 6.3 · Status: Active
+
+- **Context**: D-044 left its profile of the last 56 days subject to review, as Juan asked: eight weeks look arbitrary, and the sunset moves. In Madrid it goes from about 19:50 on 1 October to about 18:05 on 31 October, and the profile carries the evening ramp of the weeks before. Validation has only 61 quarter-hour days (October and November 2025).
+- **Decision**: A. The champion's profile does not change. Three candidates are written now, before their evidence exists: the last 56 days recomputed every day in every member; the same with more weight on recent days (it halves every 7 days); and the same four weeks of the year before. They are compared on the live days, whose forecasts and prices are kept, and judged once there are 365.
+- **Alternatives**: B, judge one candidate on the test year now (an answer in minutes, but the test year would be used a second time and to choose, against D-039 and D-069); C, change the profile now.
+- **Why**: on the 61 days, against the champion's 159.34 EUR/day: without a profile -2.20 [-4.09; -0.67]; recomputed every day +0.38 [0.03; 0.95]; with more weight on recent days +1.15 [0.61; 1.84]. The last figure is optimistic, since it was picked among eight variants (those that look more at recent days gave +0.77 to +1.31), and all come from one autumn. D-068 asks for a year of days that were not used to choose. The candidate of the year before cannot be measured on validation: there were no quarter-hours before October 2025.
+- **Consequences**: about 1 EUR/day may be left on the table until December 2027. A candidate that wins is a new recipe and goes through D-068, its shadow included. Test T-326.

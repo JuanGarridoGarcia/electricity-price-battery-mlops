@@ -53,8 +53,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 5.2 API and public dashboard | Done | #44 | D-079 to D-081; E-075 to E-078; T-272 to T-283 (T-14, T-32 changed). A static page and read-only JSON API on GitHub Pages, rebuilt by the daily flow after each slot; first published on 22 Dec 2026. [public_page.md](public_page.md) |
 | 5.3 Published image and CD | In progress | #46, #47 | D-082, D-083, D-085; E-081 to E-083; T-284 to T-289, T-291 (T-31, T-32, T-33, T-34 changed). Each merge publishes a checked image to GHCR (`sha-<7>`, `<date>-<7>`, `main`) and the daily flow runs inside it. [delivery.md](delivery.md) |
 | 6.1 Daily metrics and drift | In progress | #48 | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
-| 6.2 Dashboards and alerts | In progress | | D-089 to D-093; E-089 to E-094; T-306 to T-320 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
-| 6.3 Recalibration and retraining | Pending | | |
+| 6.2 Dashboards and alerts | In progress | #50 | D-089 to D-093; E-089 to E-094; T-306 to T-320 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
+| 6.3 Recalibration and retraining | In progress | | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. [retraining.md](retraining.md) |
 | 7.1 AWS design and review of money leaks | Pending | | |
 | 7.2 Infrastructure as code | Pending | | |
 | 7.3 Live public demo | Pending | | |
@@ -391,3 +391,11 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Errors: E-089 (a day without an official forecast told as if it had one), E-090 (the calibrated history could not be put together, before commit), E-091 (failures that change nothing marked the run as failed), E-092 (the made-up half of T-308, before commit), E-093 (the first version of D-092, before commit), E-094 (the CI cut the tests at its limit).
 - `make test` shares the tests among four processes (D-093): 10 minutes in the CI against more than 15 one after another.
 - Decisions D-089 to D-093; tests T-306 to T-320 (approved by Juan on 22 December 2026). Done when the first real evening passes T-317.
+
+### Step 6.3 Recalibration and retraining
+
+- Policy ([retraining.md](retraining.md)): the calendar of D-047, D-052 and D-061 goes on; a warning trains, tunes and switches nothing (D-094); the limits of "normal" are fixed for each recipe (D-095); every new version passes the gates of D-061 and a new recipe the rule of D-068.
+- Code: `backtest/engine.py` (`training_rows` refuses a feature table that starts after the recipe's window; `BacktestData.begins` is the first day a whole table holds), `monitoring/profiles.py` (the candidates to the quarter-hour profile and their euros), command `electricity-battery profiles [--live]` (`make profiles`), `analysis/f6/retraining.py` (the measurements of D-094 and D-095).
+- Results on validation, inside the champion: LightGBM and the network trained and tuned again outside the calendar, -0.28 EUR/day [-0.97; 0.32]; LightGBM trained every day, -0.02 [-0.30; 0.29]; the fallback plan while a warning lasts, -1.60 on 6 days. A quarter-hour profile with more weight on recent days, +1.15 [0.61; 1.84] on 61 days, which are too few to choose (D-096).
+- Errors: E-095 (the network measured with years of history missing), E-096 (D-044 said that every model recomputes the profile every day).
+- Decisions D-094 to D-096; tests T-321 to T-327 (approved by Juan on 22 December 2026). Done when a real weekly cycle is written down (T-327).

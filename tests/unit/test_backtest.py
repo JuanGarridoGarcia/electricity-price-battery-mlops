@@ -1,5 +1,6 @@
 """Tests of the backtest engine (step 3.1, D-039 to D-041): T-90 to T-99, T-102."""
 
+import dataclasses
 import json
 import math
 from datetime import date, timedelta
@@ -290,7 +291,7 @@ def test_t93_a_revised_price_is_trained_in_its_old_version_and_scored_in_its_fin
         pl.col("revision") + 1,
         known_at=pl.lit(decision_time(date(2024, 12, 8), "official")) + pl.duration(minutes=30),
     )
-    revised = BacktestData(data.features, pl.concat([data.history, new]), data.version)
+    revised = dataclasses.replace(data, history=pl.concat([data.history, new]))
     before = training_rows(revised, Spy(), date(2024, 12, 8), "official")
     after = training_rows(revised, Spy(), date(2024, 12, 9), "official")
     pick = pl.col("delivery_day") == revised_day
@@ -679,3 +680,54 @@ def test_t102_the_command_runs_a_period_and_refuses_the_test_without_final(
     assert code == 1
     assert "--final" in capsys.readouterr().err
     assert len(list((tmp_path / "backtests").iterdir())) == 1
+
+
+# ---------------------------------------------------------------- T-322 years missing
+
+
+# T-322
+def test_t322_a_table_that_starts_too_late_is_refused_and_a_whole_one_is_not(
+    tmp_path: Path,
+) -> None:
+    first, day = date(2024, 1, 1), date(2024, 12, 9)
+    whole = synthetic(first, date(2024, 12, 12), plans=("official",))
+    asks: dict[str, Expanding | Rolling] = {
+        "expanding": Expanding(date(2024, 3, 1)),
+        "rolling": Rolling(200),
+    }
+    for name, window in asks.items():
+        spy = Spy(window=window)
+        wanted = window.first_day(day)
+        rows = training_rows(whole, spy, day, "official")
+        assert rows["delivery_day"].min() == wanted, name
+        late = wanted + timedelta(days=1)
+        short = dataclasses.replace(
+            whole, features=whole.features.filter(pl.col("delivery_day") >= late)
+        )
+        with pytest.raises(BacktestError) as refused:
+            training_rows(short, spy, day, "official")
+        for text in (spy.name, "official", str(wanted), str(late), "features --from"):
+            assert text in str(refused.value), name
+        with pytest.raises(BacktestError, match="feature table starts"):
+            run(spy, short, "official", day, day, tmp_path / name, commit="abc", audit_days=0)
+        # Starting exactly on the day asked is enough, and gives the same rows.
+        just = dataclasses.replace(
+            whole, features=whole.features.filter(pl.col("delivery_day") >= wanted)
+        )
+        assert training_rows(just, spy, day, "official").equals(rows)
+
+
+# T-322
+def test_t322_a_window_longer_than_the_history_asks_for_all_of_it() -> None:
+    """A recipe may ask for years before the first day a table can hold: that is not a
+    missing year. Real tables hold from 2 January 2019 (the default)."""
+    data = synthetic(date(2024, 11, 1), date(2024, 12, 12), plans=("official",))
+    spy = Spy(window=Rolling(5000))
+    rows = training_rows(data, spy, date(2024, 12, 9), "official")
+    assert rows["delivery_day"].min() == date(2024, 11, 1)
+    real = BacktestData(data.features, data.history, data.version)
+    with pytest.raises(BacktestError, match="from 2019-01-02"):
+        training_rows(real, spy, date(2024, 12, 9), "official")
+    nothing = dataclasses.replace(data, features=data.features.clear())
+    with pytest.raises(BacktestError, match="starts on None"):
+        training_rows(nothing, spy, date(2024, 12, 9), "official")

@@ -22,6 +22,8 @@ from electricity_battery.live.state import LiveStore
 from electricity_battery.monitoring import commands, limits, metrics, run
 from electricity_battery.monitoring.health import health
 from electricity_battery.monitoring.store import DRIFT, MEANS, METRICS, MonitoringStore
+from electricity_battery.registry import forecaster as fc
+from tests.unit import registry_samples as rs
 from tests.unit.site_samples import madrid
 from tests.unit.test_strategies import price_table, wobbly
 from tests.unit.watch_samples import DAY, SPEC, history, limits_of_history
@@ -440,6 +442,51 @@ def test_t297_the_reference_is_the_champions_own_history(
     live.forecast_path("official", days[2]).unlink()
     with pytest.raises(metrics.MonitoringError, match="days missing"):
         limits.reference(live, table, "official", "combination_with_mlp", 182)
+
+
+# T-323
+def test_t323_the_limits_are_fixed_for_a_recipe(
+    tmp_path: Path, table: pl.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(limits, "MIN_DAYS", 30)
+    live = LiveStore(tmp_path)
+    past = [date(2026, 9, 1) + timedelta(days=k) for k in range(35)]
+    seed(live, table, past, "combination_with_mlp")
+    made, why = limits.ensure(tmp_path, table, "official", SPEC)
+    assert made is not None, why
+    kept = {p: p.read_bytes() for p in sorted((live.root / "monitoring").rglob("*")) if p.is_file()}
+    assert len(kept) == 2
+    # Sixty live days with a forecast 80 EUR/MWh off: nothing moves, not even worked out anew.
+    for k in range(60):
+        day = past[-1] + timedelta(days=1 + k)
+        prices = table.filter(pl.col("delivery_day") == day).select(
+            "delivery_day", "delivery_start", "resolution_min", prediction=pl.col("value") + 80
+        )
+        live.save_forecast("official", day, prices, {"plan": "official"})
+    assert limits.ensure(tmp_path, table, "official", SPEC) == (made, "")
+    assert {p: p.read_bytes() for p in kept} == kept
+    for path in kept:
+        path.unlink()
+    assert limits.ensure(tmp_path, table, "official", SPEC) == (made, "")
+    # The same recipe fitted another day has the same specification, so the same limits.
+    fits = [
+        fc.fit(rs.data(), rs.RECIPE, day, rs.recipes()).describe()["recipe_spec"]
+        for day in (rs.LAST - timedelta(days=3), rs.LAST - timedelta(days=2))
+    ]
+    assert fits[0] == fits[1]
+    # Another recipe has its own, from its own history.
+    other = json.dumps({**json.loads(SPEC), "name": "a_new_recipe"}, sort_keys=True)
+    assert limits.ensure(tmp_path, table, "official", other)[0] is None
+    for day in past:  # its history: 9 EUR/MWh off instead of 3
+        path = live.forecast_path("official", day)
+        rows = pl.read_parquet(path).with_columns(pl.col("prediction") + 6)
+        live.save_forecast("official", day, rows, {"seeded_from": "a_new_recipe-official-test-0"})
+    own, why = limits.ensure(tmp_path, table, "official", other)
+    assert own is not None, why
+    assert own["recipe_spec"] == other
+    before, after = (w["windows"]["7"]["relative_error"] for w in (made, own))
+    assert after == pytest.approx(3 * before)
+    assert limits.valid(own, SPEC)[0] is None
 
 
 # T-297 (extension approved on 22 December 2026)
