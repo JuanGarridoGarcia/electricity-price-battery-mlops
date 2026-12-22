@@ -46,7 +46,7 @@ from electricity_battery.clean.query import (
     missing_at,
 )
 from electricity_battery.clean.table import build_clean, read_clean
-from electricity_battery.features.store import build_features
+from electricity_battery.features.store import build_features, features_path
 from electricity_battery.ingest import pipeline, timeutil
 from electricity_battery.ingest.sources import SourceError
 from electricity_battery.ingest.tables import RawStore
@@ -55,6 +55,7 @@ from electricity_battery.live import remote as remotes
 from electricity_battery.live import slots
 from electricity_battery.live.clock import Clock, SystemClock, wait_until
 from electricity_battery.live.state import IDLE, KINDS, LiveStore, choose
+from electricity_battery.monitoring import run as monitoring
 from electricity_battery.quality import validate as quality
 from electricity_battery.registry import forecaster as fc
 from electricity_battery.registry import store as registry
@@ -489,6 +490,39 @@ class Run:
                     self.s.remote.delete(key)
         return f"removed {', '.join(removed) or 'nothing'}"
 
+    def watch(self, first: date, last: date) -> list[date]:
+        """The live days from `first` to `last` with an evaluation: the ones to watch."""
+        start = first_live_day(self.live)
+        days = [first + timedelta(days=k) for k in range((last - first).days + 1)]
+        return [
+            d
+            for d in days
+            if start is not None and d >= start and self.live.evaluation(d) is not None
+        ]
+
+    def metrics(self, first: date, last: date) -> str:
+        """The scores of the evaluated days and their means over 7 and 28 days (D-086,
+        D-087, step 6.1)."""
+        reg = registry.Registry(self.s.data_dir, actor=ACTOR)
+        recipes = {}
+        for plan in self.s.forecasters:
+            version = reg.alias(plan, registry.CHAMPION)
+            recipes[plan] = reg.tags(plan, version)["recipe_spec"] if version is not None else None
+        table = read_clean(self.store).table
+        return monitoring.save_metrics(self.s.data_dir, table, self.watch(first, last), recipes)
+
+    def drift(self, first: date, last: date) -> str:
+        """The drift of the champion's inputs on the evaluated days (D-088, step 6.1)."""
+        reg = registry.Registry(self.s.data_dir, actor=ACTOR)
+        schemas = {
+            plan: reg.load(plan, alias=registry.CHAMPION).schema
+            if reg.alias(plan, registry.CHAMPION) is not None
+            else None
+            for plan in self.s.forecasters
+        }
+        rows = pl.read_parquet(features_path(self.store))
+        return monitoring.save_drift(self.s.data_dir, rows, self.watch(first, last), schemas)
+
     def alert(self) -> str:
         if self.s.issues is None:
             return "skipped: no issues to write to"
@@ -565,6 +599,10 @@ def evening(r: Run) -> None:
     for plan in r.s.forecasters:
         r.step(f"register-{plan}", partial(r.register, plan, d + timedelta(days=1)))
     r.step("cleanup", r.cleanup)
+    # Last, so a failure here leaves the plans, the evaluations and the refits done (T-304).
+    first, last = d - timedelta(days=slots.CATCH_UP_DAYS - 1), d + timedelta(days=1)
+    r.step("metrics", lambda: r.metrics(first, last))
+    r.step("drift", lambda: r.drift(first, last))
 
 
 def run(settings: Settings, slot: str | None = None) -> dict[str, Any]:

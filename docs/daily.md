@@ -10,7 +10,7 @@ A clock in AWS starts each run at its minute (D-078): EventBridge Scheduler, in 
 |---|---|---|---|
 | Morning, from 09:35 | 09:35 | `35 7,8 * * *` | Pulls the state; recovers the last 7 days of data; makes the safety plan of tomorrow if the evening failed; waits for 10:00 and makes the **fallback plan** (its inputs retried every 5 minutes until 10:55); waits for 11:00 and makes the **official plan** (REE's forecasts retried every 5 minutes until 11:30); chooses the plan used for tomorrow; pushes the state. |
 | Morning relief, 10:20 | 10:20 | `20 8,9 * * *` | Leaves at once if the morning ran; does the morning if it never came. |
-| Evening, 16:05 | 16:05 | `5 14,15 * * *` | After OMIE's prices of tomorrow: recovers data; evaluates the last days in euros (the plan used, every plan made, the baselines and the ceiling); makes the **safety plan** of the day after tomorrow; fits and registers tomorrow's versions of both forecasters (LEAR every day, LightGBM and the network on their weekly day, their tuning every 91 and 28 days); cleans the registry (30 days, D-061). |
+| Evening, 16:05 | 16:05 | `5 14,15 * * *` | After OMIE's prices of tomorrow: recovers data; evaluates the last days in euros (the plan used, every plan made, the baselines and the ceiling); makes the **safety plan** of the day after tomorrow; fits and registers tomorrow's versions of both forecasters (LEAR every day, LightGBM and the network on their weekly day, their tuning every 91 and 28 days); cleans the registry (30 days, D-061); scores the evaluated days and measures the drift of the inputs ([monitoring.md](monitoring.md)). |
 | Keepalive, Mondays | 06:17 | `17 4 * * 1` | Enables the workflow again (section 5). |
 
 GitHub reads crons in UTC and Spain moves its clocks, so each cron names both UTC hours; the command looks at the Madrid clock and the run that falls outside its slot (morning 09:00 to 12:00, evening from 15:45) does nothing (T-246), and a run whose work is done does nothing either: a late cron after the clock's run changes nothing. The clock's schedules are in `Europe/Madrid` and follow the clock changes themselves. Two runs never touch the state at once: a run waits for the one before it (concurrency group `daily-state`), none is cancelled.
@@ -26,7 +26,7 @@ In the private bucket `electricity-battery-state-<account id>` (eu-north-1). Eac
 | `landing/`, `raw/` | Every file downloaded (as received) and the raw tables (REE and OMIE data: never in the repository, T-14) |
 | `quality/` | Validation reports and the quarantine (D-029) |
 | `mlflow/mlflow.db`, `mlflow/artifacts/` | The model registry (D-060); a run pulls only the champion's, the challenger's and the newest version's files |
-| `live/` | Forecasts, plans, the plan used each day and why, the evaluations, and one JSON record per run |
+| `live/` | Forecasts, plans, the plan used each day and why, the evaluations, the monitoring (`live/monitoring/`), and one JSON record per run |
 | `terraform/` | The bootstrap's own state (the workflow cannot reach it) |
 
 The clean and feature tables are rebuilt in each run. Nothing is ever deleted except old registry files. A run that pulls more than 300 MB raises a problem (S3 egress is free up to 100 GB a month; a run pulls about 100 MB). Expected cost: about 6 cents a month, inside a budget of 1 $ with email alerts (D-075).
