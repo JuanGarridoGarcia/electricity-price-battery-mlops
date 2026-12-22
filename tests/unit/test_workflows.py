@@ -34,10 +34,12 @@ DAILY = "Daily flow"
 # The exceptions to T-32 and T-34 that Juan approved on 11 Dec 2026, by workflow and job:
 # OIDC login to AWS and one issue per problem; the weekly keepalive enables the workflow;
 # the morning waits from about 09:35 for the 11:00 plan and its retries until 11:30.
+# On 22 Dec 2026 Juan approved the job that publishes the public page (step 5.2, D-079).
 WRITE_EXCEPTIONS = {
     (DAILY, "morning"): {"id-token", "issues"},
     (DAILY, "evening"): {"id-token", "issues"},
     (DAILY, "keepalive"): {"actions"},
+    (DAILY, "publish"): {"pages", "id-token"},
 }
 TIMEOUT_EXCEPTIONS = {(DAILY, "morning"): 150, (DAILY, "evening"): 60}
 
@@ -247,13 +249,14 @@ def test_privilege_problems_are_detected() -> None:
 
 # T-32
 def test_only_the_daily_jobs_may_write_and_only_what_was_approved() -> None:
-    sample = {
+    sample: dict[str, Any] = {
         "name": DAILY,
         "permissions": {"contents": "read"},
         "jobs": {
             "morning": {"permissions": {"id-token": "write", "issues": "write"}},
             "evening": {"permissions": {"id-token": "write", "contents": "write"}},
             "keepalive": {"permissions": {"actions": "write", "issues": "write"}},
+            "publish": {"permissions": {"pages": "write", "id-token": "write"}},
             "other": {"permissions": {"id-token": "write"}},
         },
     }
@@ -266,8 +269,12 @@ def test_only_the_daily_jobs_may_write_and_only_what_was_approved() -> None:
     assert privilege_problems({**sample, "name": "CI"})[1:] == [
         "job evening asks for write permissions",
         "job keepalive asks for write permissions",
+        "job publish asks for write permissions",
         "job other asks for write permissions",
     ]
+    # Only the job that publishes the page may write pages (step 5.2).
+    sample["jobs"]["morning"]["permissions"]["pages"] = "write"
+    assert privilege_problems(sample)[0] == "job morning asks for write permissions"
 
 
 # T-33
@@ -466,3 +473,91 @@ def test_clock_problems_are_detected() -> None:
     ]
     del sample["on"]["workflow_dispatch"]["inputs"]
     assert clock_problems(sample)[0] == "no input trigger with the choices manual and clock"
+
+
+# ---------------------------------------------------------------- T-280 (step 5.2)
+
+UPLOAD = "actions/upload-pages-artifact@"
+DEPLOY = "actions/deploy-pages@"
+SITE_OUTPUT = "${{ steps.site.outputs.artifact_id }}"
+
+
+def publish_problems(workflow: dict[str, Any]) -> list[str]:
+    """T-280: each slot job builds the page after its run (the state is already in S3) and
+    uploads it, even after a run with problems; only the job `publish` deploys it, with
+    pinned actions, the environment github-pages and only the permissions it needs."""
+    problems = []
+    jobs = workflow.get("jobs", {})
+    for name in ("morning", "evening"):
+        job = jobs.get(name, {})
+        steps = job.get("steps", [])
+        text = [str(s.get("run", "")) + str(s.get("uses", "")) for s in steps]
+        run = next((i for i, t in enumerate(text) if "daily run" in t), None)
+        build = next((i for i, t in enumerate(text) if "site build" in t), None)
+        upload = next((i for i, t in enumerate(text) if UPLOAD in t), None)
+        if run is None or build is None or upload is None or not run < build < upload:
+            problems.append(f"job {name} does not build and upload the page after its run")
+            continue
+        for i in (build, upload):
+            if "!cancelled()" not in str(steps[i].get("if", "")):
+                problems.append(f"job {name} skips the page after a run with problems")
+        if steps[upload].get("id") != "site" or job.get("outputs", {}).get("site") != SITE_OUTPUT:
+            problems.append(f"job {name} does not tell publish that it uploaded a page")
+    publish = jobs.get("publish")
+    if publish is None:
+        return [*problems, "no job publish"]
+    if set(publish.get("needs", [])) != {"morning", "evening"}:
+        problems.append("publish does not wait for the slot jobs")
+    condition = str(publish.get("if", ""))
+    if not all(f"needs.{n}.outputs.site" in condition for n in ("morning", "evening")):
+        problems.append("publish does not run only when a slot job uploaded a page")
+    if (publish.get("environment") or {}).get("name") != "github-pages":
+        problems.append("publish is not in the environment github-pages")
+    if publish.get("permissions") != {"pages": "write", "id-token": "write"}:
+        problems.append("publish has other permissions than pages and id-token")
+    if not any(DEPLOY in str(s.get("uses", "")) for s in publish.get("steps", [])):
+        problems.append("publish does not deploy the page")
+    for name, job in jobs.items():
+        if name != "publish" and any(
+            DEPLOY in str(s.get("uses", "")) for s in job.get("steps", [])
+        ):
+            problems.append(f"job {name} deploys the page")
+    return problems
+
+
+# T-280
+def test_the_daily_workflow_publishes_the_page_after_each_slot() -> None:
+    workflow = load(DAILY_WORKFLOW)
+    assert publish_problems(workflow) == []
+    # The actions are pinned to a commit (T-31 checks the whole file too).
+    text = DAILY_WORKFLOW.read_text()
+    assert re.search(r"actions/upload-pages-artifact@[0-9a-f]{40} # v\d", text)
+    assert re.search(r"actions/deploy-pages@[0-9a-f]{40} # v\d", text)
+    assert privilege_problems(workflow) == []
+
+
+# T-280
+def test_publish_problems_are_detected() -> None:
+    workflow = load(DAILY_WORKFLOW)
+    jobs = workflow["jobs"]
+    # The page built before the run (the state would not be in S3 yet).
+    steps = jobs["morning"]["steps"]
+    run = next(i for i, s in enumerate(steps) if "daily run" in str(s.get("run", "")))
+    build = next(i for i, s in enumerate(steps) if "site build" in str(s.get("run", "")))
+    steps[run], steps[build] = steps[build], steps[run]
+    # No page after a run with problems; publish with too much; a second deployer.
+    del jobs["evening"]["steps"][-1]["if"]
+    jobs["publish"]["permissions"]["contents"] = "write"
+    jobs["publish"]["environment"] = {"name": "production"}
+    jobs["evening"]["steps"].append({"uses": DEPLOY + "0" * 40})
+    jobs["publish"]["if"] = "!cancelled()"
+    assert publish_problems(workflow) == [
+        "job morning does not build and upload the page after its run",
+        "job evening skips the page after a run with problems",
+        "publish does not run only when a slot job uploaded a page",
+        "publish is not in the environment github-pages",
+        "publish has other permissions than pages and id-token",
+        "job evening deploys the page",
+    ]
+    del jobs["publish"]
+    assert publish_problems(workflow)[-1] == "no job publish"

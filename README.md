@@ -14,7 +14,7 @@ Every day, before the day-ahead auction, the system forecasts the 96 fifteen-min
 
 ## Status
 
-Work in progress. Phases F0 (framing), F1 (foundations), F2 (data), F3 (forecasting: backtest, classical models, a neural network, calibration, model tests and the [registry](docs/registry.md)) and F4 (decision: the battery optimiser, baseline strategies, every forecast in euros and the promotion rules, with the first champion measured once on the test period at 94.0 % of perfect foresight) are done. Phase F5 (production) is under way: step 5.1, the [daily flow](docs/daily.md) that runs on GitHub Actions with its state in a private S3 bucket, started by a clock in AWS, is running live for its week of acceptance. Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Work in progress. Phases F0 (framing), F1 (foundations), F2 (data), F3 (forecasting: backtest, classical models, a neural network, calibration, model tests and the [registry](docs/registry.md)) and F4 (decision: the battery optimiser, baseline strategies, every forecast in euros and the promotion rules, with the first champion measured once on the test period at 94.0 % of perfect foresight) are done. Phase F5 (production) is under way: step 5.1, the [daily flow](docs/daily.md) that runs on GitHub Actions with its state in a private S3 bucket, started by a clock in AWS, is running live for its week of acceptance. Step 5.2 publishes what it does on a [public page](https://juangarridogarcia.github.io/electricity-price-battery-mlops/) with a read-only JSON API ([docs/public_page.md](docs/public_page.md)). Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 | Document | Content |
 |---|---|
@@ -26,6 +26,7 @@ Work in progress. Phases F0 (framing), F1 (foundations), F2 (data), F3 (forecast
 | [docs/uncertainty.md](docs/uncertainty.md) | Deciding with the scenarios: the mean and the CVaR against the point forecast, in euros (step 4.4) |
 | [docs/promotion.md](docs/promotion.md) | The promotion rule in euros, the first champion and its one run on the test period (step 4.5) |
 | [docs/daily.md](docs/daily.md) | The daily flow: schedule, state, failures, alerts and how to start it (step 5.1) |
+| [docs/public_page.md](docs/public_page.md) | The public page and its JSON API: content, fields, how it is built and published (step 5.2) |
 | [docs/data_audit.md](docs/data_audit.md) | Data sources, terms of use, when each value is known, quality checks and market regimes |
 | [docs/decisions.md](docs/decisions.md) | Every design decision and why |
 | [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |

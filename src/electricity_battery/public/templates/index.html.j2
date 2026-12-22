@@ -1,0 +1,88 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import euros_table, day_charts %}
+{% block main %}
+<h1>Forecasting Spain's electricity price, and a battery that trades on it</h1>
+<p class="lead">Every morning a model forecasts the 96 quarter-hour prices of tomorrow's day-ahead market and plans a 2 MWh battery: charge when it should be cheap, discharge when it should be dear. Every evening the plan is paid at the real prices and compared with simpler strategies and with the most anyone could have earned.</p>
+
+{% set latest = site.latest %}
+{% if latest %}
+<section class="card">
+<h2>{{ "Day" if latest.evaluated else "Plan for" }} {{ long_day(latest.delivery_day) }}</h2>
+<p><span class="badge">{{ names[latest.used] }}</span>
+{% if latest.made_at %} made at {{ when(latest.made_at) }}.{% endif %}
+{% if latest.planned_euros is not none %} The plan expects to earn <strong>{{ money(latest.planned_euros) }} €</strong>.{% endif %}</p>
+{{ day_charts(latest, charts, "latest") }}
+{% if latest.evaluated %}
+<h3>Euros of the day</h3>
+{{ euros_table(latest, names, strategies) }}
+{% endif %}
+<p><a href="days/{{ latest.delivery_day.isoformat() }}.html">Every period of this day, as a table</a></p>
+</section>
+{% else %}
+<section class="card"><h2>No live day yet</h2><p>The daily flow has not planned a day yet. The test year below shows what the same system earned on a past year.</p></section>
+{% endif %}
+
+<section>
+<h2>Live results</h2>
+{% if cumulative %}
+{% set total = euros.totals %}
+<div class="stats">
+<div class="stat"><b>{{ euros.evaluated_days }}</b><span>days paid at real prices</span></div>
+<div class="stat"><b>{{ money(total.used) }} €</b><span>earned by our plans</span></div>
+<div class="stat"><b>{{ share(total.used, total.perfect_foresight) }}</b><span>of the maximum</span></div>
+<div class="stat"><b>{{ signed(total.used - total.mean7) }} €</b><span>versus the 7-day mean</span></div>
+</div>
+<div class="legend">{% for s in strategies %}<span><i class="key {{ 'kref' if s == 'perfect_foresight' else 'k' ~ loop.index }}"></i>{{ names[s] }}</span>{% endfor %}</div>
+<div class="chart-box">{{ charts.euros(cumulative, "live-euros", "Euros added up since " ~ long_day(site.evaluated[0].delivery_day)) }}</div>
+<p class="muted">A few days of euros are mostly noise: telling two strategies apart by 2 € a day takes about 51 days (step 4.5).</p>
+{% else %}
+<p>No live day has been paid yet.</p>
+{% endif %}
+{% if pending %}<p class="muted">Waiting for real prices: {{ pending|join(", ") }}.</p>{% endif %}
+</section>
+
+<section class="card simulated">
+<h2>The test year: a simulation of the past</h2>
+<p>Before going live, the champion was measured once on a year it had never seen, {{ long_day(test.first) }} to {{ long_day(test.last) }}, with the same battery and the prices of each day (step 4.5). Nothing was chosen with this year.</p>
+<div class="stats">
+<div class="stat"><b>{{ money(test.euros_per_day[champion]) }} €</b><span>per day, our plan</span></div>
+<div class="stat"><b>{{ percent(test.capture_rate) }}</b><span>of the maximum</span></div>
+<div class="stat"><b>{{ signed(test.gain_over_mean7) }} €</b><span>per day versus the 7-day mean</span></div>
+</div>
+<div class="legend">{% for s in test_strategies %}<span><i class="key {{ 'kref' if s == 'perfect_foresight' else 'k' ~ loop.index }}"></i>{{ names[s] }}</span>{% endfor %}</div>
+<div class="chart-box">{{ charts.test_year("test-euros") }}</div>
+</section>
+
+{% if site.days %}
+<section>
+<h2>Every live day</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Delivery day</th><th>Plan used</th><th>Euros</th><th>Share of the maximum</th></tr></thead>
+<tbody>
+{# One short row per day (closing tags left out, as HTML allows): the page stays small. #}
+{% for day in site.days|reverse %}
+<tr><td><a href="days/{{ day.delivery_day.isoformat() }}.html">{{ day.delivery_day.isoformat() }}</a><td>{{ names[day.used] }}<td>{{ money(day.euros.used) if day.evaluated else "pending" }}<td>{{ share(day.euros.used, day.max_euros) if day.evaluated else "pending" }}
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endif %}
+
+<section>
+<h2>How it works</h2>
+<ol>
+<li>Every morning the flow downloads prices, REE's forecasts, gas and France's data, and checks them.</li>
+<li>At 10:00 a fallback forecast is made, and at 11:00 the official one: an average of LEAR, LightGBM and a neural network, calibrated so its 80 % band holds the price 80 % of the time.</li>
+<li>An optimiser plans the battery on the forecast; if no forecast is ready by noon, a safety plan from the last 7 days' prices is used.</li>
+<li>Every evening the day is paid at OMIE's real prices and compared with the base strategies and the maximum.</li>
+<li>New model versions are trained every evening and only replace the champion if they pass automatic checks.</li>
+</ol>
+</section>
+
+<section>
+<h2>API</h2>
+<p>Read-only JSON files, rebuilt with the page: <a href="api/v1/index.json">index.json</a> (every day), <a href="api/v1/latest.json">latest.json</a>, <a href="api/v1/euros.json">euros.json</a>, <a href="api/v1/test_year.json">test_year.json</a> and <code>api/v1/days/&lt;delivery day&gt;.json</code>. Prices in €/MWh, power in MW, energy in MWh, times in Madrid time.</p>
+</section>
+{% endblock %}

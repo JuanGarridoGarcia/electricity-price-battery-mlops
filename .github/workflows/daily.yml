@@ -18,6 +18,10 @@
 # Exceptions to T-32 and T-34, approved by Juan on 11 Dec 2026: this workflow may write
 # `id-token` (OIDC login to AWS, no stored keys), `issues` (one issue per problem, D-074)
 # and `actions` (the weekly keepalive), and the morning job may last 150 minutes.
+# The public page (step 5.2, D-079): after its run, each slot job builds the static site from
+# the saved results and uploads it; the job `publish` puts it on GitHub Pages, the only job
+# that may write `pages` and `id-token` for that (T-32, approved by Juan on 22 Dec 2026).
+# The state is already in S3 when the site is built: a failed publication loses nothing.
 
 name: Daily flow
 
@@ -62,6 +66,8 @@ jobs:
       inputs.slot == 'morning')
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    outputs:
+      site: ${{ steps.site.outputs.artifact_id }}
     # One run at a time touches the state; a queued run waits, none is cancelled.
     concurrency:
       group: daily-state
@@ -92,6 +98,15 @@ jobs:
           DAILY_TRIGGER: ${{ inputs.trigger == 'clock' && 'clock' || github.event_name }}
           DAILY_SLOT: ${{ inputs.slot }}
         run: uv run --frozen --no-dev electricity-battery daily run --issues
+      # Also after a run with problems (it exits with 1): the page shows what was saved.
+      - name: Build the public page
+        if: ${{ !cancelled() }}
+        run: uv run --frozen --no-dev electricity-battery site build --out _site
+      - id: site
+        if: ${{ !cancelled() }}
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
 
   evening:
     name: evening (evaluation, safety plan, refits)
@@ -100,6 +115,8 @@ jobs:
       github.event.schedule == '5 14,15 * * *' || inputs.slot == 'evening')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      site: ${{ steps.site.outputs.artifact_id }}
     concurrency:
       group: daily-state
       cancel-in-progress: false
@@ -128,6 +145,37 @@ jobs:
           DAILY_TRIGGER: ${{ inputs.trigger == 'clock' && 'clock' || github.event_name }}
           DAILY_SLOT: ${{ inputs.slot }}
         run: uv run --frozen --no-dev electricity-battery daily run --issues
+      # Also after a run with problems (it exits with 1): the page shows what was saved.
+      - name: Build the public page
+        if: ${{ !cancelled() }}
+        run: uv run --frozen --no-dev electricity-battery site build --out _site
+      - id: site
+        if: ${{ !cancelled() }}
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  publish:
+    # Puts the site of the slot job that ran on GitHub Pages (D-079); skipped when neither
+    # uploaded one (a keepalive run, or a run that stopped before its site was built).
+    name: publish (public page)
+    needs: [morning, evening]
+    if: >-
+      !cancelled() && (needs.morning.outputs.site != '' || needs.evening.outputs.site != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   keepalive:
     # GitHub turns off the crons of a public repository after 60 days without activity.

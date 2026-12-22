@@ -1,0 +1,511 @@
+"""T-272 to T-279 and T-281 to T-283: the public page and its read-only API (step 5.2,
+D-079 to D-081). T-280 (the workflow that publishes it) is in test_workflows.py.
+
+The state is the made-up one of `site_samples` (never real data, T-14); the page is built
+from it as the daily workflow builds it from the state pulled from S3.
+"""
+
+import hashlib
+import json
+import re
+from datetime import date, timedelta
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+import pytest
+
+from electricity_battery.cli import main as cli_main
+from electricity_battery.live.state import LiveStore
+from electricity_battery.public import build, charts, content
+from electricity_battery.public import test_year as years
+from tests.unit import site_samples as ss
+
+FIRST = ss.FIRST
+API = "api/v1"
+
+
+def make_site(tmp_path: Path, layout: ss.Layout | None = None) -> tuple[Path, content.Site]:
+    data = tmp_path / "data"
+    prices = ss.make_state(data, layout)
+    site = content.collect(LiveStore(data), prices, years.load())
+    folder = tmp_path / "site"
+    build.write_site(site, folder)
+    return folder, site
+
+
+def read_json(folder: Path, relative: str) -> Any:
+    return json.loads((folder / relative).read_text())
+
+
+def fingerprints(folder: Path) -> dict[str, str]:
+    return {
+        p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(folder.rglob("*"))
+        if p.is_file()
+    }
+
+
+def svg_data(html: str, chart_id: str) -> dict[str, Any]:
+    """The hover data of one chart of a page."""
+
+    class Finder(HTMLParser):
+        found: dict[str, Any] | None = None
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            values = dict(attrs)
+            if tag == "svg" and values.get("id") == chart_id:
+                self.found = {
+                    k.removeprefix("data-"): json.loads(v or "null")
+                    for k, v in values.items()
+                    if k in ("data-labels", "data-names", "data-rows", "data-units")
+                }
+
+    finder = Finder()
+    finder.feed(html)
+    assert finder.found is not None, chart_id
+    return finder.found
+
+
+def svg_of(html: str, chart_id: str) -> str:
+    match = re.search(rf'<svg class="chart" id="{chart_id}".*?</svg>', html, re.DOTALL)
+    assert match, chart_id
+    return match.group(0)
+
+
+# ---------------------------------------------------------------- T-272
+
+
+# T-272
+def test_the_site_is_made_only_from_the_saved_results_and_is_reproducible(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = ss.Layout(days=5, evaluated=3)
+    folder, site = make_site(tmp_path, layout)
+    days = [d.isoformat() for d in layout.all_days()]
+    files = set(fingerprints(folder))
+    expected = {
+        "index.html",
+        "assets/site.css",
+        "assets/site.js",
+        f"{API}/index.json",
+        f"{API}/latest.json",
+        f"{API}/euros.json",
+        f"{API}/test_year.json",
+        build.MARKER,
+    }
+    expected |= {f"days/{d}.html" for d in days} | {f"{API}/days/{d}.json" for d in days}
+    assert files == expected
+    # The same results give the same bytes: no time of the build anywhere.
+    again = tmp_path / "again"
+    build.write_site(site, again)
+    assert fingerprints(again) == fingerprints(folder)
+    # The command builds from DATA_DIR and refuses a state without any run (an empty page
+    # must never replace the published one).
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    assert cli_main(["site", "build", "--out", str(tmp_path / "cmd")]) == 0
+    assert (tmp_path / "cmd" / "index.html").exists()
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "nothing"))
+    assert cli_main(["site", "build", "--out", str(tmp_path / "empty")]) == 1
+    assert not (tmp_path / "empty").exists()
+    # It only empties a folder it wrote itself.
+    stranger = tmp_path / "stranger"
+    stranger.mkdir()
+    (stranger / "notes.txt").write_text("mine")
+    with pytest.raises(build.PublicSiteError, match="not written by this command"):
+        build.write_site(site, stranger)
+    assert (stranger / "notes.txt").exists()
+
+
+# ---------------------------------------------------------------- T-273
+
+
+# T-273
+def test_every_endpoint_has_its_fields_and_the_saved_values(tmp_path: Path) -> None:
+    layout = ss.Layout(days=4, evaluated=3)
+    folder, _ = make_site(tmp_path, layout)
+    live = LiveStore(tmp_path / "data")
+    index = read_json(folder, f"{API}/index.json")
+    days = [d.isoformat() for d in layout.all_days()]
+    assert index["version"] == "v1"
+    assert [d["delivery_day"] for d in index["days"]] == days
+    assert index["latest"] == days[-1]
+    assert index["first_live_day"] == days[0]
+    for entry in index["days"]:
+        assert (folder / API / entry["api"]).exists()
+        assert (folder / API / entry["page"]).resolve().exists()
+    assert read_json(folder, f"{API}/latest.json") == read_json(
+        folder, f"{API}/days/{days[-1]}.json"
+    )
+    for day in layout.all_days():
+        found = read_json(folder, f"{API}/days/{day.isoformat()}.json")
+        plan = live.plan("official", day)
+        forecast = live.forecast("official", day)
+        assert plan is not None
+        assert forecast is not None
+        rows = plan.rows.sort("delivery_start")
+        periods = found["periods"]
+        assert found["resolution_min"] == 15
+        assert len(periods["start"]) == rows.height == 96
+        assert periods["forecast"] == pytest.approx(rows["forecast_price"].to_list(), abs=0.006)
+        assert periods["low"] == pytest.approx(forecast["calibrated_q10"].to_list(), abs=0.006)
+        assert periods["high"] == pytest.approx(forecast["calibrated_q90"].to_list(), abs=0.006)
+        for column in ("charge_mw", "discharge_mw", "stored_mwh"):
+            assert periods[column] == pytest.approx(rows[column].to_list(), abs=0.0006)
+        assert found["planned_euros"] == pytest.approx(rows["planned_euros"][0], abs=0.006)
+        assert found["plan_used"] == "official"
+        evaluation = live.evaluation(day)
+        if evaluation is None:
+            assert found["euros"] is None
+            assert periods["price"] == [None] * 96
+            continue
+        euros = dict(zip(evaluation["strategy"], evaluation["euros"], strict=True))
+        assert found["euros"] == pytest.approx(euros, abs=0.006)
+        assert found["max_euros"] == pytest.approx(evaluation["max_euros"][0], abs=0.006)
+        real = ss.made_up_prices(day)["price"].to_list()
+        assert periods["price"] == pytest.approx(real, abs=0.006)
+    euros_api = read_json(folder, f"{API}/euros.json")
+    assert euros_api["evaluated_days"] == 3
+    assert euros_api["pending_days"] == [days[-1]]
+    test = read_json(folder, f"{API}/test_year.json")
+    assert test["simulated"] is True
+    assert len(test["days"]) == 365
+
+
+# ---------------------------------------------------------------- T-274
+
+
+# T-274
+def test_the_charts_carry_the_numbers_of_the_api(tmp_path: Path) -> None:
+    layout = ss.Layout(days=2, evaluated=1)
+    folder, _ = make_site(tmp_path, layout)
+    for day, evaluated in ((FIRST, True), (FIRST + timedelta(days=1), False)):
+        html = (folder / "days" / f"{day.isoformat()}.html").read_text()
+        api = read_json(folder, f"{API}/days/{day.isoformat()}.json")["periods"]
+        price = svg_data(html, "day-price")
+        assert len(price["rows"]) == len(price["labels"]) == 96
+        assert [r[0] for r in price["rows"]] == api["forecast"]
+        assert [r[1] for r in price["rows"]] == api["low"]
+        assert [r[2] for r in price["rows"]] == api["high"]
+        assert [r[3] for r in price["rows"]] == api["price"]
+        svg = svg_of(html, "day-price")
+        assert 'class="band s1"' in svg
+        # The real price is drawn only once the day is evaluated.
+        assert ('class="line s2"' in svg) is evaluated
+        plan = svg_data(html, "day-plan")
+        assert [r[0] for r in plan["rows"]] == api["charge_mw"]
+        assert [r[1] for r in plan["rows"]] == api["discharge_mw"]
+        assert [r[2] for r in plan["rows"]] == api["stored_mwh"]
+        bars = svg_of(html, "day-plan").count('class="bar"')
+        moving = sum(
+            1 for c, d in zip(api["charge_mw"], api["discharge_mw"], strict=True) if c or d
+        )
+        assert bars == moving > 0
+    # The axis covers negative prices.
+    negative = content.Day(
+        delivery_day=FIRST,
+        used="official",
+        reason="",
+        made_at=None,
+        planned_euros=None,
+        periods=[
+            content.Period(start, 15, -30.0 if i == 50 else 40.0, None, None,
+                           -55.0 if i == 50 else 41.0, 0.0, 0.0, 0.0)
+            for i, start in enumerate(ss.made_up_prices(FIRST)["delivery_start"])
+        ],
+        plans_made={},
+        euros={"used": 1.0},
+        max_euros=2.0,
+        capture_rate=0.5,
+    )  # fmt: skip
+    svg = charts.price_chart(negative, "neg")
+    lowest = min(
+        float(t.replace(",", ""))
+        for t in re.findall(r'class="tick"[^>]*text-anchor="end">([-\d.,]+)<', svg)
+    )
+    assert lowest <= -55.0  # fmt: skip
+
+
+# ---------------------------------------------------------------- T-275
+
+
+# T-275
+def test_euros_add_up_pending_days_are_not_zero_and_each_day_says_its_plan(tmp_path: Path) -> None:
+    idle = FIRST + timedelta(days=1)
+    safety = FIRST + timedelta(days=2)
+    layout = ss.Layout(days=5, evaluated=4, idle={idle}, safety={safety})
+    folder, site = make_site(tmp_path, layout)
+    live = LiveStore(tmp_path / "data")
+    euros = read_json(folder, f"{API}/euros.json")
+    evaluated = layout.all_days()[:4]
+    for strategy in content.COMPARED:
+        expected = 0.0
+        for d in evaluated:
+            frame = live.evaluation(d)
+            assert frame is not None
+            expected += float(frame.filter(pl.col("strategy") == strategy)["euros"][0])
+        assert euros["totals"][strategy] == pytest.approx(expected, abs=0.01)
+    total = euros["totals"]
+    assert euros["capture_rate"] == pytest.approx(
+        total["used"] / total["perfect_foresight"], abs=1e-4
+    )
+    for row in euros["days"]:
+        assert row["capture_rate"] == pytest.approx(
+            row["euros"]["used"] / row["euros"]["perfect_foresight"], abs=1e-4
+        )
+    # The idle day earns nothing; the safety day is paid as the safety plan.
+    by_day = {r["delivery_day"]: r for r in euros["days"]}
+    assert by_day[idle.isoformat()]["plan_used"] == "idle"
+    assert by_day[idle.isoformat()]["euros"]["used"] == 0.0
+    assert by_day[safety.isoformat()]["plan_used"] == "safety"
+    # The day not evaluated is pending, never 0, and stays out of the totals.
+    pending = layout.all_days()[4].isoformat()
+    assert euros["pending_days"] == [pending]
+    assert pending not in by_day
+    index = (folder / "index.html").read_text()
+    row = re.search(rf'{pending}\.html">{pending}</a>(.*)', index)
+    assert row
+    assert "pending" in row.group(1)
+    assert "0.00" not in row.group(1)
+    assert "Idle (no plan)" in index
+    assert "Safety plan (7-day mean)" in index
+    assert [d.used for d in site.days] == ["official", "idle", "safety", "official", "official"]
+
+
+# ---------------------------------------------------------------- T-276
+
+
+# T-276
+def test_the_test_year_is_that_of_step_4_5_without_prices_and_marked_as_simulated(
+    tmp_path: Path,
+) -> None:
+    path = Path(years.__file__).with_name(years.FILE)
+    assert path.stat().st_size < 100 * 1024
+    found = years.load()
+    summary = years.summary(found)
+    # docs/promotion.md (D-069): 203.60 € a day, 94.0 % of 216.59, +8.56 over the 7-day mean.
+    assert summary["days"] == 365
+    assert (summary["first"], summary["last"]) == ("2025-12-01", "2026-11-30")
+    assert summary["euros_per_day"][years.CHAMPION] == pytest.approx(203.60, abs=0.01)
+    assert summary["euros_per_day"]["perfect_foresight"] == pytest.approx(216.59, abs=0.01)
+    assert summary["capture_rate"] * 100 == pytest.approx(94.0, abs=0.1)
+    assert summary["gain_over_mean7"] == pytest.approx(8.56, abs=0.01)
+    # Only euros per day and strategy: no price, nothing per period.
+    for day in found["days"]:
+        assert set(day) == {"delivery_day", *years.STRATEGIES}
+    assert "price" not in path.read_text()
+    folder, _ = make_site(tmp_path)
+    index = (folder / "index.html").read_text()
+    assert "The test year: a simulation of the past" in index
+    assert 'class="card simulated"' in index
+    # The extraction refuses results that lack a strategy.
+    rows = pl.DataFrame(
+        {
+            "battery": ["reference"] * 2,
+            "strategy": [years.CHAMPION, "mean7"],
+            "delivery_day": [date(2025, 12, 1)] * 2,
+            "euros": [1.0, 2.0],
+        }
+    )
+    with pytest.raises(years.TestYearError, match="lacks"):
+        years.extract(rows)
+
+
+# ---------------------------------------------------------------- T-277
+
+
+# T-277
+def test_no_secret_nor_forbidden_data_reaches_the_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = {
+        "ESIOS_API_TOKEN": "esios-made-up-token-0123456789",
+        "ENTSOE_API_TOKEN": "entsoe-made-up-token-0123456789",
+        "GITHUB_TOKEN": "ghs_madeupmadeupmadeupmadeup01",
+    }
+    for name, value in fake.items():
+        monkeypatch.setenv(name, value)
+    data = tmp_path / "data"
+    ss.make_state(data)
+    live = LiveStore(data)
+    # A run record that holds what must never be published.
+    live.save_run(
+        "r5",
+        {
+            "run_id": "r5",
+            "started_at": "2026-12-21T08:35:00+00:00",
+            "ended_at": "2026-12-21T09:35:00+00:00",
+            "where": f"s3://electricity-battery-state-123456789012 {fake['ESIOS_API_TOKEN']}",
+            "problems": {"x": "arn:aws:iam::123456789012:role/electricity-battery-daily"},
+        },
+    )
+    folder = tmp_path / "site"
+    build.build(data, folder)
+    text = "".join(p.read_text() for p in folder.rglob("*") if p.is_file())
+    for value in fake.values():
+        assert value not in text
+    assert "123456789012" not in text
+    assert "arn:aws" not in text
+    assert "s3://" not in text
+    assert build.check(folder, list(fake.values())) == []
+    # The check finds each kind of problem.
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    (bad / "index.html").write_text(f"<p>{fake['ENTSOE_API_TOKEN']} 123456789012</p>")
+    (bad / "data.parquet").write_bytes(b"PAR1")
+    (bad / "extra.json").write_text(json.dumps({"version": "v1", "demand_forecast": [1, 2]}))
+    # Built at run time so that the secrets hook (gitleaks) does not take it for a real key.
+    (bad / "keys.js").write_text(f"var key = '{'AKIA' + 'ABCDEFGHIJKLMNOP'}';")
+    problems = build.check(bad, list(fake.values()))
+    assert problems == [
+        "data.parquet: a .parquet file is not allowed",
+        "extra.json: fields not on the list ['demand_forecast']",
+        "index.html: holds a secret of the environment",
+        "index.html: holds an AWS account number",
+        "keys.js: holds an AWS key",
+    ]
+    # A site that fails the check is never left to publish.
+    monkeypatch.setattr(build, "check", lambda folder, secrets: ["made-up problem"])
+    with pytest.raises(build.PublicSiteError, match="made-up problem"):
+        build.build(data, tmp_path / "refused")
+    assert not (tmp_path / "refused").exists()
+
+
+# ---------------------------------------------------------------- T-278
+
+
+# T-278
+def test_every_page_cites_the_sources_and_says_the_battery_is_simulated(tmp_path: Path) -> None:
+    folder, site = make_site(tmp_path)
+    pages = sorted(folder.rglob("*.html"))
+    assert len(pages) == 1 + len(site.days)
+    assert site.updated_at is not None
+    updated = build.when(site.updated_at)
+    for page in pages:
+        html = page.read_text()
+        for source, link in (
+            ("OMIE", "https://www.omie.es/"),
+            ("Red Eléctrica de España (REE), ESIOS", "https://www.esios.ree.es/"),
+            ("MIBGAS", "https://www.mibgas.es/"),
+            ("ENTSO-E Transparency Platform", "https://transparency.entsoe.eu/"),
+        ):
+            assert f'<a href="{link}">{source}</a>' in html, (page.name, source)
+        assert f"Data last updated {updated}" in html
+        assert "The battery is simulated" in html
+        assert "not investment advice" in html
+
+
+# ---------------------------------------------------------------- T-279
+
+
+# T-279
+def test_pages_load_nothing_from_elsewhere_and_charts_need_no_script(tmp_path: Path) -> None:
+    folder, _ = make_site(tmp_path)
+    for page in folder.rglob("*.html"):
+        html = page.read_text()
+        assert build.external_resources(html) == [], page.name
+        for svg in re.findall(r'<svg class="chart".*?</svg>', html, re.DOTALL):
+            chart = re.search(r'id="([^"]+)"', svg)
+            assert chart
+            name = chart.group(1)
+            assert f'aria-labelledby="{name}-t {name}-d"' in svg
+            assert f'<title id="{name}-t">' in svg
+            assert f'<desc id="{name}-d">' in svg
+            assert "<path" in svg or 'class="bar"' in svg  # drawn by the page itself
+    script = folder / "assets" / "site.js"
+    assert script.stat().st_size < 10 * 1024
+    assert "innerHTML" not in script.read_text()
+    assert "fetch(" not in script.read_text()
+    # The rule can fail.
+    sample = (
+        '<script src="https://cdn.example.com/chart.js"></script>'
+        '<link rel="stylesheet" href="//fonts.example.com/a.css">'
+        '<img src="assets/local.png"><a href="https://www.omie.es/">OMIE</a>'
+    )
+    assert build.external_resources(sample) == [
+        "https://cdn.example.com/chart.js",
+        "//fonts.example.com/a.css",
+    ]
+
+
+# ---------------------------------------------------------------- T-281
+
+
+# T-281
+def test_unusual_states_build_without_breaking(tmp_path: Path) -> None:
+    # No live day yet: only the test year.
+    data = tmp_path / "none" / "data"
+    live = LiveStore(data)
+    live.save_run(
+        "r0", {"run_id": "r0", "started_at": "2026-12-20T14:49:00+00:00",
+               "ended_at": "2026-12-20T15:10:00+00:00"},
+    )  # fmt: skip
+    built = build.build(data, tmp_path / "none" / "site")
+    assert built.days == 0
+    assert "No live day yet" in (tmp_path / "none" / "site" / "index.html").read_text()
+    # A day planned but not evaluated, an idle day and both clock-change days.
+    spring, autumn = date(2026, 3, 29), date(2026, 10, 25)
+    layout = ss.Layout(
+        first=date(2026, 3, 27), days=2, evaluated=1, idle={date(2026, 3, 28)},
+        extra=[spring, autumn],
+    )  # fmt: skip
+    folder, site = make_site(tmp_path / "odd", layout)
+    by_day = {d.delivery_day: d for d in site.days}
+    assert by_day[date(2026, 3, 28)].periods == []
+    idle_page = (folder / "days" / "2026-03-28.html").read_text()
+    assert "stays idle" in idle_page
+    assert len(by_day[spring].periods) == 92
+    assert len(by_day[autumn].periods) == 100
+    for day in (spring, autumn):
+        api = read_json(folder, f"{API}/days/{day.isoformat()}.json")
+        assert len(api["periods"]["start"]) == len(by_day[day].periods)
+        assert api["euros"] is None  # not evaluated: pending
+
+
+# ---------------------------------------------------------------- T-282
+
+
+# T-282
+def test_times_are_madrid_times_also_on_clock_change_days(tmp_path: Path) -> None:
+    autumn = date(2026, 10, 25)
+    layout = ss.Layout(first=date(2026, 10, 24), days=2, evaluated=2)
+    folder, _ = make_site(tmp_path, layout)
+    api = read_json(folder, f"{API}/days/{autumn.isoformat()}.json")
+    starts = api["periods"]["start"]
+    assert starts[0] == "2026-10-25T00:00:00+02:00"
+    assert starts[-1] == "2026-10-25T23:45:00+01:00"
+    # 02:00 to 02:59 happens twice: once in summer time, once in winter time.
+    twice = [s for s in starts if s[11:13] == "02"]
+    assert len(twice) == 8
+    assert len(set(twice)) == 8
+    labels = svg_data((folder / "days" / "2026-10-25.html").read_text(), "day-price")["labels"]
+    assert len(labels) == len(set(labels)) == 100
+    assert "02:00 (UTC+2)" in labels
+    assert "02:00 (UTC+1)" in labels
+    assert api["made_at"] == "2026-10-24T11:02:00+02:00"
+    winter = read_json(folder, f"{API}/days/2026-10-24.json")
+    assert winter["made_at"] == "2026-10-23T11:02:00+02:00"
+    index = read_json(folder, f"{API}/index.json")
+    assert index["updated_at"].endswith(("+01:00", "+02:00"))
+    # An ordinary day has plain labels.
+    ordinary = svg_data((folder / "days" / "2026-10-24.html").read_text(), "day-price")
+    assert ordinary["labels"][:2] == ["00:00", "00:15"]
+
+
+# ---------------------------------------------------------------- T-283
+
+
+# T-283
+def test_pages_stay_small(tmp_path: Path) -> None:
+    layout = ss.Layout(first=date(2025, 12, 22), days=365, evaluated=364)
+    folder, _ = make_site(tmp_path, layout)
+    assert (folder / "index.html").stat().st_size < build.INDEX_BUDGET
+    for page in (folder / "days").glob("*.html"):
+        assert page.stat().st_size < build.DAY_BUDGET, page.name
+    assert build.check(folder, []) == []
+    # The check finds pages over their budget.
+    (folder / "index.html").write_text("x" * (build.INDEX_BUDGET + 1))
+    assert build.check(folder, []) == [
+        f"index.html: {build.INDEX_BUDGET + 1} bytes, over {build.INDEX_BUDGET}"
+    ]

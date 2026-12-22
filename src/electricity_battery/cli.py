@@ -41,6 +41,7 @@ from electricity_battery.ingest.sources import (
 from electricity_battery.ingest.tables import RawStore, StoreBusyError
 from electricity_battery.ingest.timeutil import MADRID, days
 from electricity_battery.live import commands as live_commands
+from electricity_battery.public import commands as site_commands
 from electricity_battery.quality import validate as quality
 from electricity_battery.registry import forecaster as fc
 from electricity_battery.store import StoreError, check_store, data_dir
@@ -781,6 +782,7 @@ def _parser() -> argparse.ArgumentParser:
     which.add_argument("--version", type=int)
 
     live_commands.add_parser(commands)
+    site_commands.add_parser(commands)
 
     push = commands.add_parser("data-push", help="copy new landing files to a lasting folder")
     push.add_argument("--to", dest="copy", type=Path, required=True)
@@ -892,6 +894,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print_registry(store, args)
         if args.command == "daily":
             return live_commands.main(args, data_dir(), backtest.git_commit())
+        if args.command == "site":
+            return site_commands.main(args, data_dir())
         if args.command == "data-push":
             return _print_copy(datacopy.push(store.landing.root, args.copy), "pushed")
         if args.command == "data-pull":
