@@ -28,7 +28,8 @@ from electricity_battery.clean.table import CleanError, read_clean
 from electricity_battery.ingest.tables import RawStore
 from electricity_battery.ingest.timeutil import MADRID
 from electricity_battery.live.state import LiveStore
-from electricity_battery.public import charts
+from electricity_battery.monitoring import notices
+from electricity_battery.public import charts, watch
 from electricity_battery.public import test_year as years
 from electricity_battery.public.content import (
     API_VERSION,
@@ -45,7 +46,8 @@ REPOSITORY = "https://github.com/JuanGarridoGarcia/electricity-price-battery-mlo
 MARKER = ".public-site"  # a folder `build` may empty: one it wrote before
 SUFFIXES = {".html", ".json", ".css", ".js"}
 SITE_BUDGET = 50 * 2**20  # T-277
-INDEX_BUDGET = 300 * 2**10  # T-283
+INDEX_BUDGET = 300 * 2**10  # T-283; the monitoring page has the same (T-315)
+LONG_PAGES = ("index.html", "monitoring.html")  # one row per live day
 DAY_BUDGET = 150 * 2**10
 SCRIPT_BUDGET = 10 * 2**10  # T-279
 # Environment variables whose values never appear on the site (T-277).
@@ -73,6 +75,8 @@ API_FIELDS = frozenset(
         # test_year.json
         "simulated", "summary", "source", "battery", "champion", "first", "last",
         "euros_per_day", "gain_over_mean7", *years.STRATEGIES,
+        # monitoring.json (T-314)
+        *watch.FIELDS,
     }
 )  # fmt: skip
 
@@ -89,6 +93,41 @@ class Built:
     days: int
     evaluated: int
 
+
+@dataclass(frozen=True)
+class Watched:
+    """How a watched measure is drawn: its judgement, its limits and its words."""
+
+    judgement: str  # the column that says whether it could be judged
+    title: str
+    name: str
+    unit: str
+    limits: tuple[tuple[str, str], ...]  # column -> name at the end of its line
+
+
+WATCHED = {
+    "relative_error": Watched(
+        "outside",
+        "Error of the official forecast as a share of the 7-day mean's, over 7 days",
+        "error",
+        "%",
+        (("relative_error_limit", "normal: below"),),
+    ),
+    "gain": Watched(
+        "outside",
+        "Euros a day earned over the 7-day mean, over 7 days",
+        "gain",
+        "€",
+        (("gain_limit", "normal: above"),),
+    ),
+    "held_80": Watched(
+        "interval",
+        "Prices inside the 80 % band, over 7 days",
+        "inside the band",
+        "%",
+        (("held_80_low", "normal: above"), ("held_80_high", "normal: below")),
+    ),
+}
 
 # ---------------------------------------------------------------- formatting for pages
 
@@ -168,6 +207,23 @@ class _Charts:
     def euros(self, rows: list[dict[str, Any]], chart_id: str, title: str) -> Markup:
         return Markup(charts.euros_chart(rows, COMPARED, NAMES, chart_id, title))  # noqa: S704
 
+    def watched(self, column: str, chart_id: str) -> Markup:
+        """A 7-day mean of the official plan with its limits, from the first day judged."""
+        found = WATCHED[column]
+        rows = self.site.watch.judged(found.judgement)
+        scale = 100 if found.unit == "%" else 1
+
+        def line(name: str) -> list[float | None]:
+            return [None if r[name] is None else r[name] * scale for r in rows]
+
+        days = [r["delivery_day"] for r in rows]
+        limits = [(label, line(name)) for name, label in found.limits]
+        return Markup(  # noqa: S704
+            charts.limits_chart(
+                days, line(column), limits, chart_id, found.title, found.name, found.unit
+            )
+        )
+
     def test_year(self, chart_id: str) -> Markup:
         totals = dict.fromkeys(years.STRATEGIES, 0.0)
         rows = []
@@ -178,6 +234,12 @@ class _Charts:
         title = "Test year: euros added up per strategy (simulation of the past)"
         return Markup(charts.euros_chart(rows, years.STRATEGIES, NAMES, chart_id, title))  # noqa: S704
 
+
+# The page's words for each warning: its heading and the name of its judgement.
+WARNINGS = {
+    notices.MODEL: ("Is the model as good as usual?", "outside"),
+    notices.MARGIN: ("Is the 80 % band reliable?", "interval"),
+}
 
 # ---------------------------------------------------------------- writing
 
@@ -233,12 +295,22 @@ def write_site(site: Site, folder: Path) -> Built:
             local_time=partial(charts.local_time, with_offset=charts.clock_change(day.periods)),
         )
         files[f"api/{API_VERSION}/days/{name}.json"] = _json(day.api())
+    files["monitoring.html"] = env.get_template("monitoring.html.j2").render(
+        common,
+        title="Monitoring: electricity price forecast and battery",
+        root="",
+        watch=site.watch,
+        warnings=WARNINGS,
+        days_needed=notices.DAYS_NEEDED,
+        in_a_row=notices.IN_A_ROW,
+    )
     api = f"api/{API_VERSION}"
     files[f"{api}/index.json"] = _json(site.index_api())
     files[f"{api}/latest.json"] = _json(
         site.latest.api() if site.latest else {"version": API_VERSION}
     )
     files[f"{api}/euros.json"] = _json(euros)
+    files[f"{api}/monitoring.json"] = _json(site.monitoring_api())
     files[f"{api}/test_year.json"] = _json(site.test_year_api())
     assets = resources.files("electricity_battery.public").joinpath("assets")
     for name in ("site.css", "site.js"):
@@ -323,7 +395,7 @@ def check(folder: Path, secrets: list[str]) -> list[str]:
             outside = external_resources(text)
             if outside:
                 problems.append(f"{relative}: loads from another site {outside}")
-            budget = INDEX_BUDGET if relative == "index.html" else DAY_BUDGET
+            budget = INDEX_BUDGET if relative in LONG_PAGES else DAY_BUDGET
             if len(data) > budget:
                 problems.append(f"{relative}: {len(data)} bytes, over {budget}")
         if relative.endswith(".js") and len(data) > SCRIPT_BUDGET:

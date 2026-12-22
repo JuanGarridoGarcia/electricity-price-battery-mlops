@@ -14,6 +14,8 @@ MORNING = "morning"
 EVENING = "evening"
 SLOTS = (MORNING, EVENING)
 
+ON_SCHEDULE = ("schedule", "clock")  # T-256: GitHub's crons and the clock in AWS (D-078)
+
 MORNING_OPENS = time(9, 0)  # the morning run starts about 09:35 and waits for 10:00
 PLAN_DEADLINE = time(12, 0)  # the day-ahead auction closes: a plan made later is never used
 EVENING_OPENS = time(15, 45)  # OMIE's prices of tomorrow are known from 15:30 (D-032)

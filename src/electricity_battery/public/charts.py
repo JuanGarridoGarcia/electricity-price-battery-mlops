@@ -9,8 +9,9 @@ page stays small however many days it shows (test T-283). Long ranges are thinne
 most `MAX_POINTS` points. Colours are CSS variables of `site.css`, never written here.
 
 Forms (dataviz guide): prices over the day as lines with the forecast's 80 % band, the
-battery's power as bars above (discharge) and below (charge) zero, and euros added up
-over days as lines named at their ends. One axis per chart.
+battery's power as bars above (discharge) and below (charge) zero, euros added up over
+days as lines named at their ends, and each watched measure as a line with its limits
+dashed (step 6.2). One axis per chart.
 """
 
 import json
@@ -263,6 +264,106 @@ def plan_chart(day: Day, chart_id: str) -> str:
     return "\n".join(out)
 
 
+def _runs(points: Sequence[tuple[float, float] | None]) -> list[list[tuple[float, float]]]:
+    """The points in stretches without a gap: a day without a value cuts the line."""
+    out: list[list[tuple[float, float]]] = [[]]
+    for point in points:
+        if point is None:
+            out.append([])
+        else:
+            out[-1].append(point)
+    return [stretch for stretch in out if stretch]
+
+
+def limits_chart(
+    days: Sequence[date],
+    values: Sequence[float | None],
+    limits: Sequence[tuple[str, Sequence[float | None]]],
+    chart_id: str,
+    title: str,
+    name: str,
+    unit: str,
+) -> str:
+    """One measure over the days with the limits of what is normal as dashed lines, each
+    named at its end (step 6.2). A day that could not be measured is a gap, never a zero."""
+    if len(days) > MAX_POINTS:
+        # Thinning could hide the day a limit was passed: the last days are kept instead.
+        days, values = days[-MAX_POINTS:], values[-MAX_POINTS:]
+        limits = [(label, line[-MAX_POINTS:]) for label, line in limits]
+    n = len(days)
+    right = 150
+    there = [v for line in (values, *(line for _, line in limits)) for v in line if v is not None]
+    marks = ticks(min(there), max(there))
+    y = Scale(marks[0], marks[-1], HEIGHT - BOTTOM, TOP)
+    x = Scale(0, max(n - 1, 1), LEFT, WIDTH - right)
+    hover = Hover(
+        x0=x(0),
+        dx=x(1) - x(0),
+        labels=[f"{d:%d %b %Y}" for d in days],
+        names=[name, *(label for label, _ in limits)],
+        units=[unit] * (1 + len(limits)),
+        digits=[2] * (1 + len(limits)),
+        rows=[[_round(line[i]) for line in (values, *(li for _, li in limits))] for i in range(n)],
+    )
+    out = _open(
+        chart_id,
+        title,
+        f"{n} days: {name}, with the limits of what is normal as dashed lines.",
+        right,
+        hover,
+    )
+    out += _y_axis(y, marks, unit, right)
+    out += _day_x_axis(days, x, right)
+    ends: list[tuple[float, str, str]] = []
+    for label, line in limits:
+        for stretch in _runs([None if v is None else (x(i), y(v)) for i, v in enumerate(line)]):
+            stretch = (
+                [*stretch, (stretch[0][0] + 4, stretch[0][1])] if len(stretch) == 1 else stretch
+            )
+            out.append(f'<path class="line ref" d="{_path(stretch)}"/>')
+        last = next((v for v in reversed(line) if v is not None), None)
+        if last is not None:
+            ends.append((y(last), label, "ref"))
+    for stretch in _runs([None if v is None else (x(i), y(v)) for i, v in enumerate(values)]):
+        if len(stretch) == 1:
+            out.append(
+                f'<circle class="dot s1" cx="{stretch[0][0]:.1f}" cy="{stretch[0][1]:.1f}" r="4"/>'
+            )
+        else:
+            out.append(f'<path class="line s1" d="{_path(stretch)}"/>')
+    out += _end_names(ends, right)
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def _day_x_axis(days: Sequence[date], x: Scale, right: int) -> list[str]:
+    out = []
+    for i in range(0, len(days), max(1, len(days) // 6)):
+        out.append(
+            f'<text class="tick" x="{x(i):.1f}" y="{HEIGHT - BOTTOM + 18}" '
+            f'text-anchor="middle">{days[i]:%d %b %y}</text>'
+        )
+    out.append(
+        f'<line class="axis" x1="{LEFT}" x2="{WIDTH - right}" '
+        f'y1="{HEIGHT - BOTTOM}" y2="{HEIGHT - BOTTOM}"/>'
+    )
+    return out
+
+
+def _end_names(ends: list[tuple[float, str, str]], right: int) -> list[str]:
+    """Names at the ends of the lines, pushed apart so they never overlap."""
+    out = []
+    placed: list[float] = []
+    for py, name, cls in sorted(ends):
+        at = max(py, placed[-1] + 14) if placed else py
+        placed.append(at)
+        out.append(
+            f'<text class="end {cls}" x="{WIDTH - right + 8}" y="{at + 4:.1f}">'
+            f"{escape(name)}</text>"
+        )
+    return out
+
+
 def euros_chart(
     rows: Sequence[dict[str, Any]],
     series: Sequence[str],
@@ -299,16 +400,7 @@ def euros_chart(
         hover,
     )
     out += _y_axis(y, marks, "€", right)
-    step = max(1, n // 6)
-    for i in range(0, n, step):
-        out.append(
-            f'<text class="tick" x="{x(i):.1f}" y="{HEIGHT - BOTTOM + 18}" '
-            f'text-anchor="middle">{days[i]:%d %b %y}</text>'
-        )
-    out.append(
-        f'<line class="axis" x1="{LEFT}" x2="{WIDTH - right}" '
-        f'y1="{HEIGHT - BOTTOM}" y2="{HEIGHT - BOTTOM}"/>'
-    )
+    out += _day_x_axis(days, x, right)
     ends: list[tuple[float, str, str]] = []
     for k, s in enumerate(series):
         cls = "line ref" if s == "perfect_foresight" else f"line s{k + 1}"
@@ -317,15 +409,6 @@ def euros_chart(
             points.append((x(0) + 4, points[0][1]))
         out.append(f'<path class="{cls}" d="{_path(points)}"/>')
         ends.append((y(rows[-1][s]), names[s], cls.split()[-1]))
-    # Names at the ends, pushed apart so they never overlap.
-    ends.sort()
-    placed: list[float] = []
-    for py, name, cls in ends:
-        at = max(py, placed[-1] + 14) if placed else py
-        placed.append(at)
-        out.append(
-            f'<text class="end {cls}" x="{WIDTH - right + 8}" y="{at + 4:.1f}">'
-            f"{escape(name)}</text>"
-        )
+    out += _end_names(ends, right)
     out.append("</svg>")
     return "\n".join(out)

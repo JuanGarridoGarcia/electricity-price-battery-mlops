@@ -78,11 +78,12 @@
 <li>An optimiser plans the battery on the forecast; if no forecast is ready by noon, a safety plan from the last 7 days' prices is used.</li>
 <li>Every evening the day is paid at OMIE's real prices and compared with the base strategies and the maximum.</li>
 <li>New model versions are trained every evening and only replace the champion if they pass automatic checks.</li>
+<li>Every evening the last days are compared with two years of the model's own past, to warn when it does worse than usual: see <a href="monitoring.html">the monitoring</a>.</li>
 </ol>
 </section>
 
 <section>
 <h2>API</h2>
-<p>Read-only JSON files, rebuilt with the page: <a href="api/v1/index.json">index.json</a> (every day), <a href="api/v1/latest.json">latest.json</a>, <a href="api/v1/euros.json">euros.json</a>, <a href="api/v1/test_year.json">test_year.json</a> and <code>api/v1/days/&lt;delivery day&gt;.json</code>. Prices in €/MWh, power in MW, energy in MWh, times in Madrid time.</p>
+<p>Read-only JSON files, rebuilt with the page: <a href="api/v1/index.json">index.json</a> (every day), <a href="api/v1/latest.json">latest.json</a>, <a href="api/v1/euros.json">euros.json</a>, <a href="api/v1/test_year.json">test_year.json</a>, <a href="api/v1/monitoring.json">monitoring.json</a> and <code>api/v1/days/&lt;delivery day&gt;.json</code>. Prices in €/MWh, power in MW, energy in MWh, times in Madrid time.</p>
 </section>
 {% endblock %}

@@ -65,6 +65,7 @@ a { color: var(--s1); }
   padding: 0 10px;
   font-size: 0.9rem;
 }
+.warned { border-left: 4px solid var(--s2); }
 .simulated { border-left: 4px solid var(--s4); }
 table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
@@ -92,6 +93,7 @@ svg.chart:focus { outline: 2px solid var(--s1); outline-offset: 2px; }
 .line.s4 { stroke: var(--s4); }
 .line.ref { stroke: var(--ref); stroke-dasharray: 5 4; }
 .band.s1 { fill: var(--s1); opacity: 0.18; stroke: none; }
+.dot.s1 { fill: var(--s1); }
 .bars.s1 .bar { fill: var(--s1); }
 .end { font-size: 12px; fill: var(--text); }
 .cross { stroke: var(--text-2); stroke-width: 1; pointer-events: none; }

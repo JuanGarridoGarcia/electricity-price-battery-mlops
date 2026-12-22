@@ -21,6 +21,7 @@ from electricity_battery.ingest.timeutil import MADRID
 from electricity_battery.live.daily import first_live_day
 from electricity_battery.live.state import IDLE, KINDS, LiveStore
 from electricity_battery.public import test_year as years
+from electricity_battery.public import watch
 
 API_VERSION = "v1"
 LOW, HIGH = "calibrated_q10", "calibrated_q90"  # the 80 % band (D-054)
@@ -120,6 +121,7 @@ class Site:
     test_year: dict[str, Any]
     problems: list[str] = field(default_factory=list)
     version: str | None = None  # the software of the last run (T-288, D-083)
+    watch: watch.Watch = field(default_factory=watch.Watch)  # the monitoring (step 6.2)
 
     @property
     def latest(self) -> Day | None:
@@ -191,9 +193,13 @@ class Site:
                 "latest.json",
                 "euros.json",
                 "test_year.json",
+                "monitoring.json",
                 "days/<delivery day>.json",
             ],
         }
+
+    def monitoring_api(self) -> dict[str, Any]:
+        return self.watch.api(API_VERSION, self.updated_at, self.first_live_day)
 
     def test_year_api(self) -> dict[str, Any]:
         return {
@@ -309,10 +315,12 @@ def collect(live: LiveStore, table: pl.DataFrame | None, test_year: dict[str, An
     runs = [r for r in live.runs() if r.get("ended_at")]
     last = max(runs, key=lambda r: datetime.fromisoformat(r["ended_at"]), default=None)
     version = ((last or {}).get("software") or {}).get("version")
+    first = first_live_day(live)
     return Site(
         days=built,
         updated_at=datetime.fromisoformat(last["ended_at"]) if last else None,
-        first_live_day=first_live_day(live),
+        first_live_day=first,
         test_year=test_year,
         version=version if version and version != "unknown" else None,
+        watch=watch.collect(live, first, days),
     )

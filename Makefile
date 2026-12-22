@@ -5,6 +5,9 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 UV := uv run --frozen
+# D-093: processes that share the tests of `make test`.
+TEST_WORKERS ?= 4
+
 # D-049: share of the changed lines that tests must cover (test T-125 pins it).
 NEW_CODE_MINIMUM := 90
 COMPARE_BRANCH ?= origin/main
@@ -39,8 +42,12 @@ format: ## Fix what can be fixed automatically (lint fixes and formatting)
 	$(UV) ruff check --fix .
 	$(UV) ruff format .
 
+# D-093: four processes at once (the CI machine has four cores).
 test: ## Run the tests that need no Docker nor the network (unit, repository, hooks), with coverage
-	$(UV) pytest -m "not integration and not network" --cov --cov-report=term-missing --cov-report=xml
+	$(UV) pytest -m "not integration and not network" -n $(TEST_WORKERS) --dist worksteal --cov --cov-report=term-missing --cov-report=xml
+# The numeric libraries wait without using the processor: their threads would slow the other
+# processes down (E-041).
+test: export OMP_WAIT_POLICY = passive
 
 # D-049: run after `make test`, which writes coverage.xml.
 coverage-new: ## At least 90 % of the lines changed against origin/main are covered (D-049, T-125)

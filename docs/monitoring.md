@@ -1,8 +1,8 @@
-# Monitoring (step 6.1)
+# Monitoring (steps 6.1 and 6.2)
 
-Every evening, after the plans are safe, the daily flow asks three questions: is the model still as good as it was, do its inputs look like anything it has seen, and did the flow itself work. This page says how each is answered and how to read the answers. Decisions D-086 (what the model is compared with), D-087 (windows) and D-088 (drift); tests T-292 to T-305.
+Every evening, after the plans are safe, the daily flow asks three questions: is the model still as good as it was, do its inputs look like anything it has seen, and did the flow itself work. This page says how each is answered and how to read the answers. Decisions D-086 (what the model is compared with), D-087 (windows), D-088 (drift), D-089 and D-090 (what warns) and D-091 (the page); tests T-292 to T-317.
 
-Nothing here changes a plan, a champion or the public page. What warns is decided in step 6.2, and when to calibrate or train again in step 6.3.
+Nothing here changes a plan or a champion. The results are on the public page [monitoring.html](https://juangarridogarcia.github.io/electricity-price-battery-mlops/monitoring.html). When to calibrate or train again is for step 6.3.
 
 ## 1. Is the model still good?
 
@@ -18,12 +18,14 @@ Each live day is scored once OMIE has published all its prices; until then it is
 
 The two that judge are averaged over the last 7 and 28 days, as sums over sums. A missing day is named and left out; under 75 % of the days nothing is judged. A mean is out when it leaves what was normal for the champion in its own two years of history (December 2024 to November 2026):
 
-| Plan | Window | Relative error above | Gain below (€/day) |
-|---|---|---|---|
-| Official | 7 days | 1.092 | −3.07 |
-| Official | 28 days | 0.888 | −1.39 |
-| Fallback | 7 days | 1.282 | −6.45 |
-| Fallback | 28 days | 0.990 | −1.90 |
+| Plan | Window | Relative error above | Gain below (€/day) | 80 % band outside (D-090) |
+|---|---|---|---|---|
+| Official | 7 days | 1.092 | −3.07 | 56.1 % to 95.4 % |
+| Official | 28 days | 0.888 | −1.39 | 64.0 % to 92.3 % |
+| Fallback | 7 days | 1.282 | −6.45 | 55.5 % to 96.4 % |
+| Fallback | 28 days | 0.990 | −1.90 | 62.5 % to 91.8 % |
+
+The last column is how often the real price fell inside the band that should hold it 80 % of the time, with the history calibrated each day as the daily flow does. It is judged apart from the model: too narrow, too wide or normal.
 
 By construction a healthy model is out on about 5 % of days (5.5 % at 7 days, 4.7 % at 28). A model that turned into "tomorrow like today" is seen by the 7-day mean in 5 days (median) and by the 28-day one 88 % of the time (T-298). A loss of a few euros a day is not told from chance.
 
@@ -58,10 +60,29 @@ One row per delivery day from the records of its runs: the plan used, whether th
 
 ## 4. How it runs
 
-- Two steps at the end of the evening run, `metrics` and `drift`, for the evaluated days of the last seven that have none yet. Both together take under two minutes. If one fails, the plans, evaluations and refits are already done; an issue opens and the next evening catches up (T-304).
+- Four steps at the end of the evening run: `metrics` and `drift`, for the evaluated days of the last seven that have none yet; `warnings` (section 5); and `watched`, which fails if one of those days is still not measured (T-316). They take under two minutes together. If one fails, the plans, evaluations and refits are already done; an issue opens and the next evening catches up (T-304).
 - The results are files in `live/monitoring/` of the private bucket: `metrics/<day>.parquet`, `means/<day>.parquet`, `drift/<day>.parquet`, and the champion's history and limits in `reference/<plan>.parquet` and `limits/<plan>.json`, made once per recipe. A day is written once and nothing later changes it.
 - To read them: `electricity-battery monitor report [--days 7] [--last 2026-12-31]`, or `make monitor-report`, over a copy of the state in `DATA_DIR`. It ends with an error if an evaluated day has not been watched (T-305). It shows scores, distances and signals, never the values of an input.
 
-## 5. The test year
+## 5. When it warns (step 6.2)
+
+Two things open an issue in the repository, and so an e-mail:
+
+| Issue | When it starts | When it ends |
+|---|---|---|
+| `[daily flow] the model does worse than usual` (D-089) | The official plan's 7-day mean is outside its limits, by error or by gain, on three judged days in a row | The first judged day back inside |
+| `[daily flow] the margin of the forecast is not reliable` (D-090) | The same with its 80 % band, too narrow or too wide | The same |
+
+- One e-mail at the start and one at the end, with nothing in between. The text says what is out, by how much, since when, and which inputs are unusual.
+- A warning is not a failure: the run ends well, and the plan and the model stay the same. It asks someone to look.
+- With under 6 of the last 7 days with an official forecast nothing is judged; such a day neither starts nor ends a warning.
+- On the two years of history, with nothing wrong, the model's warning started 5 times and the band's 3 (T-308; 5 and 4 when measured for the decisions, on slightly different days). A model that turned into "tomorrow like today" was seen in 8 days and a band half as wide in 7 (medians). The fallback model in place of the official one takes about four weeks.
+- The fallback plan, the plan used, the 28-day means and the drift are shown and warn of nothing.
+
+The state is worked out each time from the means saved since the first live day, so running an evening again or recovering a day gives the same answer.
+
+What to do with a warning: open the page, see whether the error, the gain or the band is out, read the unusual inputs, and compare with the fallback plan in the table of the last means. If both plans are bad, the market has changed; if only the official one is, look at its own inputs.
+
+## 6. The test year
 
 The limits read the champion's forecasts of the test year (December 2025 to November 2026). That year was used once, on 11 December 2026, with everything chosen (D-069). Here it only says how much the scores of a healthy champion move. `monitoring/limits.py` is the only code outside that final run that opens it, and the code that chooses models may not import the monitoring (T-297).

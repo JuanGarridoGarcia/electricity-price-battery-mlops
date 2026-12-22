@@ -101,6 +101,11 @@ Rules (tests T-36 to T-38):
 | [D-086](#d-086) | 2026-12-22 | 6.1 | The model is judged against the simple strategies on the same days | Active |
 | [D-087](#d-087) | 2026-12-22 | 6.1 | The scores are averaged over 7 and 28 days at once | Active |
 | [D-088](#d-088) | 2026-12-22 | 6.1 | Drift: the distance of each input of the champion to its most alike past stretch | Active |
+| [D-089](#d-089) | 2026-12-22 | 6.2 | Warn when the official plan's 7-day mean is out of normal three days in a row | Active |
+| [D-090](#d-090) | 2026-12-22 | 6.2 | The same rule for the 80 % interval, with its own issue | Active |
+| [D-091](#d-091) | 2026-12-22 | 6.2 | The monitoring is shown on one more page of the public site | Active |
+| [D-092](#d-092) | 2026-12-22 | 6.2 | A failed download warns only if it matters, and a spare run repeats no work | Active |
+| [D-093](#d-093) | 2026-12-22 | 6.2 | The tests run in four processes at once | Proposed |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -919,6 +924,7 @@ Date: 2026-12-11 · Step: 5.1 · Status: Active
 - **Alternatives**: A, no plan that day: the battery stays idle (0 EUR) and an alert is sent (the simplest, but each failure costs about 150 EUR); B, the champion with whatever is there, filling a missing input with the last known value (inputs the backtest never tried, with unknown euros).
 - **Why**: Juan chose C: the safety plan earns 88 % of the ceiling on validation (step 4.2) with inputs known a day ahead, so a bad morning costs little.
 - **Consequences**: the evaluation of every day records which plan was used and why. Tests T-241 to T-243, T-248, T-254.
+- **Correction (2026-12-22)**: a failed download of a source that no model uses can wait 24 hours before it is a problem (D-092).
 
 <a id="d-075"></a>
 ## D-075. The AWS side is created once with Terraform from CloudShell, with a 1 $ budget before credits (C-16, part 2)
@@ -1074,3 +1080,66 @@ Date: 2026-12-22 · Step: 6.1 · Status: Active
 - **Alternatives**: A, the Kolmogorov-Smirnov test (with thousands of hours any small change is "significant"); B, the population stability index over 0.25 (a rule of thumb from credit scoring, blind to seasons); C as first proposed, the distance to all the training data (it saw 22 % of eight injected faults on average, against 73 % of the improved one, with similar false signals); D, the share of hours outside the range seen (blind to a wrong value inside the range).
 - **Why**: Juan chose C improved (22 December 2026): a normal January is close to another January, and the four-hour blocks also see solar power at the wrong hours.
 - **Consequences**: on the real history, solar power at zero or three hours late, prices three times as high and demand flat all day are seen 87 to 100 % of the times; +10 % of demand or +30 % of wind only 33 to 47 % (T-301). The two windows take turns with a fault that lasts: the 7-day one sees it appear, and from the second week, when the week before is already faulty, the 28-day one sees it. Comparing the 7-day window only with stretches 28 days back was tried and is worse (E-087). In the last year some input of the official plan had a signal on 90 % of the days (74 % by the 7-day window, 79 % by the 28-day one; 3 and 4 inputs on average), and with reason: solar power in March and April, prices in August and the autumn, gas in March and September. So "some input has changed" cannot warn: drift explains, and what warns is for step 6.2. The limits get old as the market changes; renewing them is for step 6.3.
+
+<a id="d-089"></a>
+## D-089. Warn when the official plan's 7-day mean is out of normal three days in a row
+
+Date: 2026-12-22 · Step: 6.2 · Status: Active
+
+- **Context**: step 6.1 says each evening whether the 7 and 28-day means are inside what was normal (D-086, D-087). Someone must hear of it without looking, and an e-mail for each bad week of a healthy model would soon be ignored.
+- **Decision**: B. A warning starts when the 7-day mean of the official plan (its relative error above the limit, or its gain below) is out **three judged days in a row**, and ends on the first judged day back inside. A day that cannot be judged neither counts nor ends anything. It opens one GitHub issue, as D-074, but without a comment for each run: one e-mail when it starts and one when it ends. A warning is not a failure of the flow: the run ends well, and neither the plan nor the champion changes.
+- **Alternatives**: measured on the two years of the champion's own history (false alarms in two years / days to see a model that becomes "tomorrow like today" / days to see the fallback model in place of the official one):
+
+  | Rule | False alarms | "Tomorrow like today" | Fallback in its place |
+  |---|---|---|---|
+  | A, 7-day mean, any day | 13 | 5 | 15 |
+  | **B, 7-day mean, 3 days in a row** | **5** | **7** | **27** |
+  | C, 28-day mean, any day | 6 | 14 | 55 |
+  | D, B or the 28-day mean 7 days in a row | 7 | 7 | 22 |
+
+- **Why**: Juan chose B (22 December 2026): two days later than A and less than half its false alarms, and faster than C with no more of them.
+- **Consequences**: about five false alarms in two years are expected. A loss of a few euros a day is still not told from chance. The fallback plan and the plan used are shown (D-091) and warn of nothing, since the rule was measured on the official plan only. Drift warns of nothing on its own (D-088); the issue names the unusual inputs to help find the cause. Tests T-306 to T-311.
+
+<a id="d-090"></a>
+## D-090. The same rule for the 80 % interval, with its own issue
+
+Date: 2026-12-22 · Step: 6.2 · Status: Active
+
+- **Context**: the forecast is published with a band that should hold the price 80 % of the time (D-054). The band earns nothing (the plan uses the point forecast, D-067), but it is on the public page and must be honest. A good point forecast can carry a bad band, so D-089 does not see it.
+- **Decision**: B. The share of prices inside the band, averaged over 7 days, is compared with what was normal (56.1 % to 95.4 % on the history, calibrated each day with the 182 days before, as the daily flow does). Three judged days in a row outside open its own issue, which says whether the band is too narrow or too wide.
+- **Alternatives**: (false alarms in two years / days to see a band half as wide) A, no warning, only shown on the page; **B, 4 / 8** (22 days for a band 30 % narrower); C, the 28-day mean, any day, 6 / 14. A fixed limit of 75 to 85 % was discarded: 60 alarms, because seven days are few and the share moves a lot from week to week.
+- **Why**: Juan chose B (22 December 2026): the same rule as D-089, so there is one thing to learn, with fewer false alarms and a faster answer than C.
+- **Consequences**: with D-089, about nine false alarms in two years, and on the history both were never out on the same days. The limits saved by step 6.1 have none for the band, so they are made again once (T-312). Tests T-306 to T-312.
+
+<a id="d-091"></a>
+## D-091. The monitoring is shown on one more page of the public site
+
+Date: 2026-12-22 · Step: 6.2 · Status: Active
+
+- **Context**: the means, limits, inputs and health were readable only with a command over a copy of the private state.
+- **Decision**: A. A page `monitoring.html` on the site of D-079, with its JSON (`api/v1/monitoring.json`), built by the daily flow in the style of the other pages. Of the inputs it gives only the name and whether they are unusual: never a value, since most are REE's. With too few days it says "not enough days yet", never that all is well.
+- **Alternatives**: B, Grafana Cloud (free, but keeps 14 days, and these windows are 28 days long, and one more account to look after); C, the summary of each run in GitHub (one day at a time, no history); the Grafana of Juan's credit risk project, which he asked about, runs in Docker on his own computer, so it is there only while it is on. It could be added later, reading the page's JSON.
+- **Why**: Juan chose A (22 December 2026): always there, at no cost, with all the history and nothing new to maintain.
+- **Consequences**: the list of fields that may be published grows by those of the new file (T-277, T-314). How the whole site looks is left for the end of the project, as Juan asked. Tests T-313 to T-315.
+
+<a id="d-092"></a>
+## D-092. A failed download warns only if it matters, and a spare run repeats no work
+
+Date: 2026-12-22 · Step: 6.2 · Status: Active
+
+- **Context**: on 22 December ENTSO-E answered with errors (HTTP 599) to the French prices. No model reads them yet, but the run ended in red, with an e-mail and an issue. It was a spare run: GitHub's crons arrive hours late (E-074), after the clock's run of 16:05 had done all the work. Juan asked for it to be fixed: with e-mails for failures that change nothing, a serious one is easily missed.
+- **Decision**: C, which changes D-074 in part. (1) A failure, or a delay, of a source that no model in production uses is written down as waiting and the run ends well; if it lasts **over 24 hours** without a good download it becomes a problem, as in D-074. A source that a model uses, or that pays the battery (OMIE), warns at once, as before. Which sources are used is read from the champions' own inputs; an input of unknown origin counts as using all of them. A missing access token warns at once too: it does not fix itself. (2) An evening run on schedule that finds an evening run of the same day ended with nothing left (no problem, no failed step, nothing waiting) stops before downloading anything. A run by hand always works.
+- **Alternatives**: A, leave it as it was (every failure is known, among many that do not matter); B, only part (1) (the spare runs keep downloading everything again, each with a chance to fail).
+- **Why**: Juan chose C (22 December 2026): it removes both causes of that day's e-mail and hides no failure that can touch a plan.
+- **Consequences**: a failure of France is known up to a day later. The day a French input joins the model, ENTSO-E warns at once with no change to the code. The records of the runs keep what waits, since when, and what each run checked. Tests T-318 to T-320; T-266 and T-267 changed.
+
+<a id="d-093"></a>
+## D-093. The tests run in four processes at once
+
+Date: 2026-12-22 · Step: 6.2 · Status: Proposed
+
+- **Context**: the CI's tests job stops at 15 minutes (T-34). It took 12 before step 6.2 and was cut at 92 % of the tests with it (E-094). The tests run one after another; those of the daily flow live whole days (download, forecast, plan, evaluate) and take almost 9 minutes.
+- **Decision**: A. `make test` shares the tests among four processes with `pytest-xdist`, a library for development only: it is not in the production image. A free process takes tests from a busy one (`--dist worksteal`). The number can be changed (`make test TEST_WORKERS=1`).
+- **Alternatives**: B, raise the limit to 25 minutes (one number and T-34, but every pull request waits about 16 minutes, and longer with each step); C, two jobs in the CI, the daily flow apart (about 10 minutes and no library, but the coverage of both must be joined and the checks that `main` requires change). Making the tests themselves faster was looked at first: their time is spread over the real work of each step, with nothing big to remove.
+- **Why**: the CI machine has four cores and used little more than one. Measured on a machine with four cores: the same tests and the same coverage in 6 min 41 s. It removes no test and touches no limit, and it costs nothing.
+- **Consequences**: tests must not depend on each other's order, and none did. The lines of the output are mixed, so a failure is read in the summary at the end. One more development library for Dependabot to follow.
