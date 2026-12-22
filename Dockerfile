@@ -8,7 +8,7 @@
 # reads only FROM lines (lesson E-085 of credit-risk-mlops; test T-29). The Python version
 # must match .python-version (test T-18).
 
-FROM astral/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
+FROM astral/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 FROM python:3.14.11-slim-trixie@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS python-base
 # LightGBM (D-046) needs the GNU OpenMP runtime, which the slim image does not have.
 RUN apt-get update \
