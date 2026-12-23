@@ -23,7 +23,7 @@ from electricity_battery.backtest import (
 from electricity_battery.backtest import engine as backtest
 from electricity_battery.backtest.catalogue import RECIPES
 from electricity_battery.backtest.periods import PERIODS, LockedPeriodError
-from electricity_battery.battery import baselines, euros, promotion, uncertainty
+from electricity_battery.battery import baselines, euros, france, promotion, uncertainty
 from electricity_battery.clean import query
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.features.store import build_features
@@ -291,6 +291,75 @@ def _coverage_80(folder: Path) -> float:
     calibrated days."""
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     return float(summary["calibrated_days"]["overall"]["interval_80"])
+
+
+def _print_france(store: RawStore, plan: str) -> int:
+    """D-101: the champion of `plan` against the same combination with the French group in
+    its LightGBM member, in euros on the validation year, judged by D-068 (docs/france.md)."""
+    period = france.PERIOD
+    chosen = PERIODS[period]
+    root = store.data_dir / "backtests"
+    clean = read_clean(store)
+    data = backtest.load_data(store)
+    names = (france.champion(plan), france.COMBINATION)
+
+    def newest(recipe: str) -> Path:
+        return compare.latest_run(root, recipe, plan, period)
+
+    points = {n: newest(n) for n in names}
+    run = euros.run_euros(
+        clean.table,
+        chosen.first,
+        chosen.last,
+        {n: euros.forecast_prices(f) for n, f in points.items()},
+        plan,
+        sources={n: f.name for n, f in points.items()},
+    )
+    table = euros.mae_and_euros(run.plans, run.days)
+    mae = {row["strategy"]: row["mae"] for row in table.iter_rows(named=True)}
+    calibrated = {n: newest(calibration_run.name_of(n, promotion.WINDOW)) for n in names}
+    references = [
+        newest(calibration_run.name_of(model_tests.best_recipe(root, list(RECIPES), f, plan,
+                                                                 period), promotion.WINDOW))
+        for f in model_tests.FAMILIES
+    ]  # fmt: skip
+    naive, naive_q = newest(model_tests.NAIVE), newest(model_tests.NAIVE_QUANTILES)
+    calendar = backtest.calendar(data, plan)
+    tests = {
+        n: model_tests.passed(model_tests.check_runs(f, references, naive, naive_q, calendar))
+        for n, f in calibrated.items()
+    }
+    coverage = {n: _coverage_80(f) for n, f in calibrated.items()}
+    summary = france.judge(run.days, mae, coverage, tests, plan)
+    lightgbm = {}
+    for member in france.members(plan):
+        if member.endswith(france.SUFFIX):
+            for name in (member.removesuffix(france.SUFFIX), member):
+                done = json.loads((newest(name) / "summary.json").read_text(encoding="utf-8"))
+                lightgbm[name] = float(done["overall"]["mae"])
+    summary |= {
+        "data_version": clean.version,
+        "days": run.days.filter(pl.col("strategy") == names[0])["delivery_day"].n_unique(),
+        "lightgbm_mae": lightgbm,
+        "sources": {
+            **{n: f.name for n, f in points.items()},
+            **{f"{n} calibrated": f.name for n, f in calibrated.items()},
+            "references": [f.name for f in references],
+        },
+    }
+    target = store.data_dir / "decision" / "france" / f"{period}_{plan}"
+    folder = promotion.save_json(summary, target)
+    evidence = summary["evidence"]
+    print(
+        f"{plan}: {france.COMBINATION} against {names[0]}: {evidence['euros_gain']:+.2f} EUR/day "
+        f"[{evidence['euros_low']:.2f}; {evidence['euros_high']:.2f}], MAE "
+        f"{evidence['challenger_mae']:.2f} against {evidence['champion_mae']:.2f}: "
+        f"{summary['verdict']}"
+    )
+    for reason in summary["reasons"]:
+        print(f"  {reason}")
+    print(f"results in {folder}")
+    return _save_results(store, 0)
 
 
 def _print_promotion(store: RawStore, plan: str) -> int:
@@ -730,10 +799,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     risk.add_argument("--final", action="store_true", help="the test period (D-039)")
 
+    ablation = commands.add_parser(
+        "france", help="the champion with and without the French group, in euros (D-101)"
+    )
+    ablation.add_argument("--plan", choices=sorted(query.PLANS), default="official")
+
     versus = commands.add_parser(
         "compare", help="Diebold-Mariano test of a recipe against another (step 3.3)"
     )
-    sources = sorted([*RECIPES, *combine.COMBINATIONS])
+    sources = sorted([*RECIPES, *combine.COMBINATIONS, france.COMBINATION])
     runs = sorted(
         [
             *sources,
@@ -751,7 +825,7 @@ def _parser() -> argparse.ArgumentParser:
     mean = commands.add_parser(
         "combine", help="mean of the newest runs of some recipes, level by level (D-053)"
     )
-    mean.add_argument("--name", choices=combine.COMBINATIONS, required=True)
+    mean.add_argument("--name", choices=[*combine.COMBINATIONS, france.COMBINATION], required=True)
     mean.add_argument("--members", choices=sorted(RECIPES), nargs="+", required=True)
     mean.add_argument("--period", choices=list(PERIODS), default="validation")
     mean.add_argument("--plan", choices=sorted(query.PLANS), action="append", help="default: both")
@@ -899,6 +973,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _print_baselines(store, args.period, args.plan, args.final)
         if args.command == "euros":
             return _print_euros(store, args.period, args.plan, args.final)
+        if args.command == "france":
+            return _print_france(store, args.plan)
         if args.command == "promotion":
             return _print_promotion(store, args.plan)
         if args.command == "profiles":

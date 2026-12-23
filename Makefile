@@ -21,7 +21,7 @@ DOCKER_BUILD_FLAGS ?=
 
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
 	test-network ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
-	results-push results-pull daily daily-report monitor-report profiles infra-test \
+	results-push results-pull france daily daily-report monitor-report profiles infra-test \
 	backtest baselines euros uncertainty promotion compare combine calibrate model-check registry track mlflow-ui
 
 help: ## List the available commands
@@ -116,6 +116,9 @@ uncertainty: ## Plans on the price scenarios against the point plan (step 4.4, D
 
 promotion: ## The first champion by the rules of D-068 and D-069 (step 4.5): make promotion [PLAN=official]
 	RESULTS_COPY=$(RESULTS_COPY) $(UV) electricity-battery promotion $(if $(PLAN),--plan $(PLAN),)
+
+france: ## The champion with and without the French group, in euros, judged by D-068 (D-101): make france [PLAN=official]
+	RESULTS_COPY=$(RESULTS_COPY) $(UV) electricity-battery france $(if $(PLAN),--plan $(PLAN),)
 
 compare: ## Diebold-Mariano test of a recipe against another (step 3.3): make compare RECIPE=lear_1092 [AGAINST=naive_daily] [LOSS=pinball]
 	$(UV) electricity-battery compare --recipe $(RECIPE) $(if $(AGAINST),--against $(AGAINST),) $(if $(PERIOD),--period $(PERIOD),) $(if $(LOSS),--loss $(LOSS),)

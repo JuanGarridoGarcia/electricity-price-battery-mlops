@@ -44,6 +44,14 @@ MADRID = "Europe/Madrid"
 IBERIAN_EXCEPTION = (date(2022, 6, 15), date(2023, 12, 31))  # Royal Decree-law 10/2022
 WEEK = 7
 GAS_WINDOW = 17  # days of gas looked at: the last price and the one 7 days before it
+# French series of ENTSO-E (D-076): the names of the clean table.
+FR_PRICE = "fr_price"
+FR_NUCLEAR = "fr_nuclear_actual"
+CAPACITY = {  # feature: (offered, forecast); the offered capacity is known at 11:00 on D
+    "capacity_fr_es": ("capacity_offered_fr_es", "capacity_forecast_fr_es"),
+    "capacity_es_fr": ("capacity_offered_es_fr", "capacity_forecast_es_fr"),
+}
+SAME_PRICE = 0.005  # EUR/MWh: two prices this close are the same (as Spain and Portugal)
 
 
 # ---------------------------------------------------------------- periods
@@ -177,14 +185,15 @@ def _price_window(
     table: pl.DataFrame, decisions: pl.DataFrame, first: date, last: date
 ) -> pl.DataFrame:
     """Prices of D - 6 to D of each decision, as known at its plan's hour: OMIE's price of
-    Spain, ESIOS's when OMIE's is missing (D-014), and Portugal's."""
+    Spain, ESIOS's when OMIE's is missing (D-014), Portugal's and France's."""
     price_days = days(first - timedelta(days=WEEK - 1), last)
     window = _around(decisions, range(-(WEEK - 1), 1)).join(_periods(price_days), on="day")
-    window = _known(table, window, [OMIE_ES.name, ESIOS_PRICE.name, OMIE_PT.name])
+    window = _known(table, window, [OMIE_ES.name, ESIOS_PRICE.name, OMIE_PT.name, FR_PRICE])
     return window.with_columns(
         *_clock(),
         price=pl.coalesce(OMIE_ES.name, ESIOS_PRICE.name),
         price_pt=pl.col(OMIE_PT.name),
+        price_fr=pl.col(FR_PRICE),
     )
 
 
@@ -239,7 +248,12 @@ def features(
     )
 
     window = _price_window(table, decisions, first, last)
-    targets = _same_period(targets, window, 1, {"price": "price_lag1", "price_pt": "price_pt_lag1"})
+    targets = _same_period(
+        targets,
+        window,
+        1,
+        {"price": "price_lag1", "price_pt": "price_pt_lag1", "price_fr": "fr_price_lag1"},
+    )
     targets = _same_period(targets, window, 2, {"price": "price_lag2"})
     targets = _same_period(targets, window, 3, {"price": "price_lag3"})
     targets = _same_period(targets, window, 7, {"price": "price_lag7"})
@@ -251,7 +265,10 @@ def features(
         price_lag1_max=pl.col("price").max(),
         price_lag1_std=pl.col("price").std(),
         spread_es_pt_lag1_mean=(pl.col("price") - pl.col("price_pt")).mean(),
-        spread_es_pt_lag1_periods=((pl.col("price") - pl.col("price_pt")).abs() > 0.005).sum(),
+        spread_es_pt_lag1_periods=((pl.col("price") - pl.col("price_pt")).abs() > SAME_PRICE).sum(),
+        fr_price_lag1_mean=_time_weighted_mean("price_fr"),
+        spread_es_fr_lag1_mean=(pl.col("price") - pl.col("price_fr")).mean(),
+        coupled_es_fr_lag1=((pl.col("price") - pl.col("price_fr")).abs() <= SAME_PRICE).mean(),
         price_source_lag1=pl.when(pl.col(OMIE_ES.name).is_not_null().all())
         .then(pl.lit("omie"))
         .when(pl.col("price").is_not_null().any())
@@ -264,11 +281,14 @@ def features(
     )
 
     # REE's forecasts for D and for the delivery day (hourly).
+    # The border capacity of the delivery day comes with them, hour by hour: the offered
+    # capacity once it is known (11:00, the official plan), the forecast one before.
     ree = [REE_DEMAND.name, REE_WIND.name, REE_SOLAR.name, REE_WIND_SOLAR.name]
+    capacities = [name for pair in CAPACITY.values() for name in pair]
     hours = _around(decisions, range(2)).join(
         _periods(days(first, last + timedelta(days=1)), "hour"), on="day"
     )
-    hours = _known(table, hours, ree).with_columns(*_clock())
+    hours = _known(table, hours, [*ree, *capacities]).with_columns(*_clock())
     tomorrow = (
         hours.filter(pl.col("day") > pl.col("decision_day"))
         .select(
@@ -279,6 +299,7 @@ def features(
             wind_fc=REE_WIND.name,
             solar_fc=REE_SOLAR.name,
             wind_solar_fc=REE_WIND_SOLAR.name,
+            **{name: pl.coalesce(*pair) for name, pair in CAPACITY.items()},
         )
         .with_columns(residual_fc=pl.col("demand_fc") - pl.col("wind_fc") - pl.col("solar_fc"))
     )
@@ -319,6 +340,18 @@ def features(
         7,
         {REE_DEMAND.name: "demand_fc_lag7", REE_WIND_SOLAR.name: "wind_solar_fc_lag7"},
     )
+
+    # France's nuclear generation of D - 1 (realised values, known two hours after each
+    # period): the mean of its hours.
+    yesterday = _around(decisions, range(-1, 0)).join(
+        _periods(days(first - timedelta(days=1), last - timedelta(days=1)), "hour"), on="day"
+    )
+    nuclear = (
+        _known(table, yesterday, [FR_NUCLEAR])
+        .group_by("decision_day", "plan")
+        .agg(fr_nuclear_lag2_mean=pl.col(FR_NUCLEAR).mean())
+    )
+    targets = targets.join(nuclear, on=["decision_day", "plan"], how="left")
 
     # Gas: the last price known with a delivery day up to D, and 7 delivery days before.
     gas_starts = (
