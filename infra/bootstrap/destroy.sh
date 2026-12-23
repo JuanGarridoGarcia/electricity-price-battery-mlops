@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Destroys a set of the project in AWS (D-100): saves and checks a copy of its state first,
+# Destroys a set of the project in AWS (D-101): saves and checks a copy of its state first,
 # asks for its exact name, removes everything and sweeps. Run it in AWS CloudShell.
 #
 #   ./destroy.sh electricity-battery-rehearsal you@example.com

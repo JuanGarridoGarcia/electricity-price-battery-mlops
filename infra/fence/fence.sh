@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The closed list of services of the project's AWS account (D-099): a service control policy
+# The closed list of services of the project's AWS account (D-100): a service control policy
 # that Juan sets from AWS CloudShell in the MANAGEMENT account of the organization.
 #
 #   ./fence.sh on <project account id>       # create or update the list and attach it
@@ -62,7 +62,7 @@ case "$action" in
     fi
     if [[ "$policy" == "None" ]]; then
       policy="$(aws organizations create-policy --name "$NAME" --type SERVICE_CONTROL_POLICY \
-        --description "Only the services of the electricity-battery project (D-099)" \
+        --description "Only the services of the electricity-battery project (D-100)" \
         --content "file://${here}/policy.json" --query Policy.PolicySummary.Id --output text)"
     else
       aws organizations update-policy --policy-id "$policy" \

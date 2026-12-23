@@ -1,7 +1,7 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  # Every name starts with this one: a copy (D-100) shares none with the real set.
+  # Every name starts with this one: a copy (D-101) shares none with the real set.
   name   = var.copy == "" ? "electricity-battery" : "electricity-battery-${var.copy}"
   real   = var.copy == ""
   bucket = "${local.name}-state-${data.aws_caller_identity.current.account_id}"

@@ -6,7 +6,7 @@
 #   cd electricity-price-battery-mlops/infra/bootstrap
 #   ./bootstrap.sh you@example.com     # the address of the budget alerts
 #
-# With a second argument it creates a rehearsal copy instead (D-100), which shares nothing with
+# With a second argument it creates a rehearsal copy instead (D-101), which shares nothing with
 # the real set and whose clock is off; destroy.sh removes it:
 #
 #   ./bootstrap.sh you@example.com rehearsal

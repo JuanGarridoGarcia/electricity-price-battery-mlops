@@ -70,7 +70,7 @@ ACTOR = "daily flow"
 CALIBRATION_WINDOW = 182  # D-069
 # D-092: how long a source no model uses may fail before it is a problem.
 PATIENCE = timedelta(hours=24)
-SNAPSHOT_PENDING = "no-snapshot"  # T-331: a run that had to copy the state file by file
+SNAPSHOT_PENDING = "no-snapshot"  # T-340: a run that had to copy the state file by file
 IMAGE_PULL = "image-pull"  # T-288: the workflow could not pull the published image (step 5.3)
 
 
@@ -143,7 +143,7 @@ class Run:
         self.serious = 0
         self.pulled = remotes.Transfer()
         self.pushed = remotes.Transfer()
-        # D-098: whether the run started from the snapshot and saved the next one.
+        # D-099: whether the run started from the snapshot and saved the next one.
         self.snapshot: dict[str, Any] = {"opened": False, "saved": False}
         stamp = self.started.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
         self.run_id = f"{stamp}-{slot or 'none'}-{uuid.uuid4().hex[:6]}"
@@ -235,8 +235,8 @@ class Run:
         if loose.files > remotes.PULL_FILES:
             detail = f"The run copied {loose.files} files one by one, over {remotes.PULL_FILES}"
             if self.snapshot["opened"]:
-                self.problems["pull-files"] = f"{detail}, after opening the snapshot (T-331)"
-            else:  # expected once; every day, it is E-097 again
+                self.problems["pull-files"] = f"{detail}, after opening the snapshot (T-340)"
+            else:  # expected once; every day, it is E-100 again
                 self.delays[SNAPSHOT_PENDING] = f"{detail}: {opened}"
         if self.pulled.bytes > remotes.PULL_BUDGET:
             self.problems["pull-size"] = (
@@ -246,7 +246,7 @@ class Run:
         return f"{self.pulled.files} files, {self.pulled.bytes / 2**20:.1f} MB; {opened}"
 
     def open_snapshot(self, remote: remotes.Remote) -> str:
-        """Start from the snapshot of the state (D-098) if this machine has none of it. It is
+        """Start from the snapshot of the state (D-099) if this machine has none of it. It is
         only a shortcut: whatever goes wrong, the areas are copied file by file."""
         if snapshot.has_state(self.s.data_dir):
             return "snapshot not needed"
@@ -264,7 +264,7 @@ class Run:
 
     def save_snapshot(self) -> str:
         """Save the snapshot for the next run, once the loose files are in the copy. Failing
-        costs the next run some reads, never this one its plans (test T-330)."""
+        costs the next run some reads, never this one its plans (test T-339)."""
         remote = self.s.remote
         if remote is None:
             return "skipped: no copy of the state"

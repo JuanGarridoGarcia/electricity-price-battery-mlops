@@ -6,7 +6,7 @@ REGION="eu-north-1"
 STATE_KEY="terraform/bootstrap.tfstate"
 
 # The names of a set, as main.tf makes them: `set_names` for the real one, `set_names rehearsal`
-# for a copy (D-100). Needs `account`.
+# for a copy (D-101). Needs `account`.
 set_names() {
   copy="${1:-}"
   if [[ -n "$copy" && ! "$copy" =~ ^[a-z][a-z0-9]{0,11}$ ]]; then

@@ -56,8 +56,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 6.1 Daily metrics and drift | In progress | #48 | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
 | 6.2 Dashboards and alerts | In progress | #50 | D-089 to D-093; E-089 to E-094; T-306 to T-320 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
 | 6.3 Recalibration and retraining | In progress | | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. [retraining.md](retraining.md) |
-| 7.1 AWS design and review of money leaks | In progress | | D-097 to D-099; E-097. What runs where, every resource, the money leaks and the cost a month. [aws.md](aws.md) |
-| 7.2 Infrastructure as code | In progress | | D-100. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-100-new) |
+| 7.1 AWS design and review of money leaks | In progress | | D-098 to D-100; E-100. What runs where, every resource, the money leaks and the cost a month. [aws.md](aws.md) |
+| 7.2 Infrastructure as code | In progress | | D-101. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-101-new) |
 | 7.3 Live public demo | Pending | | |
 | 8.1 End to end and reproducibility | Pending | | |
 | 8.2 Final documentation | Pending | | |
@@ -405,10 +405,10 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 
 ### Steps 7.1 and 7.2 Design, money leaks and infrastructure as code
 
-- Design, resources, leaks and cost: [aws.md](aws.md). AWS keeps the state and the clock; the computing stays on GitHub Actions (D-097).
-- Snapshot of the state (D-098): `live/snapshot.py` packs the flow's areas in one compressed file, all or nothing, and refuses anything outside them; `live/daily.py` opens it before pulling and saves it after pushing. The pull compares exact dates, because a file that changes without changing its size (the registry's database) was left old with the usual options.
-- Closed list of services (D-099): `infra/fence`, a service control policy and the command that sets and removes it from the management account.
-- Creating and destroying (D-100): `infra/bootstrap` with `bootstrap.sh`, `destroy.sh` and `sweep.sh`; the variable `copy` gives every name of a rehearsal copy.
+- Design, resources, leaks and cost: [aws.md](aws.md). AWS keeps the state and the clock; the computing stays on GitHub Actions (D-098).
+- Snapshot of the state (D-099): `live/snapshot.py` packs the flow's areas in one compressed file, all or nothing, and refuses anything outside them; `live/daily.py` opens it before pulling and saves it after pushing. The pull compares exact dates, because a file that changes without changing its size (the registry's database) was left old with the usual options.
+- Closed list of services (D-100): `infra/fence`, a service control policy and the command that sets and removes it from the management account.
+- Creating and destroying (D-101): `infra/bootstrap` with `bootstrap.sh`, `destroy.sh` and `sweep.sh`; the variable `copy` gives every name of a rehearsal copy.
 - Checked against a simulated AWS with the real programs (AWS command line, Terraform): 4,601 files copied one by one become 2; the set in use is updated without replacing anything; a copy is created, destroyed and swept without a trace.
-- Errors: E-097 (the reads were left out of the cost), E-098 (a failed read taken for "no set yet", before commit).
-- Decisions D-097 to D-100; tests T-328 to T-341 (approved by Juan on 23 December 2026). Nothing is applied until T-256 and T-327 have passed; then T-332, T-335, T-339 and T-341 are checked in the account.
+- Errors: E-100 (the reads were left out of the cost), E-101 (a failed read taken for "no set yet", before commit).
+- Decisions D-098 to D-101; tests T-337 to T-350 (approved by Juan on 23 December 2026). Nothing is applied until T-256 and T-327 have passed; then T-341, T-344, T-348 and T-350 are checked in the account.

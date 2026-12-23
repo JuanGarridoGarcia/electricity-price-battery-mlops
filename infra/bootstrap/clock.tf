@@ -139,7 +139,7 @@ resource "aws_scheduler_schedule" "clock" {
   for_each   = local.clock_schedules
   name       = each.key
   group_name = aws_scheduler_schedule_group.clock.name
-  # The clock of a copy never runs (D-100): GitHub hears only the real one.
+  # The clock of a copy never runs (D-101): GitHub hears only the real one.
   state = local.real ? "ENABLED" : "DISABLED"
 
   schedule_expression          = each.value.cron

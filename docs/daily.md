@@ -26,7 +26,7 @@ In the private bucket `electricity-battery-state-<account id>` (eu-north-1). Eac
 | `landing/`, `raw/` | Every file downloaded (as received) and the raw tables (REE and OMIE data: never in the repository, T-14) |
 | `quality/` | Validation reports and the quarantine (D-029) |
 | `mlflow/mlflow.db`, `mlflow/artifacts/` | The model registry (D-060); a run pulls only the champion's, the challenger's and the newest version's files |
-| `snapshot/state.tar.gz` | The rest of the areas in one compressed file, made at the end of each run and opened at the start of the next (D-098). The loose files are the truth: whatever changed after the snapshot is pulled on top of it |
+| `snapshot/state.tar.gz` | The rest of the areas in one compressed file, made at the end of each run and opened at the start of the next (D-099). The loose files are the truth: whatever changed after the snapshot is pulled on top of it |
 | `live/` | Forecasts, plans, the plan used each day and why, the evaluations, the monitoring (`live/monitoring/`), and one JSON record per run |
 | `terraform/` | The bootstrap's own state (the workflow cannot reach it) |
 

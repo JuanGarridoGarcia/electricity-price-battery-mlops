@@ -1,4 +1,4 @@
-"""T-328 to T-331: the compressed snapshot of the flow's state (D-098, E-097)."""
+"""T-337 to T-340: the compressed snapshot of the flow's state (D-099, E-100)."""
 
 import fnmatch
 import gzip
@@ -127,7 +127,7 @@ def bodies(root: Path) -> dict[str, str]:
     return {key: found[0] for key, found in contents(root).items()}
 
 
-# T-328
+# T-337
 def test_the_snapshot_is_the_state_and_nothing_else(tmp_path: Path) -> None:
     machine, fresh = tmp_path / "machine", tmp_path / "fresh"
     write(machine, STATE | OUTSIDE, 1_700_000_000)
@@ -170,7 +170,7 @@ def without_snapshot(aws: FakeAws, machine: Path) -> dict[str, str]:
     return bodies(machine)
 
 
-# T-329
+# T-338
 def test_starting_from_the_snapshot_gives_the_same_state(tmp_path: Path) -> None:
     aws = FakeAws(tmp_path / "bucket")
     write(aws.bucket, STATE, 1_700_000_000)
@@ -200,7 +200,7 @@ def test_starting_from_the_snapshot_gives_the_same_state(tmp_path: Path) -> None
     assert bodies(aws.bucket) == before
 
 
-# T-329
+# T-338
 def test_a_machine_that_has_the_state_never_goes_back_to_the_snapshot(tmp_path: Path) -> None:
     aws = FakeAws(tmp_path / "bucket")
     write(aws.bucket, STATE, 1_700_000_000)
@@ -240,7 +240,7 @@ BAD: dict[str, Callable[[], bytes]] = {
 }
 
 
-# T-330
+# T-339
 @pytest.mark.parametrize("case", BAD)
 def test_a_bad_snapshot_is_not_used(case: str, tmp_path: Path) -> None:
     aws = FakeAws(tmp_path / "bucket")
@@ -257,7 +257,7 @@ def test_a_bad_snapshot_is_not_used(case: str, tmp_path: Path) -> None:
     assert pull_all(aws, tmp_path / "next").snapshot["opened"]
 
 
-# T-330
+# T-339
 def test_a_snapshot_that_cannot_be_saved_stops_nothing(tmp_path: Path) -> None:
     # The role has no permission for it until the bootstrap is run again.
     aws = FakeAws(tmp_path / "bucket", refuse="snapshot/")
@@ -272,7 +272,7 @@ def test_a_snapshot_that_cannot_be_saved_stops_nothing(tmp_path: Path) -> None:
     assert "AccessDenied" in record["snapshot"]["error"]
 
 
-# T-330
+# T-339
 def test_no_snapshot_is_saved_of_a_state_that_was_not_pushed(tmp_path: Path) -> None:
     aws = FakeAws(tmp_path / "bucket", refuse="live/")
     run = pull_all(aws, tmp_path / "machine")
@@ -282,7 +282,7 @@ def test_no_snapshot_is_saved_of_a_state_that_was_not_pushed(tmp_path: Path) -> 
     assert not (aws.bucket / snapshot.SNAPSHOT).exists()
 
 
-# T-331
+# T-340
 def test_the_files_copied_one_by_one_do_not_grow_with_the_history(tmp_path: Path) -> None:
     history = {f"landing/omie/2026/day{i}.gz": b"x" for i in range(3000)}
     aws = FakeAws(tmp_path / "bucket")
@@ -310,7 +310,7 @@ def test_the_files_copied_one_by_one_do_not_grow_with_the_history(tmp_path: Path
     assert "pull-files" in third.problems
 
 
-# T-331
+# T-340
 def test_a_day_without_a_snapshot_becomes_a_problem(tmp_path: Path) -> None:
     aws = FakeAws(tmp_path / "bucket", refuse="snapshot/")
     history = {f"landing/omie/2026/day{i}.gz": b"x" for i in range(1100)}
@@ -333,7 +333,7 @@ def test_a_day_without_a_snapshot_becomes_a_problem(tmp_path: Path) -> None:
     assert daily.SNAPSHOT_PENDING in run_after(25)["problems"]
 
 
-# T-329, T-330
+# T-338, T-339
 def test_a_whole_day_is_the_same_with_the_snapshot_and_without_it(tmp_path: Path) -> None:
     def run_at(name: str, moment: tuple[Any, int, int], copy: Path) -> dict[str, Any]:
         clock = ls.FakeClock(ls.madrid(*moment))

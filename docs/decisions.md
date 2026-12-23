@@ -109,10 +109,10 @@ Rules (tests T-36 to T-38):
 | [D-094](#d-094) | 2026-12-22 | 6.3 | A warning does not train anything: the calendar goes on | Active |
 | [D-095](#d-095) | 2026-12-22 | 6.3 | The limits of "normal" are fixed for each recipe | Active |
 | [D-096](#d-096) | 2026-12-22 | 6.3 | The quarter-hour profile stays until a live year judges three written candidates | Active |
-| [D-097](#d-097) | 2026-12-23 | 7.1 | The daily computing stays on GitHub Actions; AWS keeps the state and the clock (C-16, part 3) | Active |
-| [D-098](#d-098) | 2026-12-23 | 7.1 | One compressed snapshot of the state, so that a run does not read it file by file | Active |
-| [D-099](#d-099) | 2026-12-23 | 7.1 | A closed list of services and one region for the project's AWS account | Active |
-| [D-100](#d-100) | 2026-12-23 | 7.2 | Destroying and creating again is rehearsed with a copy in the same account | Active |
+| [D-098](#d-098) | 2026-12-23 | 7.1 | The daily computing stays on GitHub Actions; AWS keeps the state and the clock (C-16, part 3) | Active |
+| [D-099](#d-099) | 2026-12-23 | 7.1 | One compressed snapshot of the state, so that a run does not read it file by file | Active |
+| [D-100](#d-100) | 2026-12-23 | 7.1 | A closed list of services and one region for the project's AWS account | Active |
+| [D-101](#d-101) | 2026-12-23 | 7.2 | Destroying and creating again is rehearsed with a copy in the same account | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -944,7 +944,7 @@ Date: 2026-12-11 · Step: 5.1 · Status: Active
 - **Alternatives**: B, by hand in the console now, written in Terraform and imported in F7 (faster today, but easy to get a permission wrong or leave the bucket public, and the work is done twice).
 - **Why**: Juan chose A: what exists is written down, tested without touching AWS (T-250) and can be removed with one command.
 - **Consequences**: Juan creates the account, runs `bootstrap.sh`, and adds the variable `AWS_ACCOUNT_ID` and the secret `ESIOS_API_TOKEN` in GitHub (docs/daily.md). A CI job runs `make infra-test`; Dependabot follows the AWS provider.
-- **Correction (2026-12-23)**: "about 6 cents a month" left out the reads, billed per file: about 0.43 $ a month as it was running (E-097), 0.08 $ with D-098.
+- **Correction (2026-12-23)**: "about 6 cents a month" left out the reads, billed per file: about 0.43 $ a month as it was running (E-100), 0.08 $ with D-099.
 
 <a id="d-076"></a>
 ## D-076. France's knowledge hours: the measured publication calendar plus a margin
@@ -1187,8 +1187,8 @@ Date: 2026-12-22 · Step: 6.3 · Status: Active
 - **Why**: on the 61 days, against the champion's 159.34 EUR/day: without a profile -2.20 [-4.09; -0.67]; recomputed every day +0.38 [0.03; 0.95]; with more weight on recent days +1.15 [0.61; 1.84]. The last figure is optimistic, since it was picked among eight variants (those that look more at recent days gave +0.77 to +1.31), and all come from one autumn. D-068 asks for a year of days that were not used to choose. The candidate of the year before cannot be measured on validation: there were no quarter-hours before October 2025.
 - **Consequences**: about 1 EUR/day may be left on the table until December 2027. A candidate that wins is a new recipe and goes through D-068, its shadow included. Test T-326.
 
-<a id="d-097"></a>
-## D-097. The daily computing stays on GitHub Actions; AWS keeps the state and the clock (C-16, part 3)
+<a id="d-098"></a>
+## D-098. The daily computing stays on GitHub Actions; AWS keeps the state and the clock (C-16, part 3)
 
 Date: 2026-12-23 · Step: 7.1 · Status: Active
 
@@ -1198,19 +1198,19 @@ Date: 2026-12-23 · Step: 7.1 · Status: Active
 - **Why**: Juan chose A: the models and the euros are the same in the three, and A costs cents and adds nothing to maintain.
 - **Consequences**: the clock still needs its GitHub token. The 30 minutes of Lambda were read in search results of AWS's pages, not checked in the account. Design in [aws.md](aws.md).
 
-<a id="d-098"></a>
-## D-098. One compressed snapshot of the state, so that a run does not read it file by file
+<a id="d-099"></a>
+## D-099. One compressed snapshot of the state, so that a run does not read it file by file
 
 Date: 2026-12-23 · Step: 7.1 · Status: Active
 
-- **Context**: each run starts on an empty machine and copies the state from S3 one file at a time (E-097): 4,945 files on 22 December 2026, about 200 more each day, six runs a day. Reads are billed by number, not by size: 0.36 $ a month today, about 5.6 $ in a year, with about 26 minutes of download in each run.
+- **Context**: each run starts on an empty machine and copies the state from S3 one file at a time (E-100): 4,945 files on 22 December 2026, about 200 more each day, six runs a day. Reads are billed by number, not by size: 0.36 $ a month today, about 5.6 $ in a year, with about 26 minutes of download in each run.
 - **Decision**: A. At its end each run also saves one compressed file with the whole state, and the next one opens it and then syncs only what differs. The loose files stay in the bucket and are the truth; the snapshot is a shortcut. A snapshot that is missing, damaged or cannot be saved changes nothing: the run copies file by file, as before.
 - **Alternatives**: B, one package per closed month and the current month loose (a closed package is never touched again, but up to about 6,200 loose files, about 0.20 $ a month and a monthly task that can fail); C, copying only the recent downloads (the smallest change, but forecasts, reports and records pile up too, and the daily check that the original files are intact, R-18, would stop seeing the old ones).
 - **Why**: Juan chose A: it is the only one that stops the reads from growing. Tried on the state of 20 December: 4,601 files fit in 23 MB, packed in 1.4 seconds and opened in 0.2, identical.
 - **Consequences**: the sync after the snapshot must use `--exact-timestamps`: tried against a simulated S3, the default options kept the old version of a file that changed without changing size, as a SQLite database can. The role needs a new area of the bucket, so Juan runs the bootstrap again. Listing the files still grows with their number (about 0.15 $ a month in a year). Nothing is merged before the live checks T-256 and T-327 pass.
 
-<a id="d-099"></a>
-## D-099. A closed list of services and one region for the project's AWS account
+<a id="d-100"></a>
+## D-100. A closed list of services and one region for the project's AWS account
 
 Date: 2026-12-23 · Step: 7.1 · Status: Active
 
@@ -1218,10 +1218,10 @@ Date: 2026-12-23 · Step: 7.1 · Status: Active
 - **Decision**: B. A service control policy on the project's account, set from the management account: only the services the project uses, only in Stockholm. The budget stays.
 - **Alternatives**: A, only the budget (nothing to do, and no limit at all in case of theft); C, a budget action that takes the flow's permissions away at 1 $ (automatic, but hours late, no obstacle to someone with another access, and it would stop the battery for a dollar).
 - **Why**: Juan chose B: it is the only one that acts before the money is spent, and it asks for no upkeep.
-- **Consequences**: Juan applies it once from the management account, right after a run of the flow and with the way back at hand. A new service means a longer list. S3 has to be allowed, so a fault of our own flow is watched by the limits of D-098 and T-251, not by this list.
+- **Consequences**: Juan applies it once from the management account, right after a run of the flow and with the way back at hand. A new service means a longer list. S3 has to be allowed, so a fault of our own flow is watched by the limits of D-099 and T-251, not by this list.
 
-<a id="d-100"></a>
-## D-100. Destroying and creating again is rehearsed with a copy in the same account
+<a id="d-101"></a>
+## D-101. Destroying and creating again is rehearsed with a copy in the same account
 
 Date: 2026-12-23 · Step: 7.2 · Status: Active
 

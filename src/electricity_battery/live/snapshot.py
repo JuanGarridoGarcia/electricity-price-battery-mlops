@@ -1,4 +1,4 @@
-"""One compressed file with the whole state of the flow (D-098, E-097).
+"""One compressed file with the whole state of the flow (D-099, E-100).
 
 A run starts on an empty machine. Copying the state one file at a time is billed by the
 number of files, and there are about 200 more each day. So each run also saves
@@ -7,7 +7,7 @@ differs is then copied. The loose files stay in the copy and are the truth; the 
 shortcut, and one that is missing or damaged only means copying file by file, as before.
 
 The files keep their modification times (to the second): `aws s3 sync` compares them to know
-what changed (test T-329).
+what changed (test T-338).
 """
 
 import gzip

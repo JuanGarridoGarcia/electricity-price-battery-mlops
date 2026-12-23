@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What is left in AWS of a set of the project (D-100), by tag and by name. Changes nothing.
+# What is left in AWS of a set of the project (D-101), by tag and by name. Changes nothing.
 #
 #   ./sweep.sh electricity-battery-rehearsal     # fails, naming it, if anything is left
 #

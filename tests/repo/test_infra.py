@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BOOTSTRAP = ROOT / "infra" / "bootstrap"
 RUNS = 5  # the `run` blocks of tests/bootstrap.tftest.hcl
 CLOCK_RUNS = 3  # the `run` blocks of tests/clock.tftest.hcl (T-270)
-COPY_RUNS = 3  # the `run` blocks of tests/copy.tftest.hcl (T-336)
+COPY_RUNS = 3  # the `run` blocks of tests/copy.tftest.hcl (T-345)
 AWS_DOC = ROOT / "docs" / "aws.md"
 
 
@@ -152,9 +152,9 @@ def test_t270_the_token_never_passes_through_terraform() -> None:
     assert len(re.findall(r'^run "(\w+)"', test, flags=re.MULTILINE)) == CLOCK_RUNS
 
 
-# T-336
+# T-345
 @pytest.mark.skipif(shutil.which("terraform") is None, reason="terraform is not installed")
-def test_t336_a_rehearsal_copy_shares_nothing_with_the_real_set() -> None:
+def test_t345_a_rehearsal_copy_shares_nothing_with_the_real_set() -> None:
     done = _terraform("init", "-backend=false", "-input=false")
     assert done.returncode == 0, done.stdout + done.stderr
     done = _terraform("test", "-filter=tests/copy.tftest.hcl")
@@ -162,8 +162,8 @@ def test_t336_a_rehearsal_copy_shares_nothing_with_the_real_set() -> None:
     assert re.search(rf"\b{COPY_RUNS} passed, 0 failed\b", done.stdout), done.stdout
 
 
-# T-336
-def test_t336_every_name_comes_from_the_name_of_the_set() -> None:
+# T-345
+def test_t345_every_name_comes_from_the_name_of_the_set() -> None:
     """A name written whole would be shared by the real set and its copies."""
     for path in sorted(BOOTSTRAP.glob("*.tf")):
         code = re.sub(r"#.*", "", path.read_text())
@@ -181,8 +181,8 @@ def terraform_resources() -> set[str]:
     return {".".join(pair) for pair in re.findall(r'^resource "(\w+)" "(\w+)"', text, re.M)}
 
 
-# T-340
-def test_t340_the_design_names_every_resource_and_no_other() -> None:
+# T-349
+def test_t349_the_design_names_every_resource_and_no_other() -> None:
     created = terraform_resources()
     assert len(created) > 20
     named = set(re.findall(r"`(aws_\w+\.\w+)`", AWS_DOC.read_text()))
@@ -190,8 +190,8 @@ def test_t340_the_design_names_every_resource_and_no_other() -> None:
     assert named - created == set(), "explained in docs/aws.md and not created"
 
 
-# T-340
-def test_t340_the_costs_add_up_to_less_than_the_budget() -> None:
+# T-349
+def test_t349_the_costs_add_up_to_less_than_the_budget() -> None:
     section = AWS_DOC.read_text().split("## 4. Cost a month")[1].split("\n## ")[0]
     rows = [
         [cell.strip(" *") for cell in line.strip("|").split("|")]

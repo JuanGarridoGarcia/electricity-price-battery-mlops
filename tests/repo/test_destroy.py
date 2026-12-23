@@ -1,5 +1,5 @@
-"""T-337, T-338: destroying a set of the project in AWS (infra/bootstrap/destroy.sh and
-sweep.sh, D-100), against an `aws` and a `terraform` made for the test: a folder is the bucket
+"""T-346, T-347: destroying a set of the project in AWS (infra/bootstrap/destroy.sh and
+sweep.sh, D-101), against an `aws` and a `terraform` made for the test: a folder is the bucket
 and every call is written down. No AWS account is needed."""
 
 import json
@@ -136,8 +136,8 @@ def cloud(tmp_path: Path) -> Cloud:
     return made
 
 
-# T-337
-def test_t337_a_copy_is_saved_and_checked_before_anything_is_deleted(cloud: Cloud) -> None:
+# T-346
+def test_t346_a_copy_is_saved_and_checked_before_anything_is_deleted(cloud: Cloud) -> None:
     done = cloud.run("destroy.sh", COPY, ADDRESS, typed=f"{COPY}\n")
     assert done.returncode == 0, done.stdout + done.stderr
     assert cloud.files(COPY) == 0
@@ -172,17 +172,17 @@ def test_t337_a_copy_is_saved_and_checked_before_anything_is_deleted(cloud: Clou
     assert "-var copy=rehearsal" in plan
 
 
-# T-337
+# T-346
 @pytest.mark.parametrize("lose", ["all", "file", "bytes"])
-def test_t337_a_bad_copy_deletes_nothing(cloud: Cloud, lose: str) -> None:
+def test_t346_a_bad_copy_deletes_nothing(cloud: Cloud, lose: str) -> None:
     done = cloud.run("destroy.sh", COPY, ADDRESS, typed=f"{COPY}\n", LOSE=lose)
     assert done.returncode != 0
     assert cloud.deleted() == []
     assert cloud.files(COPY) == 3
 
 
-# T-337
-def test_t337_a_copy_that_cannot_be_written_deletes_nothing(cloud: Cloud) -> None:
+# T-346
+def test_t346_a_copy_that_cannot_be_written_deletes_nothing(cloud: Cloud) -> None:
     done = cloud.run(
         "destroy.sh", COPY, ADDRESS, typed=f"{COPY}\n", BACKUP_DIR=str(cloud.home / "missing")
     )
@@ -191,17 +191,17 @@ def test_t337_a_copy_that_cannot_be_written_deletes_nothing(cloud: Cloud) -> Non
     assert cloud.deleted() == []
 
 
-# T-337
+# T-346
 @pytest.mark.parametrize("typed", ["", "yes\n", "rehearsal\n", f"{REAL}\n", f"{COPY}x\n"])
-def test_t337_only_the_exact_name_goes_on(cloud: Cloud, typed: str) -> None:
+def test_t346_only_the_exact_name_goes_on(cloud: Cloud, typed: str) -> None:
     done = cloud.run("destroy.sh", COPY, ADDRESS, typed=typed)
     assert done.returncode != 0
     assert cloud.deleted() == []
     assert cloud.files(COPY) == 3
 
 
-# T-337
-def test_t337_the_live_system_needs_its_own_option(cloud: Cloud) -> None:
+# T-346
+def test_t346_the_live_system_needs_its_own_option(cloud: Cloud) -> None:
     done = cloud.run("destroy.sh", REAL, ADDRESS, typed=f"{REAL}\n")
     assert done.returncode != 0
     assert "--real" in done.stdout
@@ -217,11 +217,11 @@ def test_t337_the_live_system_needs_its_own_option(cloud: Cloud) -> None:
     assert cloud.files(COPY) == 3
 
 
-# T-337
+# T-346
 @pytest.mark.parametrize(
     "arguments", [(), (COPY,), ("other-project", ADDRESS), (f"{REAL}-*", ADDRESS)]
 )
-def test_t337_a_name_that_is_not_of_the_project_is_refused(
+def test_t346_a_name_that_is_not_of_the_project_is_refused(
     cloud: Cloud, arguments: tuple[str, ...]
 ) -> None:
     done = cloud.run("destroy.sh", *arguments, typed="x\n")
@@ -229,18 +229,18 @@ def test_t337_a_name_that_is_not_of_the_project_is_refused(
     assert cloud.calls() == []
 
 
-# T-337
-def test_t337_a_plan_that_fails_deletes_nothing(cloud: Cloud) -> None:
+# T-346
+def test_t346_a_plan_that_fails_deletes_nothing(cloud: Cloud) -> None:
     done = cloud.run("destroy.sh", COPY, ADDRESS, typed=f"{COPY}\n", TERRAFORM_FAILS="plan")
     assert done.returncode != 0
     assert cloud.deleted() == []
     assert cloud.files(COPY) == 3
 
 
-# T-337
+# T-346
 @pytest.mark.parametrize("script", ["destroy.sh", "bootstrap.sh"])
-def test_t337_a_bucket_that_cannot_be_read_is_not_a_missing_one(cloud: Cloud, script: str) -> None:
-    """E-098: creating on top of a set that is there would be as bad as deleting it."""
+def test_t346_a_bucket_that_cannot_be_read_is_not_a_missing_one(cloud: Cloud, script: str) -> None:
+    """E-101: creating on top of a set that is there would be as bad as deleting it."""
     first = (COPY, ADDRESS) if script == "destroy.sh" else (ADDRESS, "rehearsal")
     done = cloud.run(script, *first, typed=f"yes\n{COPY}\n", BROKEN="head-object")
     assert done.returncode != 0
@@ -248,8 +248,8 @@ def test_t337_a_bucket_that_cannot_be_read_is_not_a_missing_one(cloud: Cloud, sc
     assert not [call for call in cloud.calls() if call.startswith("terraform")]
 
 
-# T-337
-def test_t337_stopping_half_way_says_how_to_go_on(cloud: Cloud) -> None:
+# T-346
+def test_t346_stopping_half_way_says_how_to_go_on(cloud: Cloud) -> None:
     done = cloud.run("destroy.sh", COPY, ADDRESS, typed=f"{COPY}\n", TERRAFORM_FAILS="apply")
     assert done.returncode != 0
     assert "terraform destroy" in done.stdout
@@ -259,7 +259,7 @@ def test_t337_stopping_half_way_says_how_to_go_on(cloud: Cloud) -> None:
     assert f"{COPY}.tfstate" in backend
 
 
-# T-338. One search for each kind of thing the bootstrap makes, by the operation it uses.
+# T-347. One search for each kind of thing the bootstrap makes, by the operation it uses.
 SEARCHES = {
     "get-resources": f"arn:aws:logs:eu-north-1:{ACCOUNT}:log-group:x",
     "list-buckets": f"{COPY}-state-{ACCOUNT}",
@@ -274,8 +274,8 @@ SEARCHES = {
 }
 
 
-# T-338
-def test_t338_nothing_left_passes(cloud: Cloud) -> None:
+# T-347
+def test_t347_nothing_left_passes(cloud: Cloud) -> None:
     done = cloud.run("sweep.sh", COPY)
     assert done.returncode == 0, done.stdout + done.stderr
     assert "Nothing left" in done.stdout
@@ -283,32 +283,32 @@ def test_t338_nothing_left_passes(cloud: Cloud) -> None:
     assert asked == set(SEARCHES)
 
 
-# T-338
+# T-347
 @pytest.mark.parametrize("search", sorted(SEARCHES))
-def test_t338_a_leftover_is_named_and_fails(cloud: Cloud, search: str) -> None:
+def test_t347_a_leftover_is_named_and_fails(cloud: Cloud, search: str) -> None:
     done = cloud.run("sweep.sh", COPY, LEFT=json.dumps({search: SEARCHES[search]}))
     assert done.returncode == 1
     assert SEARCHES[search] in done.stdout
 
 
-# T-338
+# T-347
 @pytest.mark.parametrize("search", sorted(SEARCHES))
-def test_t338_a_search_that_fails_is_not_nothing_left(cloud: Cloud, search: str) -> None:
+def test_t347_a_search_that_fails_is_not_nothing_left(cloud: Cloud, search: str) -> None:
     done = cloud.run("sweep.sh", COPY, BROKEN=search)
     assert done.returncode not in (0, 1)
     assert "Nothing left" not in done.stdout
 
 
-# T-338
-def test_t338_destroying_ends_with_the_sweep(cloud: Cloud) -> None:
+# T-347
+def test_t347_destroying_ends_with_the_sweep(cloud: Cloud) -> None:
     left = json.dumps({"list-topics": SEARCHES["list-topics"]})
     done = cloud.run("destroy.sh", COPY, ADDRESS, typed=f"{COPY}\n", LEFT=left)
     assert done.returncode == 1
     assert SEARCHES["list-topics"] in done.stdout
 
 
-# T-338
-def test_t338_every_name_of_the_bootstrap_is_searched() -> None:
+# T-347
+def test_t347_every_name_of_the_bootstrap_is_searched() -> None:
     """The names Terraform gives (`${local.name}-...`) are the ones the sweep looks for."""
     named = set()
     for path in BOOTSTRAP.glob("*.tf"):

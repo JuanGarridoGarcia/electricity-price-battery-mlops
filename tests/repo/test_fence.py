@@ -1,4 +1,4 @@
-"""T-333, T-334: the closed list of services of the project's AWS account (D-099)."""
+"""T-342, T-343: the closed list of services of the project's AWS account (D-100)."""
 
 import fnmatch
 import json
@@ -67,7 +67,7 @@ def actions_of_the_project() -> set[str]:
     return created | granted
 
 
-# T-333
+# T-342
 def test_the_list_allows_all_that_the_project_uses() -> None:
     for action in sorted(actions_of_the_project()):
         assert not denied(action), action
@@ -75,7 +75,7 @@ def test_the_list_allows_all_that_the_project_uses() -> None:
             assert not denied(action, "us-east-1"), action
 
 
-# T-333
+# T-342
 @pytest.mark.parametrize(
     "action",
     [
@@ -111,7 +111,7 @@ def test_the_list_blocks_what_costs_money(action: str) -> None:
     assert denied(action, "us-east-1")
 
 
-# T-333
+# T-342
 def test_the_list_blocks_the_other_regions() -> None:
     for action in ("lambda:CreateFunction", "s3:CreateBucket", "s3:PutObject", "logs:PutLogEvents"):
         assert not denied(action)
@@ -119,7 +119,7 @@ def test_the_list_blocks_the_other_regions() -> None:
             assert denied(action, region), (action, region)
 
 
-# T-334
+# T-343
 def test_the_list_never_locks_juan_out() -> None:
     for action in (
         "iam:PutRolePolicy", "iam:CreateRole", "sts:AssumeRole", "signin:AuthorizeOAuth2Access",
@@ -133,7 +133,7 @@ def test_the_list_never_locks_juan_out() -> None:
         assert not denied(action), action
 
 
-# T-334
+# T-343
 def test_the_list_is_a_policy_that_aws_accepts() -> None:
     text = POLICY.read_text()
     assert len(text) <= MAX_CHARACTERS
