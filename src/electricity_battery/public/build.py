@@ -411,18 +411,18 @@ def check(folder: Path, secrets: list[str]) -> list[str]:
 def clean_table(store: RawStore) -> pl.DataFrame | None:
     """The clean table, with OMIE's real prices. A run that had nothing left to do (D-092)
     pulls the raw tables and builds no clean table, so it is built here: without it the page
-    would lose the real prices of every day. None when it cannot be built: the rest of the
-    page is still published, and the reason is printed."""
+    would lose the real prices of every day (E-100). None when there are no raw prices or
+    they cannot be read: the rest of the page is still published, and the reason printed."""
     try:
         return read_clean(store).table
     except CleanError:
         pass
-    if store.read(OMIE_PRICES).is_empty():
-        return None  # a preview without data: no empty table is left behind
     try:
+        if store.read(OMIE_PRICES).is_empty():
+            raise CleanError("no raw prices")
         return build_clean(store).table
     except (CleanError, StoreError, pl.exceptions.PolarsError, OSError) as error:
-        print(f"site: no real prices, no clean table: {type(error).__name__}", file=sys.stderr)
+        print(f"site: published without the real prices ({type(error).__name__})", file=sys.stderr)
         return None
 
 
