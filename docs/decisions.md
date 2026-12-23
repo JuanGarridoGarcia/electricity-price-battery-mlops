@@ -945,7 +945,7 @@ Date: 2026-12-11 · Step: 5.1 · Status: Active
 - **Alternatives**: B, by hand in the console now, written in Terraform and imported in F7 (faster today, but easy to get a permission wrong or leave the bucket public, and the work is done twice).
 - **Why**: Juan chose A: what exists is written down, tested without touching AWS (T-250) and can be removed with one command.
 - **Consequences**: Juan creates the account, runs `bootstrap.sh`, and adds the variable `AWS_ACCOUNT_ID` and the secret `ESIOS_API_TOKEN` in GitHub (docs/daily.md). A CI job runs `make infra-test`; Dependabot follows the AWS provider.
-- **Correction (2026-12-23)**: "about 6 cents a month" left out the reads, billed per file: about 0.43 $ a month as it was running (E-100), 0.08 $ with D-099.
+- **Correction (2026-12-23)**: "about 6 cents a month" left out the reads, billed per file: about 0.43 $ a month as it was running (E-101), 0.08 $ with D-099.
 
 <a id="d-076"></a>
 ## D-076. France's knowledge hours: the measured publication calendar plus a margin
@@ -1215,7 +1215,7 @@ Date: 2026-12-23 · Step: 7.1 · Status: Active
 
 Date: 2026-12-23 · Step: 7.1 · Status: Active
 
-- **Context**: each run starts on an empty machine and copies the state from S3 one file at a time (E-100): 4,945 files on 22 December 2026, about 200 more each day, six runs a day. Reads are billed by number, not by size: 0.36 $ a month today, about 5.6 $ in a year, with about 26 minutes of download in each run.
+- **Context**: each run starts on an empty machine and copies the state from S3 one file at a time (E-101): 4,945 files on 22 December 2026, about 200 more each day, six runs a day. Reads are billed by number, not by size: 0.36 $ a month today, about 5.6 $ in a year, with about 26 minutes of download in each run.
 - **Decision**: A. At its end each run also saves one compressed file with the whole state, and the next one opens it and then syncs only what differs. The loose files stay in the bucket and are the truth; the snapshot is a shortcut. A snapshot that is missing, damaged or cannot be saved changes nothing: the run copies file by file, as before.
 - **Alternatives**: B, one package per closed month and the current month loose (a closed package is never touched again, but up to about 6,200 loose files, about 0.20 $ a month and a monthly task that can fail); C, copying only the recent downloads (the smallest change, but forecasts, reports and records pile up too, and the daily check that the original files are intact, R-18, would stop seeing the old ones).
 - **Why**: Juan chose A: it is the only one that stops the reads from growing. Tried on the state of 20 December: 4,601 files fit in 23 MB, packed in 1.4 seconds and opened in 0.2, identical.

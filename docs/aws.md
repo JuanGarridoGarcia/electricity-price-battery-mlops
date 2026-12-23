@@ -41,7 +41,7 @@ One thing is put by hand on purpose: the clock's GitHub token, in SSM Parameter 
 
 | Leak | Could it happen? | What stops it |
 |---|---|---|
-| **Reading the state file by file** | **It was happening** (E-100): a read per file, in every run, of a history that grows by about 200 files a day | **New**: one compressed snapshot of the state (D-099); a run that reads more than 1,000 files raises a problem |
+| **Reading the state file by file** | **It was happening** (E-101): a read per file, in every run, of a history that grows by about 200 files a day | **New**: one compressed snapshot of the state (D-099); a run that reads more than 1,000 files raises a problem |
 | Someone gets into the account and starts expensive machines | Possible in any account; a budget warns 8 to 12 hours late | **New**: a closed list of services and one region, set from the management account (D-100) |
 | Storage that only grows | Slowly: old registry versions are deleted after 30 days (D-061), the rest adds about 0.3 MB a day | The clean-up; no versioning; cut uploads dropped after a day |
 | Data out to the internet | A run pulls about 115 MB, about 20 GB a month against 100 GB free | A problem over 300 MB in a run (T-251) |
@@ -72,7 +72,7 @@ The last column assumes 200 new files a day for a year (about 78,000). Without t
 
 A service control policy (SCP) of AWS Organizations, attached from the management account to the project's account. It denies every service that is not on the list and every region that is not Stockholm, except for the services that AWS runs from a single global place (permissions, billing, support). It binds everyone in the account, its root user included, and grants nothing by itself. It does not bind the management account. It is applied right after a run, so that a mistake has hours to be seen and undone before the next one.
 
-The list is `infra/fence/policy.json` (T-342 checks that it lets through every service that Terraform and the flow name, T-343 that it never locks the owner out). In AWS CloudShell **of the management account**, from a clone of the repository:
+The list is `infra/fence/policy.json` (T-344 checks that it lets through every service that Terraform and the flow name, T-345 that it never locks the owner out). In AWS CloudShell **of the management account**, from a clone of the repository:
 
 ```bash
 cd electricity-price-battery-mlops/infra/fence
@@ -81,7 +81,7 @@ cd electricity-price-battery-mlops/infra/fence
 ./fence.sh off <project account id>      # the way back, in seconds
 ```
 
-To check it (T-344), in CloudShell **of the project's account**: asking for a server as a dry run, which creates nothing, must be refused by the policy, and the next run of the flow must end well.
+To check it (T-346), in CloudShell **of the project's account**: asking for a server as a dry run, which creates nothing, must be refused by the policy, and the next run of the flow must end well.
 
 ```bash
 aws ec2 run-instances --dry-run --region eu-north-1 --instance-type t3.nano --image-id resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
@@ -97,15 +97,15 @@ Everything is in `infra/bootstrap` and is run in AWS CloudShell of the project's
 
 | Command | What it does |
 |---|---|
-| `./bootstrap.sh <address>` | Creates the real set, or updates it. Its names have not changed since the first day: Terraform would replace a bucket whose name changes (T-345) |
+| `./bootstrap.sh <address>` | Creates the real set, or updates it. Its names have not changed since the first day: Terraform would replace a bucket whose name changes (T-347) |
 | `./bootstrap.sh <address> rehearsal` | Creates a copy named `electricity-battery-rehearsal`, clock off, without the GitHub token |
-| `./destroy.sh electricity-battery-rehearsal <address>` | Saves a copy of the bucket in the home of CloudShell and checks it file by file and byte by byte, asks for the name, destroys and sweeps. With a bad copy, a wrong name or a plan that fails, nothing is deleted (T-346) |
+| `./destroy.sh electricity-battery-rehearsal <address>` | Saves a copy of the bucket in the home of CloudShell and checks it file by file and byte by byte, asks for the name, destroys and sweeps. With a bad copy, a wrong name or a plan that fails, nothing is deleted (T-348) |
 | `./destroy.sh electricity-battery <address> --real` | The same with the live system |
-| `./sweep.sh <name>` | Names what is left of a set and fails; a search that cannot be made is a failure too (T-347). Of the real set it also names the clock's token, which is deleted by hand |
+| `./sweep.sh <name>` | Names what is left of a set and fails; a search that cannot be made is a failure too (T-349). Of the real set it also names the clock's token, which is deleted by hand |
 
 If a destruction stops half-way, what is left stays written in a file of that folder and the message gives the command to go on. CloudShell's home holds 1 GB: if the saved copy does not fit, `BACKUP_DIR=/tmp` puts it where there is room, and it must be downloaded before leaving.
 
-The rehearsal (T-348), with the real set untouched before and after (`terraform plan` proposes nothing):
+The rehearsal (T-350), with the real set untouched before and after (`terraform plan` proposes nothing):
 
 1. `./bootstrap.sh <address> rehearsal`.
 2. `aws s3 sync s3://electricity-battery-state-<account id>/ s3://electricity-battery-rehearsal-state-<account id>/ --exclude "terraform/*"`.

@@ -25,8 +25,8 @@ ARTIFACTS = "mlflow/artifacts/"
 # The most a run may pull, in bytes (T-251): 300 MB keeps a month of runs far from S3's
 # 100 GB of free transfer out.
 PULL_BUDGET = 300 * 1024 * 1024
-# The most files a run may copy one by one when it opened the snapshot (T-340): each one is a
-# billed read (E-100). After the snapshot, a run copies what the one before it wrote.
+# The most files a run may copy one by one when it opened the snapshot (T-342): each one is a
+# billed read (E-101). After the snapshot, a run copies what the one before it wrote.
 PULL_FILES = 1000
 
 
@@ -197,7 +197,7 @@ class S3Remote:
         check_key(key)
         data_dir.mkdir(parents=True, exist_ok=True)
         # Over the files of the snapshot, the default options keep the old version of a file
-        # that changed without changing size, as the registry's database can (T-338).
+        # that changed without changing size, as the registry's database can (T-340).
         return self._sync(
             f"s3://{self.bucket}/", f"{data_dir}/", key, data_dir, "--exact-timestamps"
         )

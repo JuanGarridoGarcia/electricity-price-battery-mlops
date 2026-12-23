@@ -1,4 +1,4 @@
-# T-345: the rehearsal copy (D-101) shares nothing with the real set, and the names of the real
+# T-347: the rehearsal copy (D-101) shares nothing with the real set, and the names of the real
 # set are the ones it has had since it was created. Mock provider: nothing is created.
 
 mock_provider "aws" {

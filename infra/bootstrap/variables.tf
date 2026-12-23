@@ -54,7 +54,7 @@ variable "budget_usd" {
 }
 
 # D-101: destroying and creating is rehearsed with a copy in the same account. Empty: the real
-# set, with the names it has had since the first day (test T-345).
+# set, with the names it has had since the first day (test T-347).
 variable "copy" {
   description = "Name of a rehearsal copy, for example \"rehearsal\"; empty for the real one."
   type        = string

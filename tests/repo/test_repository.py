@@ -18,7 +18,7 @@ ALLOWED: dict[str, str] = {
     # 22 Dec 2026, step 5.2 (D-080, T-276): euros per day and strategy of the test year,
     # derived and rounded to the cent; no price and nothing of REE or OMIE.
     "src/electricity_battery/public/test_year.json": "euros of the test year, no prices",
-    # 23 Dec 2026, step 7.2 (D-100, T-342): the text of a policy that AWS reads.
+    # 23 Dec 2026, step 7.2 (D-100, T-344): the text of a policy that AWS reads.
     "infra/fence/policy.json": "the closed list of AWS services, no data",
 }
 
