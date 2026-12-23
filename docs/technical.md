@@ -52,9 +52,9 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 5.1 Orchestrated daily flow | In progress | #34, #36, #39, #43, #47 | D-070 to D-075, D-078, D-084; E-064 to E-067, E-072 to E-074, E-079, E-080; T-239 to T-256, T-269 to T-271, T-290 (T-32, T-34, T-249, T-250, T-252, T-256 changed). The `daily` command on GitHub Actions with its state in S3, the AWS bootstrap, a clock in AWS that starts it on time, a week live. [daily.md](daily.md) |
 | 5.2 API and public dashboard | Done | #44 | D-079 to D-081; E-075 to E-078; T-272 to T-283 (T-14, T-32 changed). A static page and read-only JSON API on GitHub Pages, rebuilt by the daily flow after each slot; first published on 22 Dec 2026. [public_page.md](public_page.md) |
 | 5.3 Published image and CD | In progress | #46, #47 | D-082, D-083, D-085; E-081 to E-083; T-284 to T-289, T-291 (T-31, T-32, T-33, T-34 changed). Each merge publishes a checked image to GHCR (`sha-<7>`, `<date>-<7>`, `main`) and the daily flow runs inside it. [delivery.md](delivery.md) |
-| 6.1 Daily metrics and drift | In progress | #48 | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
-| 6.2 Dashboards and alerts | In progress | #50 | D-089 to D-093; E-089 to E-094; T-306 to T-320 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
-| 6.3 Recalibration and retraining | In progress | | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. [retraining.md](retraining.md) |
+| 6.1 Daily metrics and drift | Done | #48 | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
+| 6.2 Dashboards and alerts | Done | #50 | D-089 to D-093; E-089 to E-094, E-100; T-306 to T-320, T-337, T-338 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
+| 6.3 Recalibration and retraining | In progress | #51 | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. [retraining.md](retraining.md) |
 | 7.1 AWS design and review of money leaks | Pending | | |
 | 7.2 Infrastructure as code | Pending | | |
 | 7.3 Live public demo | Pending | | |
@@ -380,7 +380,7 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - What it says ([monitoring.md](monitoring.md)): whether the model still beats the 7-day mean in error and in euros as it did in its two years of history (D-086, D-087), and which of its inputs are unlike anything seen since 2023 (D-088). It changes no plan and moves no champion.
 - Checked on real data: the reference gives F4's figures to the cent (T-293); with the model replaced by "tomorrow like today" the 7-day mean is out in 5 days (T-298); gross faults in an input are seen 87 to 100 % of the times (T-301).
 - Errors: E-084 to E-086 (three figures about drift told wrongly to Juan and corrected the same day), E-087 (a fix that made the 7-day window miss faults, undone), E-088 (three tests wrong at first).
-- Decisions D-086 to D-088; tests T-292 to T-305 (approved by Juan on 22 December 2026). The first real evening, 22 December 2026, measured both live days in 69 seconds and warned of nothing. Done when the acceptance check, which the flow makes itself since step 6.2 (T-316), passes on a real evening.
+- Decisions D-086 to D-088; tests T-292 to T-305 (approved by Juan on 22 December 2026). The first real evening, 22 December 2026, measured both live days in 69 seconds and warned of nothing. The acceptance check, which the flow makes itself since step 6.2 (T-316), passed on the evenings of 22 and 23 December 2026.
 
 ### Step 6.2 Dashboards and alerts
 
@@ -391,7 +391,7 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Checked on the real two years: 5 warnings of the model and 3 of the band with nothing wrong; "tomorrow like today" seen in 8 days and a band half as wide in 7 (T-308); the band's limits equal those of the calibrated backtest (T-312).
 - Errors: E-089 (a day without an official forecast told as if it had one), E-090 (the calibrated history could not be put together, before commit), E-091 (failures that change nothing marked the run as failed), E-092 (the made-up half of T-308, before commit), E-093 (the first version of D-092, before commit), E-094 (the CI cut the tests at its limit).
 - `make test` shares the tests among four processes (D-093): 10 minutes in the CI against more than 15 one after another.
-- Decisions D-089 to D-093; tests T-306 to T-320 (approved by Juan on 22 December 2026). Done when the first real evening passes T-317.
+- Decisions D-089 to D-093; tests T-306 to T-320 (approved by Juan on 22 December 2026). The first whole evening with it, 23 December 2026, passed T-317: the three live days watched, the page published and no warning.
 
 ### Step 6.3 Recalibration and retraining
 

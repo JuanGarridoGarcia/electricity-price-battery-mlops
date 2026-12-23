@@ -36,6 +36,7 @@ The strategies: `used` (the plan the battery used), `mean7`, `fixed_rule`, `naiv
 - Before anything is published, a check refuses the site if it holds a secret of the environment, an AWS account number, an ARN, the bucket, an AWS key or a GitHub token, a field not on the list, a file other than HTML, JSON, CSS or JS, a resource loaded from another site, or a page over its size; the folder is then removed (T-277, T-279, T-283).
 - It refuses a state without any run of the flow (a state that was never pulled), so an empty page never replaces the published one; `--allow-empty` builds anyway, for a local preview.
 - In the daily workflow, each slot job builds and uploads the site after its run, also after a run with problems; the job `publish` deploys it to GitHub Pages (T-280). The state is already in S3 by then, so a failed publication loses nothing and the next slot publishes again.
+- A run that had nothing left to do (D-092) has no clean table: the site then builds it from the raw tables, in seconds, so the real prices stay on the page. If they cannot be read, the rest is published and the run's log says so (T-337, T-338, E-100).
 - To preview locally: `DATA_DIR=... uv run electricity-battery site build --out _site` and open `_site/index.html`.
 - The test year's file is made once from step 4.5's results: `electricity-battery site test-year --days DATA_DIR/decision/final/test_official/days.parquet`.
 

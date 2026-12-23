@@ -16,11 +16,14 @@ from typing import Any
 import polars as pl
 import pytest
 
+from electricity_battery.clean.table import build_clean, clean_path
 from electricity_battery.cli import main as cli_main
+from electricity_battery.ingest.tables import OMIE_PRICES, RawStore
 from electricity_battery.live.state import LiveStore
 from electricity_battery.public import build, charts, content
 from electricity_battery.public import test_year as years
 from tests.unit import site_samples as ss
+from tests.unit.quality_samples import omie_rows, price_at
 
 FIRST = ss.FIRST
 API = "api/v1"
@@ -511,3 +514,75 @@ def test_pages_stay_small(tmp_path: Path) -> None:
     assert build.check(folder, []) == [
         f"index.html: {build.INDEX_BUDGET + 1} bytes, over {build.INDEX_BUDGET}"
     ]
+
+
+# ---------------------------------------------------------------- T-337, T-338
+
+
+def pulled_state(tmp_path: Path, layout: ss.Layout) -> RawStore:
+    """The state as a run pulls it from S3: the flow's results and the raw tables, without
+    the clean table (`live/remote.py`, AREAS)."""
+    data = tmp_path / "data"
+    ss.make_state(data, layout)
+    store = RawStore(data)
+    evaluated = sorted(layout.all_days())[: layout.evaluated]
+    store.replace_all({OMIE_PRICES.name: pl.concat([omie_rows(d) for d in evaluated])})
+    assert not clean_path(store).exists()
+    return store
+
+
+# T-337
+def test_t337_a_run_with_nothing_left_to_do_keeps_the_real_prices_on_the_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = ss.Layout(days=4, evaluated=3)
+    store = pulled_state(tmp_path, layout)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    spare, normal = tmp_path / "spare", tmp_path / "normal"
+    # The spare run: its evening was done, so nobody built the clean table.
+    assert cli_main(["site", "build", "--out", str(spare)]) == 0
+    # A normal run built it before its page.
+    clean_path(store).unlink()
+    build_clean(store)
+    assert cli_main(["site", "build", "--out", str(normal)]) == 0
+    assert fingerprints(spare) == fingerprints(normal)
+    for i, day in enumerate(sorted(layout.all_days())):
+        shown = read_json(spare, f"{API}/days/{day.isoformat()}.json")["periods"]["price"]
+        if i < layout.evaluated:
+            real = [price_at(s) for s in omie_rows(day)["delivery_start"]]
+            assert len(shown) == 96
+            assert shown == pytest.approx(real, abs=0.01)
+        else:
+            assert shown == [None] * 96
+
+
+# T-338
+@pytest.mark.parametrize("trouble", ["damaged", "missing"])
+def test_t338_the_page_is_published_even_without_the_real_prices(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    trouble: str,
+) -> None:
+    layout = ss.Layout(days=4, evaluated=3)
+    store = pulled_state(tmp_path, layout)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    whole, partial = tmp_path / "whole", tmp_path / "partial"
+    assert cli_main(["site", "build", "--out", str(whole)]) == 0
+    assert "without the real prices" not in capsys.readouterr().err
+    clean_path(store).unlink()
+    raw = store.partition(OMIE_PRICES, FIRST.year)
+    if trouble == "damaged":
+        raw.write_bytes(b"not a table")
+    else:
+        raw.unlink()
+    assert cli_main(["site", "build", "--out", str(partial)]) == 0
+    assert "site: published without the real prices" in capsys.readouterr().err
+    assert set(fingerprints(partial)) == set(fingerprints(whole))
+    assert read_json(partial, f"{API}/euros.json") == read_json(whole, f"{API}/euros.json")
+    for day in layout.all_days():
+        name = f"{API}/days/{day.isoformat()}.json"
+        full, without = read_json(whole, name), read_json(partial, name)
+        assert without["periods"].pop("price") == [None] * 96
+        full["periods"].pop("price")
+        assert without == full  # the plan, the forecast and the euros are all there

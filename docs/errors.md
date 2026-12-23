@@ -109,6 +109,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-097](#e-097) | 2026-12-23 | 2.4 | France's decision was shown to Juan with a number another thread had already used | Fixed |
 | [E-098](#e-098) | 2026-12-23 | 2.4 | Two LightGBM backtests at once slowed everything down, and a restart of the machine stopped them | Fixed |
 | [E-099](#e-099) | 2026-12-23 | 2.4 | Two tests written before France was a group failed when it became one | Fixed |
+| [E-100](#e-100) | 2026-12-23 | 6.2 | The spare evening run published the page without the real prices | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1114,3 +1115,15 @@ Date: 2026-12-23 · Step: 2.4 · Status: Fixed
 - **Cause**: both tests were right when written and named France as what did not exist yet. I added the group without looking for the places that relied on its absence; only the French tests had been run.
 - **Fix**: `GROUP_SOURCES` says that France comes from ENTSO-E and OMIE, so a French input in a champion would make a failure of ENTSO-E warn at once, as D-092 planned. T-84 leaves France out of the base model and tests the unknown group with a made-up name; T-319 checks the French input and the unknown origin with a made-up input. The approved meaning of both tests is the same.
 - **Prevention**: before adding to the catalogue, search the tests and the code for the name being added (here `france`), not only for the code being changed.
+
+<a id="e-100"></a>
+## E-100. The spare evening run published the page without the real prices
+
+Date: 2026-12-23 · Step: 6.2 · Status: Fixed
+
+- **Symptom**: the public page and its API showed no real price of any live day (`price` empty in `days/2026-12-23.json` and `days/2026-12-24.json`). The euros, the plans and the forecasts were right. The clock's evening run published the prices at 16:15 and GitHub's spare run replaced the page three minutes later. Found by hand, while answering why 24 December had earned so little.
+- **Cause**: since D-092 a spare evening run stops before downloading when the work is done, but it still publishes. The real prices come from the clean table, which each run builds again and never saves in S3, so that run had none; the page took a missing table as "no prices" and said nothing.
+- **Why it was not seen**: the tests of step 6.2 checked what the spare run repeats, not the page that comes after. The check of the first whole evening (T-317) looked at the monitoring page and the warnings, and passed with the prices missing.
+- **Fix**: when there is no clean table, the site builds it from the raw tables, which every run pulls (3 seconds). If it cannot, the rest of the page is published and the run's log says so (T-337, T-338). A first idea, that the spare run publishes nothing, was dropped at Juan's request: the page must be updated in every run, and a spare run also repairs a publication that failed.
+- **Then**: the first CI run of the fix failed in T-17. I had marked T-317 as passed after a check by hand, and T-17 asks every written row to name its test function. Only the tests of the page and of `tests/repo` had been run, and T-17 is in `tests/unit`. T-317 is now a network test that reads the published page. Its first version looked for the names of the warnings on the page, which only says "not enough days yet" until something can be judged; the test was corrected.
+- **Prevention**: a run that skips work is tested by what it leaves published, not only by what it does not do. After any change to docs/tests.md, T-17 is run before the commit.
