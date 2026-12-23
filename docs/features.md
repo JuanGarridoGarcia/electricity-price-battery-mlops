@@ -15,7 +15,7 @@ How it is built:
 
 Keys: `decision_day`, `plan`, `decision_at` (UTC), `delivery_day`, `delivery_start` (UTC), `resolution_min`. Control, not a feature: `price_source_lag1` says where the prices of D came from (`omie`; `esios` when OMIE was missing, D-014; empty when neither was there).
 
-Groups are switched on and off together, to measure in euros what each one adds (ablation, D-012). The base model uses every group but `portugal`; `columns(plan, groups)` gives the columns of a model, and a model of the fallback plan never asks for the forecasts of the delivery day.
+Groups are switched on and off together, to measure in euros what each one adds (ablation, D-012). The base model uses every group but `portugal` and `france` (France's ablation: D-097, [france.md](france.md)); `columns(plan, groups)` gives the columns of a model, and a model of the fallback plan never asks for the forecasts of the delivery day.
 
 | Feature | Group | Plans | Formula | Known from |
 |---|---|---|---|---|
@@ -55,6 +55,13 @@ Groups are switched on and off together, to measure in euros what each one adds 
 | `price_pt_lag1` | portugal | fallback, official | Portuguese price of the same period on D | 15:30 on D - 1 |
 | `spread_es_pt_lag1_mean` | portugal | fallback, official | mean of Spain minus Portugal over D | 15:30 on D - 1 |
 | `spread_es_pt_lag1_periods` | portugal | fallback, official | periods of D where Spain and Portugal differ | 15:30 on D - 1 |
+| `fr_price_lag1` | france | fallback, official | French price of the same period on D | 18:00 on D - 1 (D-076) |
+| `fr_price_lag1_mean` | france | fallback, official | time-weighted mean French price of D | 18:00 on D - 1 (D-076) |
+| `spread_es_fr_lag1_mean` | france | fallback, official | mean of Spain minus France over the periods of D | 18:00 on D - 1 (D-076) |
+| `coupled_es_fr_lag1` | france | fallback, official | share of the periods of D where Spain and France had the same price | 18:00 on D - 1 (D-076) |
+| `capacity_fr_es` | france | fallback, official | capacity offered from France to Spain, hour of the period (the forecast capacity when the offered one is not known yet) | offered 11:00 on D, forecast 08:00 on D (D-076) |
+| `capacity_es_fr` | france | fallback, official | capacity offered from Spain to France, hour of the period (the forecast capacity when the offered one is not known yet) | offered 11:00 on D, forecast 08:00 on D (D-076) |
+| `fr_nuclear_lag2_mean` | france | fallback, official | mean French nuclear generation of D - 1 (MW) | two hours after each period (D-076) |
 
 ## Empty values
 
@@ -62,6 +69,7 @@ A missing input leaves its features empty, never zero, and the row stays (test T
 
 - The forecasts of the delivery day (`demand_fc` to `residual_fc_max`) are empty in every fallback row: REE publishes them at about 10:50 (D-031).
 - Without OMIE's prices of D, ESIOS's are used and `price_source_lag1` says `esios`; Portugal has no fallback, so its features stay empty.
+- France: a day without its French price leaves its four price features empty (the Spanish ones stay); without yesterday's nuclear generation, `fr_nuclear_lag2_mean` is empty. The offered border capacity falls back to the forecast one (D-076), as in the daily run (`border_capacity`).
 - Gas: the last price known in the 17 days before, with its age in days; empty if there is none. `gas_change_7d` is empty when the price 7 delivery days before is missing.
 
 ## Not features
@@ -71,7 +79,7 @@ A missing input leaves its features empty, never zero, and the row stays (test T
 - **MIBGAS's reference price**: it is only in the workbook of a closed year, not available on the decision day (D-032).
 - **REE's rolling forecasts** (indicators 460, 541, 542): REE overwrites them, so their history is not what was known at the time (D-032).
 - **Weather**: left out by D-012; REE's forecasts carry it.
-- **France**: comes later, once the hours ENTSO-E publishes its data are measured.
+- **France's forecasts for the delivery day** (wind, solar, generation): ENTSO-E publishes them in the afternoon of D (13:15 to 17:40, measured), after both plans (D-076). France's demand forecast for the delivery day has no history that can be trusted (D-077). France enters with the prices of D, the border capacity of the delivery day and yesterday's nuclear generation, in its own group.
 
 ## Holidays
 

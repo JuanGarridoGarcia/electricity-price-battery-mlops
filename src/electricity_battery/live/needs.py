@@ -20,6 +20,7 @@ GROUP_SOURCES: dict[str, tuple[str, ...]] = {
     "ree_forecasts": ("esios",),
     "gas": ("mibgas",),
     "portugal": ("omie",),
+    "france": ("entsoe", "omie"),  # off in the base models (D-097)
 }
 ALWAYS = frozenset({"omie"})  # the prices that pay the battery, whatever the model reads
 GROUPS = {f.name: f.group for f in FEATURES}

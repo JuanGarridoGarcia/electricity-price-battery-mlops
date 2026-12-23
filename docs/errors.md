@@ -106,6 +106,9 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-094](#e-094) | 2026-12-22 | 6.2 | The CI cut the tests at its 15 minutes, and two figures told to Juan were wrong | Fixed |
 | [E-095](#e-095) | 2026-12-22 | 6.3 | The network was measured with two years and a half of history missing | Fixed |
 | [E-096](#e-096) | 2026-12-22 | 6.3 | D-044 said that every model recomputes the quarter-hour profile every day | Fixed |
+| [E-097](#e-097) | 2026-12-23 | 2.4 | France's decision was shown to Juan with a number another thread had already used | Fixed |
+| [E-098](#e-098) | 2026-12-23 | 2.4 | Two LightGBM backtests at once slowed everything down, and a restart of the machine stopped them | Fixed |
+| [E-099](#e-099) | 2026-12-23 | 2.4 | Two tests written before France was a group failed when it became one | Fixed |
 | [E-100](#e-100) | 2026-12-23 | 7.1 | The cost of AWS left out the reads, which grow every day | Open |
 | [E-101](#e-101) | 2026-12-23 | 7.2 | Any failure to read the bucket was taken for "there is no set yet" | Fixed |
 
@@ -1082,6 +1085,37 @@ Date: 2026-12-22 · Step: 6.3 · Status: Fixed
 - **Cause**: the profile is fitted with the model. LEAR is fitted every day, but LightGBM and the network every 7, so two of the three members carry a profile up to 6 days old. D-044 was written before the weekly refit was decided (D-047) and nobody went back to its text.
 - **Fix**: a correction in D-044. The published results are right, because the runs and the daily flow both work this way. Recomputing it every day in all of them is one of the candidates of D-096.
 - **Prevention**: T-326 holds the comparison between the champion's profile and one recomputed every day, so the difference is written down and measured.
+
+<a id="e-097"></a>
+## E-097. France's decision was shown to Juan with a number another thread had already used
+
+Date: 2026-12-23 · Step: 2.4 · Status: Fixed
+
+- **Symptom**: the message and the card of the decision on how far to take France (this log's D-097) called it D-097, but the thread of phase F7 had already used D-097 to D-100 with Juan, on a branch that merges after 29 December. The coordinator pointed it out.
+- **Cause**: I took the next number from main without looking at the numbers other threads were using in their conversations with Juan.
+- **Fix**: the message was corrected at once and the decision was called D-101 in the chat until a PR merged. In this log the numbers follow main, as the rule of numbering by merge order asks (T-36): the thread that merges later renumbers.
+- **Prevention**: before presenting a decision, ask which numbers are in use in open threads, not only in main.
+
+<a id="e-098"></a>
+## E-098. Two LightGBM backtests at once slowed everything down, and a restart of the machine stopped them
+
+Date: 2026-12-23 · Step: 2.4 · Status: Fixed
+
+- **Symptom**: the two LightGBM runs of the official plan (with and without France), started together with LEAR and the new tests, spent 50 minutes on a leak audit that takes about one; the new tests ran out of time twice. The cloud machine then restarted and stopped them all, so about an hour of computing was lost.
+- **Cause**: each LightGBM run uses the four cores of the machine (`THREADS = 4`). Two of them, plus the rest, asked for far more threads than there are cores, and they slowed each other down.
+- **Fix**: the runs went again, one LightGBM at a time (13 minutes each), and the networks two at a time, which step 6.3 had found to be the most that fits. Every run saves its days as it goes, so a restart costs at most the day in progress.
+- **Prevention**: long runs go through a script that runs them in order, kept with the results in the project folder.
+
+<a id="e-099"></a>
+## E-099. Two tests written before France was a group failed when it became one
+
+Date: 2026-12-23 · Step: 2.4 · Status: Fixed
+
+- **Symptom**: the whole suite, run before the commit, failed in two tests: T-84 expected the base groups to be all but Portugal, and used `france` as the example of a group that does not exist; T-319 found a group, `france`, with no sources in `live/needs.py`, and used a French input as the example of an input of unknown origin.
+- **Then**: the next run failed once more, in the catalogue check: two French tests added to raise the coverage of the new command were not listed in docs/tests.md. Listed.
+- **Cause**: both tests were right when written and named France as what did not exist yet. I added the group without looking for the places that relied on its absence; only the French tests had been run.
+- **Fix**: `GROUP_SOURCES` says that France comes from ENTSO-E and OMIE, so a French input in a champion would make a failure of ENTSO-E warn at once, as D-092 planned. T-84 leaves France out of the base model and tests the unknown group with a made-up name; T-319 checks the French input and the unknown origin with a made-up input. The approved meaning of both tests is the same.
+- **Prevention**: before adding to the catalogue, search the tests and the code for the name being added (here `france`), not only for the code being changed.
 
 <a id="e-100"></a>
 ## E-100. The cost of AWS left out the reads, which grow every day

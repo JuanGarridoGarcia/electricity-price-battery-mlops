@@ -176,8 +176,55 @@ FEATURES = (
         "periods of D where Spain and Portugal differ",
         "15:30 on D - 1",
     ),
+    # France (ENTSO-E): off in the base model, for the ablation. Only what is known at the
+    # plan's hour (D-076): the French forecasts for the delivery day come in the afternoon
+    # and the French demand forecast has no history (D-077), so neither is here.
+    Feature(
+        "fr_price_lag1",
+        "france",
+        "French price of the same period on D",
+        "18:00 on D - 1 (D-076)",
+    ),
+    Feature(
+        "fr_price_lag1_mean",
+        "france",
+        "time-weighted mean French price of D",
+        "18:00 on D - 1 (D-076)",
+    ),
+    Feature(
+        "spread_es_fr_lag1_mean",
+        "france",
+        "mean of Spain minus France over the periods of D",
+        "18:00 on D - 1 (D-076)",
+    ),
+    Feature(
+        "coupled_es_fr_lag1",
+        "france",
+        "share of the periods of D where Spain and France had the same price",
+        "18:00 on D - 1 (D-076)",
+    ),
+    Feature(
+        "capacity_fr_es",
+        "france",
+        "capacity offered from France to Spain, hour of the period (the forecast capacity "
+        "when the offered one is not known yet)",
+        "offered 11:00 on D, forecast 08:00 on D (D-076)",
+    ),
+    Feature(
+        "capacity_es_fr",
+        "france",
+        "capacity offered from Spain to France, hour of the period (the forecast capacity "
+        "when the offered one is not known yet)",
+        "offered 11:00 on D, forecast 08:00 on D (D-076)",
+    ),
+    Feature(
+        "fr_nuclear_lag2_mean",
+        "france",
+        "mean French nuclear generation of D - 1 (MW)",
+        "two hours after each period (D-076)",
+    ),
 )
-GROUPS = ("calendar", "prices_es", "ree_forecasts", "gas", "regime", "portugal")
+GROUPS = ("calendar", "prices_es", "ree_forecasts", "gas", "regime", "portugal", "france")
 BASE_GROUPS = ("calendar", "prices_es", "ree_forecasts", "gas", "regime")
 KEYS = ("decision_day", "plan", "decision_at", "delivery_day", "delivery_start", "resolution_min")
 CONTROLS = ("price_source_lag1",)  # omie, esios (the fallback) or null: not a feature
