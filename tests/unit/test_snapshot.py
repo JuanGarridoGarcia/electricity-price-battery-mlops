@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from electricity_battery.live import daily, remote, snapshot
+from electricity_battery.live import acceptance, daily, remote, snapshot
 from electricity_battery.live.state import LiveStore
 from electricity_battery.registry import store
 from tests.unit import live_samples as ls
@@ -334,6 +334,7 @@ def test_a_day_without_a_snapshot_becomes_a_problem(tmp_path: Path) -> None:
 
 
 # T-340, T-341
+# T-343
 def test_a_whole_day_is_the_same_with_the_snapshot_and_without_it(tmp_path: Path) -> None:
     def run_at(name: str, moment: tuple[Any, int, int], copy: Path) -> dict[str, Any]:
         clock = ls.FakeClock(ls.madrid(*moment))
@@ -364,3 +365,10 @@ def test_a_whole_day_is_the_same_with_the_snapshot_and_without_it(tmp_path: Path
         assert plans[0] is not None
         assert plans[1] is not None
         assert plans[0].rows.equals(plans[1].rows)
+    # The acceptance of the snapshot reads these same records (T-343).
+    runs = acceptance.read_runs(copy)
+    assert [run["snapshot"]["opened"] for run in runs] == [False, True]
+    seen = acceptance.check_snapshot(runs, D, days=2)
+    assert seen.accepted, seen.lines
+    assert "outside" in seen.lines[0]
+    assert "outside" not in seen.lines[1]

@@ -81,13 +81,12 @@ cd electricity-price-battery-mlops/infra/fence
 ./fence.sh off <project account id>      # the way back, in seconds
 ```
 
-To check it (T-346), in CloudShell **of the project's account**: asking for a server as a dry run, which creates nothing, must be refused by the policy, and the next run of the flow must end well.
+To check it (T-346), in CloudShell **of the project's account**, after the next run of the flow: asking for a server as a dry run, which creates nothing, must be refused, and that run must have ended well. `--since` is when the list was set.
 
 ```bash
-aws ec2 run-instances --dry-run --region eu-north-1 --instance-type t3.nano --image-id resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+cd electricity-price-battery-mlops/infra/bootstrap
+./accept.sh fence --state s3://electricity-battery-state-<account id> --since 2026-12-29T18:00+01:00
 ```
-
-The answer must say `UnauthorizedOperation`; without the list it says `DryRunOperation`.
 
 ## 6. Destroying and creating again (D-101, new)
 
@@ -107,9 +106,19 @@ If a destruction stops half-way, what is left stays written in a file of that fo
 
 The rehearsal (T-350), with the real set untouched before and after (`terraform plan` proposes nothing):
 
-1. `./bootstrap.sh <address> rehearsal`.
-2. `aws s3 sync s3://electricity-battery-state-<account id>/ s3://electricity-battery-rehearsal-state-<account id>/ --exclude "terraform/*"`.
-3. Read the copy as the flow does, without running a slot: the state it opens must be the real one.
-4. `./destroy.sh electricity-battery-rehearsal <address>`: it must end with "Nothing left".
+`./rehearse.sh <address>`, right after a run of the flow, does it whole: it checks that the real set needs no change, creates the copy, gives it the state, reads it with the flow's own code (`accept.sh state`: the same files, byte for byte, and a registry of models that opens), destroys it, sweeps, and checks the real set again. Nothing of a slot runs. If a step fails, the copy is destroyed all the same and the failure is named at the end.
 
 On 23 December 2026 the whole cycle was run against a simulated AWS (moto) with the real programs: updating today's set to this version adds and destroys nothing, the copy creates 26 resources, destroying it leaves none, and the real set stays as it was.
+
+## 7. Accepting phase F7
+
+Each check is a command, tested without an account (T-343, T-346, T-350, T-352), that ends with "accepted" or says what is missing. In CloudShell of the project's account, from `infra/bootstrap`:
+
+| Command | When | Accepted if |
+|---|---|---|
+| `./accept.sh snapshot --state s3://electricity-battery-state-<account id>` | After three whole days with the snapshot | Every day has runs that start from it, copy under 500 files one by one and bring the state in under 60 s; one run may be outside |
+| `./accept.sh fence --state s3://electricity-battery-state-<account id> --since <when it was set>` | After the first run with the list | A server is refused and that run had no problem |
+| `./rehearse.sh <address>` | Right after a run | The rehearsal of section 6, whole |
+| `./accept.sh cost --since <day everything was applied>` | From the 9th of the month after | Under 0.10 $ a month before credits; up to 0.25 $ with `--reason "..."`; never above |
+
+The cost is what the budget counts since the first of the month, which is free to read (Cost Explorer charges a cent for each question). `accept.sh` puts the project's Python and the package, without its libraries, in `/tmp`, because CloudShell's home holds 1 GB.

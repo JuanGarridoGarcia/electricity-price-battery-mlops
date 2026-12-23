@@ -411,5 +411,6 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Closed list of services (D-100): `infra/fence`, a service control policy and the command that sets and removes it from the management account.
 - Creating and destroying (D-101): `infra/bootstrap` with `bootstrap.sh`, `destroy.sh` and `sweep.sh`; the variable `copy` gives every name of a rehearsal copy.
 - Checked against a simulated AWS with the real programs (AWS command line, Terraform): 4,601 files copied one by one become 2; the set in use is updated without replacing anything; a copy is created, destroyed and swept without a trace.
+- Acceptance: `live/acceptance.py`, only with Python's own library so that it runs in CloudShell (`accept.sh`), and `rehearse.sh` for the rehearsal of D-101.
 - Errors: E-101 (the reads were left out of the cost), E-102 (a failed read taken for "no set yet", before commit).
-- Decisions D-098 to D-101; tests T-339 to T-352 (approved by Juan on 23 December 2026). Nothing is applied until T-256 and T-327 have passed; then T-343, T-346, T-350 and T-352 are checked in the account.
+- Decisions D-098 to D-101; tests T-339 to T-352 (approved by Juan on 23 December 2026). Nothing is applied until T-256 and T-327 have passed; then the commands of T-343, T-346, T-350 and T-352 are run on the account ([aws.md](aws.md#7-accepting-phase-f7)).

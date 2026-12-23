@@ -66,7 +66,7 @@ echo "This destroys everything of ${name} in account ${account}, its data includ
 if [[ -z "$copy" ]]; then
   echo "THIS IS THE LIVE SYSTEM: no plan will be made until it is created and seeded again."
 fi
-read -r -p "Type its exact name to go on: " answer
+read -r -p "Type its exact name to go on: " answer || true  # no answer is not the name
 if [[ "$answer" != "$name" ]]; then
   echo "Stopped: nothing was deleted. The backup stays in ${backup}."
   exit 1

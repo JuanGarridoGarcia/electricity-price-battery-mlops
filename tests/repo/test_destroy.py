@@ -1,10 +1,11 @@
-"""T-348, T-349: destroying a set of the project in AWS (infra/bootstrap/destroy.sh and
-sweep.sh, D-101), against an `aws` and a `terraform` made for the test: a folder is the bucket
-and every call is written down. No AWS account is needed."""
+"""T-348 to T-350: destroying a set of the project in AWS and rehearsing it (infra/bootstrap:
+destroy.sh, sweep.sh and rehearse.sh, D-101), against an `aws` and a `terraform` made for the
+test: a folder is the bucket and every call is written down. No AWS account is needed."""
 
 import json
 import os
 import re
+import shutil
 import subprocess
 import tarfile
 from dataclasses import dataclass
@@ -40,6 +41,12 @@ elif args[:2] == ["s3api", "head-object"]:
 elif args[:2] == ["s3", "sync"]:
     if os.environ.get("LOSE") == "all":
         sys.exit("fatal error: the connection was closed")
+    if args[3].startswith("s3://"):  # from the real set to the copy
+        if os.environ.get("BROKEN") == "copy":
+            sys.exit("fatal error: the connection was closed")
+        skip = shutil.ignore_patterns(args[args.index("--exclude") + 1].split("/")[0])
+        shutil.copytree(folder(args[2]), folder(args[3]), dirs_exist_ok=True, ignore=skip)
+        sys.exit()
     shutil.copytree(folder(args[2]), args[3], dirs_exist_ok=True)
     kept = pathlib.Path(args[3], "live", "registry.json")
     if os.environ.get("LOSE") == "file":
@@ -62,6 +69,19 @@ TERRAFORM = """#!/usr/bin/env bash
 if [[ "$1" == version ]]; then echo '{ "terraform_version": "1.17.3" }'; exit; fi
 echo "terraform $*" >> "$CALLS"
 if [[ "$1" == "${TERRAFORM_FAILS:-}" ]]; then exit 1; fi
+if [[ "$1" == plan && "$*" == *-detailed-exitcode* ]]; then
+  seen="$(grep -c -- -detailed-exitcode "$CALLS")"
+  if [[ "$seen" == "${CHANGES_IN_PLAN:-}" ]]; then exit 2; fi
+fi
+if [[ "$1" == init && "$*" =~ -migrate-state.*bucket=([a-z0-9-]+) ]]; then
+  mkdir -p "$CLOUD/${BASH_REMATCH[1]}/terraform"
+  echo '{"version": 4}' > "$CLOUD/${BASH_REMATCH[1]}/terraform/bootstrap.tfstate"
+fi
+"""
+# The `accept.sh` of the test: what the real one checks is in tests/unit/test_acceptance.py.
+ACCEPT = """#!/usr/bin/env bash
+echo "accept $*" >> "$CALLS"
+exit "${ACCEPT_CODE:-0}"
 """
 
 
@@ -196,6 +216,7 @@ def test_t348_a_copy_that_cannot_be_written_deletes_nothing(cloud: Cloud) -> Non
 def test_t348_only_the_exact_name_goes_on(cloud: Cloud, typed: str) -> None:
     done = cloud.run("destroy.sh", COPY, ADDRESS, typed=typed)
     assert done.returncode != 0
+    assert "Stopped: nothing was deleted" in done.stdout
     assert cloud.deleted() == []
     assert cloud.files(COPY) == 3
 
@@ -316,3 +337,71 @@ def test_t349_every_name_of_the_bootstrap_is_searched() -> None:
     assert {"state", "daily", "clock", "scheduler", "alerts", "monthly"} <= named
     sweep = (BOOTSTRAP / "sweep.sh").read_text()
     assert [name for name in sorted(named) if f"${{name}}-{name}" not in sweep] == []
+
+
+@pytest.fixture
+def only_real(cloud: Cloud) -> Cloud:
+    """The account as it is before the rehearsal: only the real set."""
+    shutil.rmtree(cloud.bucket(COPY))
+    (cloud.home / "bootstrap" / "accept.sh").write_text(ACCEPT)
+    return cloud
+
+
+ANSWERS = f"yes\n{COPY}\n"
+
+
+# T-350
+def test_t350_the_rehearsal_creates_reads_destroys_and_leaves_the_real_set(
+    only_real: Cloud,
+) -> None:
+    done = only_real.run("rehearse.sh", ADDRESS, typed=ANSWERS)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "The rehearsal passed" in done.stdout
+    assert only_real.files(COPY) == 0
+    assert only_real.files(REAL) == 3
+    calls = only_real.calls()
+    marks = [
+        "-detailed-exitcode",  # the real set needs no change
+        "-var copy=rehearsal",  # the copy is created
+        f"s3://{COPY}-state-{ACCOUNT}/ --exclude terraform/*",  # with the state
+        f"accept state --state s3://{COPY}-state-{ACCOUNT} --real s3://{REAL}-state-{ACCOUNT}",
+        "plan -destroy",
+        f"s3 rm s3://{COPY}-state-{ACCOUNT}/",
+        "resourcegroupstaggingapi",  # the sweep
+        "-detailed-exitcode",  # and the real set still needs none
+    ]
+    at = -1
+    for mark in marks:
+        at = next(i for i, call in enumerate(calls) if i > at and mark in call)
+    # Nothing is ever applied to the real set, nor deleted from it.
+    assert not [c for c in calls if c.startswith("aws s3 rm") and f"{REAL}-state" in c]
+    assert [c for c in calls if c.startswith("terraform apply") and c.endswith("copy=")] == []
+
+
+# T-350
+def test_t350_a_real_set_that_needs_changes_is_not_rehearsed(only_real: Cloud) -> None:
+    done = only_real.run("rehearse.sh", ADDRESS, typed=ANSWERS, CHANGES_IN_PLAN="1")
+    assert done.returncode != 0
+    assert not only_real.bucket(COPY).exists()
+    assert only_real.deleted() == []
+
+
+# T-350
+@pytest.mark.parametrize(
+    ("wrong", "said"),
+    [
+        ({"ACCEPT_CODE": "1"}, "reading the state"),
+        ({"BROKEN": "copy"}, "copying the state"),
+        ({"BROKEN": "list-topics"}, "destroying the copy"),
+        ({"CHANGES_IN_PLAN": "2"}, "the real set needs changes"),
+    ],
+)
+def test_t350_a_rehearsal_that_fails_says_why_and_still_destroys_the_copy(
+    only_real: Cloud, wrong: dict[str, str], said: str
+) -> None:
+    done = only_real.run("rehearse.sh", ADDRESS, typed=ANSWERS, **wrong)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert f"  - {said}" in done.stdout
+    assert "The rehearsal passed" not in done.stdout
+    assert only_real.files(COPY) == 0
+    assert only_real.files(REAL) == 3
