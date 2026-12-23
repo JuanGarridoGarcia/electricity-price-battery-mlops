@@ -1,7 +1,10 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  bucket = "electricity-battery-state-${data.aws_caller_identity.current.account_id}"
+  # Every name starts with this one: a copy (D-100) shares none with the real set.
+  name   = var.copy == "" ? "electricity-battery" : "electricity-battery-${var.copy}"
+  real   = var.copy == ""
+  bucket = "${local.name}-state-${data.aws_caller_identity.current.account_id}"
   # What the daily flow reads and writes (live/remote.py AREAS and live/snapshot.py); nothing else in the bucket.
   areas = ["landing/", "raw/", "quality/", "mlflow/", "live/", "snapshot/"]
   # Only the registry's old versions are deleted (D-061 cleanup, test T-251).
@@ -84,20 +87,39 @@ resource "aws_s3_bucket_policy" "state" {
 
 # No keys are stored anywhere: each run of the workflow gets a token from GitHub and trades
 # it for credentials of one hour or three (D-070).
+# An account holds only one provider for GitHub: a copy reads the real one and never owns it.
 resource "aws_iam_openid_connect_provider" "github" {
+  count          = local.real ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
 }
 
+moved {
+  from = aws_iam_openid_connect_provider.github
+  to   = aws_iam_openid_connect_provider.github[0]
+}
+
+data "aws_iam_openid_connect_provider" "github" {
+  count = local.real ? 0 : 1
+  url   = "https://token.actions.githubusercontent.com"
+}
+
+locals {
+  github = one(concat(
+    aws_iam_openid_connect_provider.github[*].arn,
+    data.aws_iam_openid_connect_provider.github[*].arn,
+  ))
+}
+
 resource "aws_iam_role" "daily" {
-  name = "electricity-battery-daily"
+  name = "${local.name}-daily"
   # The morning job may last 150 minutes (T-34): its credentials must outlive it.
   max_session_duration = 4 * 3600
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
+      Principal = { Federated = local.github }
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
@@ -148,7 +170,7 @@ resource "aws_iam_role_policy" "daily" {
 
 # Counted before credits, so a cost shows even while credits pay it (D-075).
 resource "aws_budgets_budget" "monthly" {
-  name         = "electricity-battery-monthly"
+  name         = "${local.name}-monthly"
   budget_type  = "COST"
   limit_amount = format("%.2f", var.budget_usd)
   limit_unit   = "USD"

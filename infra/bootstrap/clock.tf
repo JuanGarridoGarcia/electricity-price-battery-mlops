@@ -8,8 +8,8 @@
 # (docs/daily.md): its value never passes through Terraform, so it is not in the state.
 
 locals {
-  clock_name      = "electricity-battery-clock"
-  token_parameter = "/electricity-battery/github-token"
+  clock_name      = "${local.name}-clock"
+  token_parameter = "/${local.name}/github-token"
   # The slot hours of the daily flow (D-073), in Madrid time: test T-270 checks them
   # against the slots of src/electricity_battery/live/slots.py.
   clock_schedules = {
@@ -106,7 +106,7 @@ resource "aws_lambda_function_event_invoke_config" "clock" {
 }
 
 resource "aws_iam_role" "scheduler" {
-  name = "electricity-battery-scheduler"
+  name = "${local.name}-scheduler"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -132,13 +132,15 @@ resource "aws_iam_role_policy" "scheduler" {
 }
 
 resource "aws_scheduler_schedule_group" "clock" {
-  name = "electricity-battery"
+  name = local.name
 }
 
 resource "aws_scheduler_schedule" "clock" {
   for_each   = local.clock_schedules
   name       = each.key
   group_name = aws_scheduler_schedule_group.clock.name
+  # The clock of a copy never runs (D-100): GitHub hears only the real one.
+  state = local.real ? "ENABLED" : "DISABLED"
 
   schedule_expression          = each.value.cron
   schedule_expression_timezone = "Europe/Madrid"
@@ -165,7 +167,7 @@ resource "aws_scheduler_schedule" "clock" {
 # An email to the address of the budget when the function fails (a revoked or expired token,
 # GitHub refusing) or the scheduler gives up on it. AWS asks to confirm the subscription once.
 resource "aws_sns_topic" "alerts" {
-  name = "electricity-battery-alerts"
+  name = "${local.name}-alerts"
 }
 
 resource "aws_sns_topic_subscription" "alerts" {
@@ -175,7 +177,7 @@ resource "aws_sns_topic_subscription" "alerts" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "clock_failed" {
-  alarm_name          = "electricity-battery-clock-failed"
+  alarm_name          = "${local.name}-clock-failed"
   alarm_description   = "The clock could not ask GitHub to run the daily flow (D-078): see the log /aws/lambda/${local.clock_name}."
   namespace           = "AWS/Lambda"
   metric_name         = "Errors"
@@ -190,7 +192,7 @@ resource "aws_cloudwatch_metric_alarm" "clock_failed" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "clock_dropped" {
-  alarm_name          = "electricity-battery-clock-dropped"
+  alarm_name          = "${local.name}-clock-dropped"
   alarm_description   = "The scheduler gave up starting the clock (D-078)."
   namespace           = "AWS/Scheduler"
   metric_name         = "InvocationDroppedCount"

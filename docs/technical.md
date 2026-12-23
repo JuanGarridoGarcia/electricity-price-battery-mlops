@@ -14,8 +14,9 @@ Related documents: [problem and metrics](problem.md), [reference battery](batter
 6. [F4 Decision](#6-f4-decision) (steps 4.1 to 4.5)
 7. [F5 Production](#7-f5-production) (steps 5.1 to 5.3, in progress)
 8. [F6 Monitoring](#8-f6-monitoring) (steps 6.1 to 6.3, in progress)
+9. [F7 AWS](#9-f7-aws) (steps 7.1 and 7.2, in progress)
 
-Sections for F7 and F8 are added as each phase starts.
+The section for F8 is added when the phase starts.
 
 ---
 
@@ -56,7 +57,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 6.2 Dashboards and alerts | In progress | #50 | D-089 to D-093; E-089 to E-094; T-306 to T-320 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
 | 6.3 Recalibration and retraining | In progress | | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. [retraining.md](retraining.md) |
 | 7.1 AWS design and review of money leaks | In progress | | D-097 to D-099; E-097. What runs where, every resource, the money leaks and the cost a month. [aws.md](aws.md) |
-| 7.2 Infrastructure as code | In progress | | D-100. The bootstrap of F5 exists; the copy, the destroy command and the sweep are to come |
+| 7.2 Infrastructure as code | In progress | | D-100. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-100-new) |
 | 7.3 Live public demo | Pending | | |
 | 8.1 End to end and reproducibility | Pending | | |
 | 8.2 Final documentation | Pending | | |
@@ -399,3 +400,15 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Results on validation, inside the champion: LightGBM and the network trained and tuned again outside the calendar, -0.28 EUR/day [-0.97; 0.32]; LightGBM trained every day, -0.02 [-0.30; 0.29]; the fallback plan while a warning lasts, -1.60 on 6 days. A quarter-hour profile with more weight on recent days, +1.15 [0.61; 1.84] on 61 days, which are too few to choose (D-096).
 - Errors: E-095 (the network measured with years of history missing), E-096 (D-044 said that every model recomputes the profile every day).
 - Decisions D-094 to D-096; tests T-321 to T-327 (approved by Juan on 22 December 2026). Done when a real weekly cycle is written down (T-327).
+
+## 9. F7 AWS
+
+### Steps 7.1 and 7.2 Design, money leaks and infrastructure as code
+
+- Design, resources, leaks and cost: [aws.md](aws.md). AWS keeps the state and the clock; the computing stays on GitHub Actions (D-097).
+- Snapshot of the state (D-098): `live/snapshot.py` packs the flow's areas in one compressed file, all or nothing, and refuses anything outside them; `live/daily.py` opens it before pulling and saves it after pushing. The pull compares exact dates, because a file that changes without changing its size (the registry's database) was left old with the usual options.
+- Closed list of services (D-099): `infra/fence`, a service control policy and the command that sets and removes it from the management account.
+- Creating and destroying (D-100): `infra/bootstrap` with `bootstrap.sh`, `destroy.sh` and `sweep.sh`; the variable `copy` gives every name of a rehearsal copy.
+- Checked against a simulated AWS with the real programs (AWS command line, Terraform): 4,601 files copied one by one become 2; the set in use is updated without replacing anything; a copy is created, destroyed and swept without a trace.
+- Errors: E-097 (the reads were left out of the cost), E-098 (a failed read taken for "no set yet", before commit).
+- Decisions D-097 to D-100; tests T-328 to T-341 (approved by Juan on 23 December 2026). Nothing is applied until T-256 and T-327 have passed; then T-332, T-335, T-339 and T-341 are checked in the account.

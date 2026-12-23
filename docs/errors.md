@@ -107,6 +107,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-095](#e-095) | 2026-12-22 | 6.3 | The network was measured with two years and a half of history missing | Fixed |
 | [E-096](#e-096) | 2026-12-22 | 6.3 | D-044 said that every model recomputes the quarter-hour profile every day | Fixed |
 | [E-097](#e-097) | 2026-12-23 | 7.1 | The cost of AWS left out the reads, which grow every day | Open |
+| [E-098](#e-098) | 2026-12-23 | 7.2 | Any failure to read the bucket was taken for "there is no set yet" | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1089,5 +1090,15 @@ Date: 2026-12-23 · Step: 7.1 · Status: Open
 
 - **Symptom**: found in the review of money leaks of step 7.1, although it comes from step 5.1: each run copies the whole state from S3 file by file, 4,945 files on the evening of 22 December 2026 against 4,601 two days before. At six runs a day that is about 0.36 $ a month, not the 6 cents in total that D-075 gives, and it grows: about 5.6 $ a month and 26 minutes of download in each run after a year.
 - **Cause**: the estimate of D-075 counted the size of the data and not the number of files, and S3 bills each read. The limit of T-251 looks at megabytes too, so nothing would have warned.
-- **Fix**: decided in D-098 (one compressed snapshot of the state), not applied yet.
-- **Prevention**: a limit on the number of files a run copies, and the cost measured in the account after a week with everything applied ([aws.md](aws.md#4-cost-a-month)).
+- **Fix**: one compressed snapshot of the state (D-098), written and tested (T-328 to T-331); in a simulated S3 with the real AWS command line, 2 files copied one by one instead of 4,601. Not applied yet: it closes when the live runs show it (T-332).
+- **Prevention**: a limit on the number of files a run copies (problem `pull-files`, T-331), and the cost measured in the account after a week with everything applied ([aws.md](aws.md#4-cost-a-month)).
+
+<a id="e-098"></a>
+## E-098. Any failure to read the bucket was taken for "there is no set yet"
+
+Date: 2026-12-23 · Step: 7.2 · Status: Fixed
+
+- **Symptom**: found on review while writing the scripts of D-100: with no network or no permission, `bootstrap.sh` would have gone on as in a first run, with an empty Terraform state, and tried to create the whole set again over the one that exists.
+- **Cause**: the check "is Terraform's state in the bucket?" read any error of `aws s3api head-object` as a no.
+- **Fix**: only a clear 404 is a no; anything else stops, saying what AWS answered.
+- **Prevention**: a case of T-337 for both scripts, and the same rule in the sweep, where a search that fails is not "nothing left" (T-338).

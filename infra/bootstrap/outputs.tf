@@ -12,3 +12,8 @@ output "role_arn" {
   description = "The role the workflow assumes."
   value       = aws_iam_role.daily.arn
 }
+
+output "name" {
+  description = "How every resource of this set starts, and the value of its tag `project`."
+  value       = local.name
+}

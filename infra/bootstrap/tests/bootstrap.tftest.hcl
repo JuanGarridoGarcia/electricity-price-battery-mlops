@@ -67,7 +67,7 @@ run "the_role_is_only_for_main_of_this_repository_by_its_numbers" {
   command = apply
 
   assert {
-    condition     = aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com"
+    condition     = one(aws_iam_openid_connect_provider.github).url == "https://token.actions.githubusercontent.com"
     error_message = "The login must be GitHub's OIDC."
   }
   assert {

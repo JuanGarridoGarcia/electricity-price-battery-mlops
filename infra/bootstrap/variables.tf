@@ -43,12 +43,25 @@ variable "budget_email" {
 }
 
 variable "budget_usd" {
-  description = "Monthly budget in dollars, before credits (D-075): about 6 cents are expected."
+  description = "Monthly budget in dollars, before credits (D-075): under 25 cents are expected (docs/aws.md)."
   type        = number
   default     = 1
 
   validation {
     condition     = var.budget_usd > 0 && var.budget_usd <= 5
     error_message = "The budget stays between 0 and 5 dollars a month: the project costs nothing."
+  }
+}
+
+# D-100: destroying and creating is rehearsed with a copy in the same account. Empty: the real
+# set, with the names it has had since the first day (test T-336).
+variable "copy" {
+  description = "Name of a rehearsal copy, for example \"rehearsal\"; empty for the real one."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([a-z][a-z0-9]{0,11})?$", var.copy))
+    error_message = "copy is empty or up to 12 lower-case letters and digits, starting with a letter."
   }
 }

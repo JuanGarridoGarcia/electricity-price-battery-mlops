@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BOOTSTRAP = ROOT / "infra" / "bootstrap"
 RUNS = 5  # the `run` blocks of tests/bootstrap.tftest.hcl
 CLOCK_RUNS = 3  # the `run` blocks of tests/clock.tftest.hcl (T-270)
+COPY_RUNS = 3  # the `run` blocks of tests/copy.tftest.hcl (T-336)
+AWS_DOC = ROOT / "docs" / "aws.md"
 
 
 def _terraform(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -148,3 +150,62 @@ def test_t270_the_token_never_passes_through_terraform() -> None:
     assert not re.search(r"variable\s+\"[^\"]*token", text)
     test = (BOOTSTRAP / "tests" / "clock.tftest.hcl").read_text()
     assert len(re.findall(r'^run "(\w+)"', test, flags=re.MULTILINE)) == CLOCK_RUNS
+
+
+# T-336
+@pytest.mark.skipif(shutil.which("terraform") is None, reason="terraform is not installed")
+def test_t336_a_rehearsal_copy_shares_nothing_with_the_real_set() -> None:
+    done = _terraform("init", "-backend=false", "-input=false")
+    assert done.returncode == 0, done.stdout + done.stderr
+    done = _terraform("test", "-filter=tests/copy.tftest.hcl")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert re.search(rf"\b{COPY_RUNS} passed, 0 failed\b", done.stdout), done.stdout
+
+
+# T-336
+def test_t336_every_name_comes_from_the_name_of_the_set() -> None:
+    """A name written whole would be shared by the real set and its copies."""
+    for path in sorted(BOOTSTRAP.glob("*.tf")):
+        code = re.sub(r"#.*", "", path.read_text())
+        found = re.findall(r'"[^"\n]*electricity-battery[^"\n]*"', code)
+        kept = [
+            text for text in found if "var.copy" not in text and text != '"electricity-battery"'
+        ]
+        assert kept == [], path.name
+    test = (BOOTSTRAP / "tests" / "copy.tftest.hcl").read_text()
+    assert len(re.findall(r'^run "(\w+)"', test, flags=re.MULTILINE)) == COPY_RUNS
+
+
+def terraform_resources() -> set[str]:
+    text = "\n".join(path.read_text() for path in sorted(BOOTSTRAP.glob("*.tf")))
+    return {".".join(pair) for pair in re.findall(r'^resource "(\w+)" "(\w+)"', text, re.M)}
+
+
+# T-340
+def test_t340_the_design_names_every_resource_and_no_other() -> None:
+    created = terraform_resources()
+    assert len(created) > 20
+    named = set(re.findall(r"`(aws_\w+\.\w+)`", AWS_DOC.read_text()))
+    assert created - named == set(), "created and not explained in docs/aws.md"
+    assert named - created == set(), "explained in docs/aws.md and not created"
+
+
+# T-340
+def test_t340_the_costs_add_up_to_less_than_the_budget() -> None:
+    section = AWS_DOC.read_text().split("## 4. Cost a month")[1].split("\n## ")[0]
+    rows = [
+        [cell.strip(" *") for cell in line.strip("|").split("|")]
+        for line in section.splitlines()
+        if line.startswith("|")
+    ]
+    header, parts, total = rows[0], rows[2:-1], rows[-1]
+    variable = (BOOTSTRAP / "variables.tf").read_text().split('variable "budget_usd"')[1]
+    limit = re.search(r"default\s*=\s*([\d.]+)", variable)
+    assert limit is not None
+    assert header[2:] == ["Before the snapshot", "With it", "With it, a year later"]
+    assert total[0] == "Total"
+    for column in range(2, len(header)):
+        added = sum(float(row[column]) for row in parts)
+        # Each part is rounded to a cent.
+        assert added == pytest.approx(float(total[column]), abs=0.005 * len(parts))
+        assert float(total[column]) < float(limit[1])

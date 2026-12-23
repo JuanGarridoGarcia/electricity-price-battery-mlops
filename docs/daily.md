@@ -26,10 +26,11 @@ In the private bucket `electricity-battery-state-<account id>` (eu-north-1). Eac
 | `landing/`, `raw/` | Every file downloaded (as received) and the raw tables (REE and OMIE data: never in the repository, T-14) |
 | `quality/` | Validation reports and the quarantine (D-029) |
 | `mlflow/mlflow.db`, `mlflow/artifacts/` | The model registry (D-060); a run pulls only the champion's, the challenger's and the newest version's files |
+| `snapshot/state.tar.gz` | The rest of the areas in one compressed file, made at the end of each run and opened at the start of the next (D-098). The loose files are the truth: whatever changed after the snapshot is pulled on top of it |
 | `live/` | Forecasts, plans, the plan used each day and why, the evaluations, the monitoring (`live/monitoring/`), and one JSON record per run |
 | `terraform/` | The bootstrap's own state (the workflow cannot reach it) |
 
-The clean and feature tables are rebuilt in each run. Nothing is ever deleted except old registry files. A run that pulls more than 300 MB raises a problem (S3 egress is free up to 100 GB a month; a run pulls about 100 MB). Expected cost: about 6 cents a month, inside a budget of 1 $ with email alerts (D-075).
+The clean and feature tables are rebuilt in each run. Nothing is ever deleted except old registry files. A run that pulls more than 300 MB raises a problem (S3 egress is free up to 100 GB a month; a run pulls about 100 MB), and one that copies more than 1,000 files one by one, having the snapshot, raises `pull-files`. A snapshot that is missing or broken stops nothing: the run copies the files one by one, as before, and over 24 hours without one it is a problem. Cost, about 8 cents a month inside a budget of 1 $ with email alerts (D-075): [aws.md](aws.md#4-cost-a-month).
 
 Since step 5.3 (D-082) each job runs the commands inside the image published by the CI (`main` in GHCR, or the variable `DAILY_IMAGE`), with the runner's AWS CLI lent read-only; if the image cannot be pulled it runs the code with uv and raises `image-pull` ([delivery.md](delivery.md)).
 
