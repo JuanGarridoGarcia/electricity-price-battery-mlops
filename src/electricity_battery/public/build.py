@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import sys
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import partial
@@ -21,11 +22,12 @@ from pathlib import Path
 from typing import Any
 
 import jinja2
+import polars as pl
 from markupsafe import Markup
 
 from electricity_battery import release
-from electricity_battery.clean.table import CleanError, read_clean
-from electricity_battery.ingest.tables import RawStore
+from electricity_battery.clean.table import CleanError, build_clean, read_clean
+from electricity_battery.ingest.tables import OMIE_PRICES, RawStore
 from electricity_battery.ingest.timeutil import MADRID
 from electricity_battery.live.state import LiveStore
 from electricity_battery.monitoring import notices
@@ -41,6 +43,7 @@ from electricity_battery.public.content import (
     collect,
     money,
 )
+from electricity_battery.store import StoreError
 
 REPOSITORY = "https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops"
 MARKER = ".public-site"  # a folder `build` may empty: one it wrote before
@@ -405,6 +408,24 @@ def check(folder: Path, secrets: list[str]) -> list[str]:
     return problems
 
 
+def clean_table(store: RawStore) -> pl.DataFrame | None:
+    """The clean table, with OMIE's real prices. A run that had nothing left to do (D-092)
+    pulls the raw tables and builds no clean table, so it is built here: without it the page
+    would lose the real prices of every day. None when it cannot be built: the rest of the
+    page is still published, and the reason is printed."""
+    try:
+        return read_clean(store).table
+    except CleanError:
+        pass
+    if store.read(OMIE_PRICES).is_empty():
+        return None  # a preview without data: no empty table is left behind
+    try:
+        return build_clean(store).table
+    except (CleanError, StoreError, pl.exceptions.PolarsError, OSError) as error:
+        print(f"site: no real prices, no clean table: {type(error).__name__}", file=sys.stderr)
+        return None
+
+
 def build(data_dir: Path, folder: Path, allow_empty: bool = False) -> Built:
     """Build the site from the results saved in `data_dir` and check it. Without any run of
     the flow (a state that was never pulled) nothing is built, unless `allow_empty`: an
@@ -412,11 +433,7 @@ def build(data_dir: Path, folder: Path, allow_empty: bool = False) -> Built:
     live = LiveStore(data_dir)
     if not live.runs() and not allow_empty:
         raise PublicSiteError(f"no run of the daily flow in {live.root}: nothing to publish")
-    try:
-        table = read_clean(RawStore(data_dir)).table
-    except CleanError:
-        table = None
-    site = collect(live, table, years.load())
+    site = collect(live, clean_table(RawStore(data_dir)), years.load())
     built = write_site(site, folder)
     problems = check(folder, secrets_from_environment())
     if problems:
