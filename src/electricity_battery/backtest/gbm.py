@@ -30,6 +30,7 @@ from electricity_battery.backtest import quarters
 from electricity_battery.backtest.probabilistic import COLUMNS, QUANTILES, REORDERED, column
 from electricity_battery.backtest.quarters import TARGET, QuarterProfile
 from electricity_battery.backtest.recipes import FIRST_FEATURE_DAY, Expanding, Window
+from electricity_battery.features.catalogue import BASE_GROUPS
 from electricity_battery.features.catalogue import columns as feature_columns
 
 SEED = 2026
@@ -84,15 +85,18 @@ def _official(train: pl.DataFrame) -> bool:
     return "demand_fc" in train.columns and train.get_column("demand_fc").drop_nulls().len() > 0
 
 
-def inputs_of(train: pl.DataFrame, lear_information: bool = False) -> list[str]:
+def inputs_of(
+    train: pl.DataFrame, lear_information: bool = False, extra_groups: tuple[str, ...] = ()
+) -> list[str]:
     """The base features of the plan of `train`: the official plan has REE's forecasts for
     the delivery day, the fallback plan does not (D-031). With `lear_information`, only
-    LEAR's information (test T-140)."""
+    LEAR's information (test T-140); with `extra_groups`, the base features and theirs."""
     official = _official(train)
     if lear_information:
         return [c for c in LEAR_INFORMATION if official or c not in FORECASTS_FOR_THE_DAY]
     plan = "official" if official else "fallback"
-    return [c for c in feature_columns(plan) if c not in NOT_INPUTS]
+    groups = (*BASE_GROUPS, *extra_groups)
+    return [c for c in feature_columns(plan, groups) if c not in NOT_INPUTS]
 
 
 def hourly_rows(rows: pl.DataFrame, inputs: list[str]) -> pl.DataFrame:
@@ -230,6 +234,7 @@ class Gbm:
     window: Window
     half_life: int | None = None
     lear_information: bool = False  # the ablation of step 3.4 (test T-140)
+    extra_groups: tuple[str, ...] = ()  # groups added to the base ones, for an ablation
     refit_every: int = REFIT_EVERY
     retune_every: int = RETUNE_EVERY
 
@@ -239,6 +244,8 @@ class Gbm:
             if self.lear_information
             else "base groups of step 2.4 (calendar, prices, REE forecasts, gas, regime)"
         )
+        if self.extra_groups:  # only then: the run ids of the other recipes do not change
+            features += " and " + ", ".join(self.extra_groups)
         return {
             "model": "LightGBM, quantile loss, one model per level over every hour",
             "features": features,
@@ -259,7 +266,7 @@ class Gbm:
         return {"settings": AUDIT_SETTINGS, "trees": dict.fromkeys(COLUMNS, 200)}
 
     def fit(self, train: pl.DataFrame, tuning: Mapping[str, Any] | None) -> GbmModel:
-        inputs = inputs_of(train, self.lear_information)
+        inputs = inputs_of(train, self.lear_information, self.extra_groups)
         hourly = hourly_rows(train, inputs).drop_nulls(TARGET)
         chosen = dict(tuning) if tuning is not None else tune(hourly, inputs, self.half_life)
         last: date = hourly.get_column("delivery_day").max()  # type: ignore[assignment]
@@ -295,5 +302,14 @@ def gbm_recipes() -> list[Gbm]:
             "lightgbm_from_2023_lear_information",
             Expanding(date(2023, 1, 1)),
             lear_information=True,
+        ),
+        # France: the LightGBM members of the champion (official: from 2023; fallback: from
+        # 2019, weighted) with the French group, for its ablation (extension of step 2.4).
+        Gbm("lightgbm_from_2023_france", Expanding(date(2023, 1, 1)), extra_groups=("france",)),
+        Gbm(
+            "lightgbm_from_2019_weighted_france",
+            start,
+            half_life=HALF_LIFE_DAYS,
+            extra_groups=("france",),
         ),
     ]

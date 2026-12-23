@@ -109,6 +109,7 @@ Rules (tests T-36 to T-38):
 | [D-094](#d-094) | 2026-12-22 | 6.3 | A warning does not train anything: the calendar goes on | Active |
 | [D-095](#d-095) | 2026-12-22 | 6.3 | The limits of "normal" are fixed for each recipe | Active |
 | [D-096](#d-096) | 2026-12-22 | 6.3 | The quarter-hour profile stays until a live year judges three written candidates | Active |
+| [D-097](#d-097) | 2026-12-23 | 2.4 | France as an input: measured in full, in euros, inside the champion | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1181,3 +1182,14 @@ Date: 2026-12-22 · Step: 6.3 · Status: Active
 - **Alternatives**: B, judge one candidate on the test year now (an answer in minutes, but the test year would be used a second time and to choose, against D-039 and D-069); C, change the profile now.
 - **Why**: on the 61 days, against the champion's 159.34 EUR/day: without a profile -2.20 [-4.09; -0.67]; recomputed every day +0.38 [0.03; 0.95]; with more weight on recent days +1.15 [0.61; 1.84]. The last figure is optimistic, since it was picked among eight variants (those that look more at recent days gave +0.77 to +1.31), and all come from one autumn. D-068 asks for a year of days that were not used to choose. The candidate of the year before cannot be measured on validation: there were no quarter-hours before October 2025.
 - **Consequences**: about 1 EUR/day may be left on the table until December 2027. A candidate that wins is a new recipe and goes through D-068, its shadow included. Test T-326.
+
+<a id="d-097"></a>
+## D-097. France as an input: measured in full, in euros, inside the champion
+
+Date: 2026-12-23 · Step: 2.4 · Status: Active
+
+- **Context**: with France's publication hours measured (D-076, D-077) and its history from 2015 loaded, France could enter the forecast. What is known before the plans is little: the French prices of D, the border capacity of the delivery day and yesterday's nuclear generation. France's own forecasts for the delivery day arrive in the afternoon. A first look with LightGBM on fixed settings changed the MAE by +0.07 to +0.15 EUR/MWh in the official plan, within noise. In the chat this decision was called D-101 (E-097).
+- **Decision**: A. A group `france` of 7 features in the catalogue, off in the base models like `portugal`; a LightGBM recipe with it for each plan, the same as the champion's member but for the inputs; the champion with that LightGBM swapped in, calibrated as the champion, and judged as a challenger by D-068 on validation (`make france`).
+- **Alternatives**: B, stop at the first look and write it down (no code, but fixed settings could hide a gain); C, A plus a network with France (about 9 more hours of computing for a group that LightGBM, the best at using extra inputs, did not use).
+- **Why**: only the whole measure answers in euros, and a negative answer is worth having. Result: in the official plan France costs -0.45 EUR/day [-0.72; -0.17] (MAE 11.66 against 11.54); in the fallback plan -0.15 [-0.69; 0.47], with LightGBM alone better (16.69 against 17.05 EUR/MWh) but no gain in the champion. Neither passes D-068, so the champion stays. The figures are in [france.md](france.md).
+- **Consequences**: the group and the two recipes stay, never candidates, to repeat the measure. The daily flow keeps downloading France (the offered capacity is a source of the official plan, and D-077 keeps a history of the forecasts). The French history is not uploaded to the flow's storage, since no model in production uses it. Tests T-328 to T-336.
