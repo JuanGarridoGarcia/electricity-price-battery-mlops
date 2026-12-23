@@ -119,7 +119,8 @@ def test_t85_the_real_feature_table_is_complete_and_blind_to_the_future(tmp_path
     )
 
     # Empty only where docs/features.md says so: the D+1 forecasts in every fallback row,
-    # and rarely a missing input (at most 1 row in 200 per feature).
+    # and rarely a missing input (at most 1 row in 200 per feature; 1 in 100 for France, whose
+    # history has more gaps and whose group is off in the base models, as in T-335).
     official_only = [f.name for f in FEATURES if f.plans == ("official",)]
     fallback = frame.filter(pl.col("plan") == "fallback")
     assert fallback.select(official_only).null_count().row(0) == (fallback.height,) * len(
@@ -127,7 +128,8 @@ def test_t85_the_real_feature_table_is_complete_and_blind_to_the_future(tmp_path
     )
     for f in FEATURES:
         rows = frame if f.name not in official_only else frame.filter(pl.col("plan") == "official")
-        assert rows[f.name].null_count() <= rows.height // 200, f.name
+        share = 100 if f.group == "france" else 200
+        assert rows[f.name].null_count() <= rows.height // share, f.name
         if rows[f.name].dtype.is_float():
             assert not rows[f.name].is_nan().any(), f.name
 

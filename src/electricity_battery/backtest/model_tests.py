@@ -54,7 +54,7 @@ ALL = "all days"
 FAMILIES = ("lear", "lightgbm", "mlp")
 NAIVE = "naive_daily"
 NAIVE_QUANTILES = "naive_quantiles"
-# The ablations (step 3.4 and France, D-101), calibrated copies and the refit policies of
+# The ablations (step 3.4 and France, D-097), calibrated copies and the refit policies of
 # step 3.7 (a pace, not a model).
 NOT_A_CANDIDATE = ("_lear_information", "_france", "_calibrated_", "_refit")
 CALENDAR = ("delivery_start", "weekend", "holiday_national")

@@ -1,11 +1,11 @@
-"""The France ablation (D-101): is the champion better with the French group of features?
+"""The France ablation (D-097): is the champion better with the French group of features?
 
 The challenger is the champion of each plan (`registry.forecaster.FORECASTERS`) with its
 LightGBM member swapped for the same recipe with the French group (`*_france`), combined,
 calibrated and turned into plans exactly as the champion. It is judged as a challenger by
 the rule of D-068 on the validation year, before any shadow: the euros of the two paired on
 the same days, the MAE, the 80 % coverage of the calibrated run and the model tests of
-D-056 (test T-348, T-350). Nothing here changes the champion: a challenger that passes
+D-056 (test T-334, T-336). Nothing here changes the champion: a challenger that passes
 still needs its shadow days (D-068) and the live registry is not touched.
 """
 
@@ -67,3 +67,40 @@ def judge(
         "verdict": verdict,
         "reasons": reasons,
     }
+
+
+def _percent(share: float) -> str:
+    return f"{100 * share:.1f} %"
+
+
+def cells(summary: Mapping[str, Any]) -> list[list[str]]:
+    """The table of docs/france.md for one plan, from the saved summary (test T-336): euros
+    per day, MAE, 80 % coverage and model tests without and with France, and the difference
+    with its interval and D-068's verdict."""
+    without = summary["candidates"][summary["champion"]]
+    with_france = summary["candidates"][summary["challenger"]]
+    evidence = summary["evidence"]
+
+    def row(label: str, c: Mapping[str, Any]) -> list[str]:
+        tests = "passed" if c["model_tests_passed"] else "failed"
+        return [label, f"{c['euros_per_day']:.2f}", f"{c['mae']:.2f}",
+                _percent(c["coverage_80"]), tests]  # fmt: skip
+
+    return [
+        row("without France (champion)", without),
+        row("with France", with_france),
+        [
+            "difference",
+            f"{evidence['euros_gain']:+.2f} [{evidence['euros_low']:.2f}; "
+            f"{evidence['euros_high']:.2f}]",
+            f"{with_france['mae'] - without['mae']:+.2f}",
+            "",
+            str(summary["verdict"]),
+        ],
+    ]
+
+
+def lightgbm_cells(summary: Mapping[str, Any]) -> list[str]:
+    """The MAE of the LightGBM member alone without and with France, for docs/france.md."""
+    (without, a), (with_france, b) = summary["lightgbm_mae"].items()
+    return [f"`{without}`", f"{a:.2f}", f"`{with_france}`", f"{b:.2f}", f"{b - a:+.2f}"]

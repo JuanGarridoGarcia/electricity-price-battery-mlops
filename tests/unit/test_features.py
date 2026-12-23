@@ -752,7 +752,7 @@ def test_t84_each_feature_has_one_known_group_and_portugal_is_off_by_default() -
     names = [f.name for f in FEATURES]
     assert len(names) == len(set(names))
     assert {f.group for f in FEATURES} == set(GROUPS)
-    assert tuple(g for g in GROUPS if g != "portugal") == BASE_GROUPS
+    assert tuple(g for g in GROUPS if g not in ("portugal", "france")) == BASE_GROUPS  # D-097
     for plan in PLANS:
         base = columns(plan)
         assert not any(build_group(n) == "portugal" for n in base)
@@ -761,7 +761,7 @@ def test_t84_each_feature_has_one_known_group_and_portugal_is_off_by_default() -
         assert [n for n in with_pt if build_group(n) != "portugal"] == base
         assert set(with_pt) - set(base) == {f.name for f in FEATURES if f.group == "portugal"}
     with pytest.raises(ValueError, match="unknown feature groups"):
-        columns("official", ("calendar", "france"))
+        columns("official", ("calendar", "belgium"))
 
 
 # T-84

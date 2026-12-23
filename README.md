@@ -30,6 +30,7 @@ Work in progress. Phases F0 (framing), F1 (foundations), F2 (data), F3 (forecast
 | [docs/delivery.md](docs/delivery.md) | Continuous delivery: the published image, its versions, Trivy and the smoke test, and how to go back (step 5.3) |
 | [docs/monitoring.md](docs/monitoring.md) | Monitoring: the scores of the live days, what is normal, the drift of the inputs, the health of the flow and what warns (steps 6.1 and 6.2) |
 | [docs/retraining.md](docs/retraining.md) | Calibrating and training again: the calendar, the cycle of a version, why a warning trains nothing, and what was measured (step 6.3) |
+| [docs/france.md](docs/france.md) | France as an input: what is known before the plans, how it was measured in euros inside the champion, and why it stays out (D-097) |
 | [docs/data_audit.md](docs/data_audit.md) | Data sources, terms of use, when each value is known, quality checks and market regimes |
 | [docs/decisions.md](docs/decisions.md) | Every design decision and why |
 | [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |

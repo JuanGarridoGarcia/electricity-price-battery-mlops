@@ -1,6 +1,6 @@
-"""France as a group of features (D-101): only what is known at each plan's hour (D-076),
+"""France as a group of features (D-097): only what is known at each plan's hour (D-076),
 off in the base model so the champion does not change, and the ablation that compares the
-champion with the same combination whose LightGBM has the group (T-342 to T-348).
+champion with the same combination whose LightGBM has the group (T-328 to T-334).
 
 The French rows are made up and say where they come from (never real data, T-14): the
 French price is Spain's coded price (`feature_samples`) plus `FR_APART`, except in the
@@ -53,7 +53,7 @@ FRANCE = [
     "fr_nuclear_lag2_mean",
 ]
 PRICES_OF_D = FRANCE[:4]
-# The columns of the base model before France (T-342): the champion's inputs.
+# The columns of the base model before France (T-328): the champion's inputs.
 BASE_OFFICIAL = [
     "hour", "quarter", "weekday", "month", "weekend", "holiday_national", "holiday_share",
     "price_lag1", "price_lag2", "price_lag3", "price_lag7", "price_lag1_mean",
@@ -68,7 +68,7 @@ OFFICIAL_ONLY = {
     "residual_fc_max",
 }  # fmt: skip
 BASE_FALLBACK = [c for c in BASE_OFFICIAL if c not in OFFICIAL_ONLY]
-# Every recipe that existed before France, as the run ids read them (T-347).
+# Every recipe that existed before France, as the run ids read them (T-333).
 OLD_RECIPES = 19
 OLD_FINGERPRINT = "a0fc0501da7084f59bf6697ee21d7edef85c38358557993ab4a9ad116752a8bf"
 
@@ -132,8 +132,8 @@ def quarters() -> pl.DataFrame:
     return features(table(*QUARTERS, coded_france(*QUARTERS)), DECISION, DECISION)
 
 
-# T-342
-def test_t342_france_is_a_group_of_seven_features_off_in_the_base_model() -> None:
+# T-328
+def test_t328_france_is_a_group_of_seven_features_off_in_the_base_model() -> None:
     assert [f.name for f in FEATURES if f.group == "france"] == FRANCE
     assert "france" in GROUPS
     assert "france" not in BASE_GROUPS
@@ -143,8 +143,8 @@ def test_t342_france_is_a_group_of_seven_features_off_in_the_base_model() -> Non
         assert columns(plan, (*BASE_GROUPS, "france")) == [*columns(plan), *FRANCE]
 
 
-# T-343
-def test_t343_both_plans_see_the_french_price_of_d_and_never_tomorrow_s(
+# T-329
+def test_t329_both_plans_see_the_french_price_of_d_and_never_tomorrow_s(
     quarters: pl.DataFrame,
 ) -> None:
     tomorrow = DECISION + timedelta(days=1)
@@ -154,8 +154,8 @@ def test_t343_both_plans_see_the_french_price_of_d_and_never_tomorrow_s(
         assert got["fr_price_lag1"] == pytest.approx(code(QUARTERS[0], DECISION, 12, 2) + FR_APART)
 
 
-# T-343
-def test_t343_offered_capacity_only_in_the_official_plan_the_forecast_otherwise(
+# T-329
+def test_t329_offered_capacity_only_in_the_official_plan_the_forecast_otherwise(
     quarters: pl.DataFrame,
 ) -> None:
     tomorrow = DECISION + timedelta(days=1)
@@ -168,8 +168,8 @@ def test_t343_offered_capacity_only_in_the_official_plan_the_forecast_otherwise(
     assert fallback["capacity_es_fr"] == CAPACITY["capacity_forecast_es_fr"] + 9
 
 
-# T-343
-def test_t343_without_the_offered_capacity_the_official_plan_takes_the_forecast() -> None:
+# T-329
+def test_t329_without_the_offered_capacity_the_official_plan_takes_the_forecast() -> None:
     tomorrow = DECISION + timedelta(days=1)
     french = coded_france(*QUARTERS).filter(
         ~((pl.col("query") == "capacity_offered") & (pl.col("delivery_day") == tomorrow))
@@ -180,8 +180,8 @@ def test_t343_without_the_offered_capacity_the_official_plan_takes_the_forecast(
     assert official["capacity_es_fr"] == CAPACITY["capacity_forecast_es_fr"] + 20
 
 
-# T-344
-def test_t344_daily_french_prices_by_hand(quarters: pl.DataFrame) -> None:
+# T-330
+def test_t330_daily_french_prices_by_hand(quarters: pl.DataFrame) -> None:
     got = at(quarters, "official", DECISION + timedelta(days=1), 3)
     n = (DECISION - QUARTERS[0]).days
     spain_mean = 1000.0 * n + 10.0 * 11.5 + 1.5  # hours 0 to 23, quarters 0 to 3
@@ -192,7 +192,7 @@ def test_t344_daily_french_prices_by_hand(quarters: pl.DataFrame) -> None:
     assert got["fr_price_lag1_mean"] == pytest.approx(spain_mean + FR_APART * apart)
 
 
-# T-344
+# T-330
 @pytest.mark.parametrize(
     ("first", "last", "decision", "hour", "minute", "source_hour", "source_minute"),
     [
@@ -202,7 +202,7 @@ def test_t344_daily_french_prices_by_hand(quarters: pl.DataFrame) -> None:
         (date(2026, 3, 24), date(2026, 3, 31), date(2026, 3, 29), 2, 15, 1, 15),
     ],
 )
-def test_t344_the_same_period_of_d_on_hourly_days_and_the_clock_change(
+def test_t330_the_same_period_of_d_on_hourly_days_and_the_clock_change(
     first: date,
     last: date,
     decision: date,
@@ -217,8 +217,8 @@ def test_t344_the_same_period_of_d_on_hourly_days_and_the_clock_change(
     assert row["fr_price_lag1"] == pytest.approx(expected, abs=0.005)
 
 
-# T-345
-def test_t345_nuclear_is_the_mean_of_d_minus_1_never_d_and_null_without_it() -> None:
+# T-331
+def test_t331_nuclear_is_the_mean_of_d_minus_1_never_d_and_null_without_it() -> None:
     french = coded_france(*QUARTERS)
     got = at(features(table(*QUARTERS, french), DECISION, DECISION), "official",
              DECISION + timedelta(days=1), 15)  # fmt: skip
@@ -239,8 +239,8 @@ def test_t345_nuclear_is_the_mean_of_d_minus_1_never_d_and_null_without_it() -> 
     assert none["fr_nuclear_lag2_mean"] is None
 
 
-# T-346
-def test_t346_with_or_without_france_every_other_column_is_the_same() -> None:
+# T-332
+def test_t332_with_or_without_france_every_other_column_is_the_same() -> None:
     first, last = QUARTERS[0], QUARTERS[1] - timedelta(days=1)
     with_france = features(table(*QUARTERS, coded_france(*QUARTERS)), first, last)
     without = features(table(*QUARTERS, None), first, last)
@@ -249,8 +249,8 @@ def test_t346_with_or_without_france_every_other_column_is_the_same() -> None:
     assert without.select(FRANCE).null_count().row(0) == (without.height,) * len(FRANCE)
 
 
-# T-346
-def test_t346_a_day_without_french_price_leaves_only_its_features_empty() -> None:
+# T-332
+def test_t332_a_day_without_french_price_leaves_only_its_features_empty() -> None:
     french = coded_france(*QUARTERS)
     gap = french.filter(~((pl.col("query") == "price") & (pl.col("delivery_day") == DECISION)))
     full = features(table(*QUARTERS, french), DECISION, DECISION)
@@ -268,9 +268,9 @@ def _with_france(data: BacktestData, seed: int) -> BacktestData:
     return dataclasses.replace(data, features=rows.with_columns(extra))
 
 
-# T-347
+# T-333
 @pytest.mark.parametrize("plan", ["official", "fallback"])
-def test_t347_the_french_lightgbm_has_its_inputs_plus_france(plan: str) -> None:
+def test_t333_the_french_lightgbm_has_its_inputs_plus_france(plan: str) -> None:
     data = _with_france(model_data(date(2024, 1, 1), date(2024, 2, 29), seed=347), 347)
     train = data.features.filter(pl.col("plan") == plan).join(
         data.final_labels(), on="delivery_start", how="left"
@@ -284,8 +284,8 @@ def test_t347_the_french_lightgbm_has_its_inputs_plus_france(plan: str) -> None:
         assert recipe.params()["features"].endswith(" and france")
 
 
-# T-347
-def test_t347_the_recipes_that_existed_keep_their_parameters_and_run_ids() -> None:
+# T-333
+def test_t333_the_recipes_that_existed_keep_their_parameters_and_run_ids() -> None:
     old = {
         n: {
             "params": r.params(),
@@ -303,8 +303,8 @@ def test_t347_the_recipes_that_existed_keep_their_parameters_and_run_ids() -> No
     assert "_france" in model_tests.NOT_A_CANDIDATE
 
 
-# T-347
-def test_t347_the_french_lightgbm_passes_the_leak_audit(
+# T-333
+def test_t333_the_french_lightgbm_passes_the_leak_audit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The audit is what is checked, not the tuning: fixed settings instead of the grid.
@@ -320,9 +320,9 @@ def test_t347_the_french_lightgbm_passes_the_leak_audit(
     assert len(result.summary["leak_audit"]["days"]) == 2
 
 
-# T-348
+# T-334
 @pytest.mark.parametrize("plan", ["official", "fallback"])
-def test_t348_the_french_combination_is_the_champion_with_its_lightgbm_swapped(
+def test_t334_the_french_combination_is_the_champion_with_its_lightgbm_swapped(
     plan: str,
 ) -> None:
     champion = FORECASTERS[plan].members
@@ -334,8 +334,8 @@ def test_t348_the_french_combination_is_the_champion_with_its_lightgbm_swapped(
     assert france.champion(plan) == "combination_with_mlp"
 
 
-# T-348
-def test_t348_the_ablation_is_judged_as_a_challenger_by_d068() -> None:
+# T-334
+def test_t334_the_ablation_is_judged_as_a_challenger_by_d068() -> None:
     from tests.unit.test_promotion import COVERAGE, MAE, SERIES, TESTS, euro_days
 
     names = {"champion": "combination_with_mlp", "weak": france.COMBINATION}
@@ -355,3 +355,79 @@ def test_t348_the_ablation_is_judged_as_a_challenger_by_d068() -> None:
     with pytest.raises(france.FranceError, match="lacks"):
         france.judge(days.filter(pl.col("strategy") != france.COMBINATION), MAE, COVERAGE,
                      TESTS, "official")  # fmt: skip
+
+
+# T-334
+def test_t334_a_champion_without_lightgbm_has_nothing_to_swap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    only_lear = dataclasses.replace(FORECASTERS["official"], members=("lear_ensemble",))
+    monkeypatch.setitem(FORECASTERS, "official", only_lear)  # the same dict france reads
+    with pytest.raises(france.FranceError, match="no LightGBM"):
+        france.members("official")
+
+
+# T-334, and the tables of T-336
+def test_t334_make_france_judges_saves_and_fills_the_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from types import SimpleNamespace
+
+    from electricity_battery import cli
+    from tests.unit.test_promotion import COVERAGE, MAE, SERIES, euro_days
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("RESULTS_COPY", raising=False)
+    names = {"champion": "combination_with_mlp", "weak": france.COMBINATION}
+    kept = ("perfect_foresight", "naive", "fixed_rule", "mean7", *names)
+    days_ = euro_days({names.get(k, k): SERIES[k] for k in kept})
+    lightgbm_mae = {"lightgbm_from_2023": 11.69, "lightgbm_from_2023_france": 12.10}
+
+    def latest(root: Path, recipe: str, plan: str, period: str) -> Path:
+        folder = tmp_path / "runs" / recipe
+        folder.mkdir(parents=True, exist_ok=True)
+        held = {
+            "calibrated_days": {"overall": {"interval_80": COVERAGE[_back(recipe)]}},
+            "overall": {"mae": lightgbm_mae.get(recipe, 0.0)},
+        }
+        (folder / "summary.json").write_text(json.dumps(held))
+        return folder
+
+    def _back(recipe: str) -> str:
+        return "weak" if france.COMBINATION in recipe else "champion"
+
+    mae = pl.DataFrame({"strategy": list(names.values()), "mae": [MAE[k] for k in names]})
+    monkeypatch.setattr(
+        "electricity_battery.cli.read_clean",
+        lambda store: SimpleNamespace(table=None, version="data-test"),
+    )
+    monkeypatch.setattr("electricity_battery.cli.compare.latest_run", latest)
+    monkeypatch.setattr("electricity_battery.cli.backtest.load_data", lambda store: None)
+    monkeypatch.setattr("electricity_battery.cli.backtest.calendar", lambda data, plan: None)
+    monkeypatch.setattr("electricity_battery.cli.euros.forecast_prices", lambda folder: None)
+    monkeypatch.setattr(
+        "electricity_battery.cli.euros.run_euros",
+        lambda *a, **k: SimpleNamespace(plans=None, days=days_),
+    )
+    monkeypatch.setattr("electricity_battery.cli.euros.mae_and_euros", lambda p, d: mae)
+    monkeypatch.setattr("electricity_battery.cli.model_tests.best_recipe", lambda *a: "best")
+    monkeypatch.setattr("electricity_battery.cli.model_tests.check_runs", lambda f, *a: f)
+    monkeypatch.setattr("electricity_battery.cli.model_tests.passed", lambda f: True)
+    assert cli.main(["france", "--plan", "official"]) == 0
+    assert "official: combination_with_mlp_france against combination_with_mlp" in (
+        capsys.readouterr().out
+    )
+    saved = tmp_path / "decision" / "france" / "validation_official" / "summary.json"
+    summary = json.loads(saved.read_text())
+    assert summary["verdict"] == "keep"
+    assert summary["data_version"] == "data-test"
+    assert summary["lightgbm_mae"] == lightgbm_mae
+    assert summary["days"] == days_["delivery_day"].n_unique()
+    rows = france.cells(summary)
+    assert [r[0] for r in rows] == ["without France (champion)", "with France", "difference"]
+    assert rows[0][3] == f"{100 * COVERAGE['champion']:.1f} %"
+    assert rows[2][4] == "keep"
+    assert rows[2][1].startswith("-")
+    assert france.lightgbm_cells(summary) == [
+        "`lightgbm_from_2023`", "11.69", "`lightgbm_from_2023_france`", "12.10", "+0.41"
+    ]  # fmt: skip

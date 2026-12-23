@@ -1126,8 +1126,10 @@ def test_t319_what_is_used_comes_from_the_inputs_of_the_champions() -> None:
         assert {"omie", "mibgas"} <= used_now
     assert "esios" in needs.sources_of(signature_columns("official"))
     assert needs.sources_of(["hour"]) == {"omie"}  # it pays the battery, always
-    # An input of unknown origin, as a French one would be today, makes every source count.
-    assert needs.sources_of(["hour", "fr_price_lag1"]) == set(pipeline.SOURCES)
+    # A French input would make ENTSO-E count (D-097 keeps France off for now).
+    assert "entsoe" in needs.sources_of(["hour", "fr_price_lag1"])
+    # An input of unknown origin makes every source count.
+    assert needs.sources_of(["hour", "made_up_input"]) == set(pipeline.SOURCES)
     # Every group of the catalogue says where it comes from.
     assert {f.group for f in FEATURES} <= set(needs.GROUP_SOURCES)
     assert {s for g in needs.GROUP_SOURCES.values() for s in g} <= set(pipeline.SOURCES)

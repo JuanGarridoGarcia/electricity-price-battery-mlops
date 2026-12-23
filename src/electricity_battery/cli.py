@@ -294,7 +294,7 @@ def _coverage_80(folder: Path) -> float:
 
 
 def _print_france(store: RawStore, plan: str) -> int:
-    """D-101: the champion of `plan` against the same combination with the French group in
+    """D-097: the champion of `plan` against the same combination with the French group in
     its LightGBM member, in euros on the validation year, judged by D-068 (docs/france.md)."""
     period = france.PERIOD
     chosen = PERIODS[period]
@@ -800,7 +800,7 @@ def _parser() -> argparse.ArgumentParser:
     risk.add_argument("--final", action="store_true", help="the test period (D-039)")
 
     ablation = commands.add_parser(
-        "france", help="the champion with and without the French group, in euros (D-101)"
+        "france", help="the champion with and without the French group, in euros (D-097)"
     )
     ablation.add_argument("--plan", choices=sorted(query.PLANS), default="official")
 
