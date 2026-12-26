@@ -4,16 +4,16 @@ Every day, with nobody watching, the system downloads the data, checks it, forec
 
 ## 1. What runs when (Madrid time, D-073, D-078)
 
-A clock in AWS starts each run at its minute (D-078): EventBridge Scheduler, in Madrid time, starts a small Lambda function that asks GitHub to run the workflow (`workflow_dispatch` with the input `trigger = clock`). GitHub's own crons stay as a spare: they came hours late or not at all (E-074).
+A clock in AWS starts each run at its minute (D-078): EventBridge Scheduler, in Madrid time, starts a small Lambda function that asks GitHub to run the workflow (`workflow_dispatch` with the input `trigger = clock`). GitHub's own crons come hours late or not at all (E-074), so only the evening keeps one as a spare: it has until midnight. The morning had two until 26 December 2026 and none ever came between 09:00 and 12:00.
 
 | Run | Clock (Madrid) | Spare cron (UTC, both hours) | What it does |
 |---|---|---|---|
-| Morning, from 09:35 | 09:35 | `35 7,8 * * *` | Pulls the state; recovers the last 7 days of data; makes the safety plan of tomorrow if the evening failed; waits for 10:00 and makes the **fallback plan** (its inputs retried every 5 minutes until 10:55); waits for 11:00 and makes the **official plan** (REE's forecasts retried every 5 minutes until 11:30); chooses the plan used for tomorrow; pushes the state. |
-| Morning relief, 10:20 | 10:20 | `20 8,9 * * *` | Leaves at once if the morning ran; does the morning if it never came. |
+| Morning, from 09:35 | 09:35 | none | Pulls the state; recovers the last 7 days of data; makes the safety plan of tomorrow if the evening failed; waits for 10:00 and makes the **fallback plan** (its inputs retried every 5 minutes until 10:55); waits for 11:00 and makes the **official plan** (REE's forecasts retried every 5 minutes until 11:30); chooses the plan used for tomorrow; pushes the state. |
+| Morning relief, 10:20 | 10:20 | none | Leaves at once if the morning ran; does the morning if it never came. |
 | Evening, 16:05 | 16:05 | `5 14,15 * * *` | After OMIE's prices of tomorrow: recovers data; evaluates the last days in euros (the plan used, every plan made, the baselines and the ceiling); makes the **safety plan** of the day after tomorrow; fits and registers tomorrow's versions of both forecasters (LEAR every day, LightGBM and the network on their weekly day, their tuning every 91 and 28 days); cleans the registry (30 days, D-061); scores the evaluated days and measures the drift of the inputs ([monitoring.md](monitoring.md)). |
 | Keepalive, Mondays | 06:17 | `17 4 * * 1` | Enables the workflow again (section 5). |
 
-GitHub reads crons in UTC and Spain moves its clocks, so each cron names both UTC hours; the command looks at the Madrid clock and the run that falls outside its slot (morning 09:00 to 12:00, evening from 15:45) does nothing (T-246), and a run whose work is done does nothing either: a late cron after the clock's run changes nothing. The clock's schedules are in `Europe/Madrid` and follow the clock changes themselves. Two runs never touch the state at once: a run waits for the one before it (concurrency group `daily-state`), none is cancelled.
+GitHub reads crons in UTC and Spain moves its clocks, so the evening's cron names both UTC hours; the command looks at the Madrid clock, and a run that falls outside the slots (morning 09:00 to 12:00, evening from 15:45) only pulls the state and publishes the page again (T-246, T-339, E-101), and a run whose work is done does nothing either: a late cron after the clock's run changes nothing. The clock's schedules are in `Europe/Madrid` and follow the clock changes themselves. Two runs never touch the state at once: a run waits for the one before it (concurrency group `daily-state`), none is cancelled.
 
 A plan uses only what was known at its hour (D-032), so a run that starts late makes the same plan as a punctual one (T-245). A morning that starts after 12:00 makes no plan: a plan made then would miss the auction.
 
@@ -78,6 +78,7 @@ Since step 5.3 (D-082) each job runs the commands inside the image published by 
 - The public page, https://juangarridogarcia.github.io/electricity-price-battery-mlops/, shows the same days to anyone; it is rebuilt after every slot (docs/public_page.md).
 - Open issues titled `[daily flow]` are the problems of now; the run records are in `live/runs/`, each with who started it (`clock`, `schedule`, or by hand).
 - **The clock**: if its function fails (a revoked or expired token, GitHub refusing) or the scheduler gives up, AWS emails the address of the budget (alarms `electricity-battery-clock-failed` and `-dropped`); the function's log is `/aws/lambda/electricity-battery-clock` in CloudWatch (eu-north-1). A new token goes into the same parameter with `aws ssm put-parameter ... --overwrite`.
+- **If the clock misses a morning**: its two starts (09:35 and 10:20) are tried again for up to 20 minutes and an email says if they fail. Before 12:00, run the workflow by hand with the slot `morning`; after that, the battery uses the safety plan made on an earlier evening (D-074).
 - **The 60-day rule**: GitHub turns off scheduled workflows of a public repository after 60 days without activity. The clock enables the workflow through the API every Monday (the keepalive cron is a spare), the method the widely used keepalive-workflow action uses by default; GitHub's documentation does not say that this restarts the count, so it is checked once: about 60 days after the last commit, the Actions page should not show "This scheduled workflow is disabled". If it ever does, enabling it there (one click) restarts it.
 
 ## 6. Running it elsewhere
