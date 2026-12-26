@@ -1,6 +1,7 @@
 """Tests of the daily flow of step 5.1 (D-070 to D-075): T-239 to T-243, T-245 to T-248,
-T-251 to T-254 and T-256. A made-up world (`live_samples`): fake sources that publish at
-their calendar hours on a fake clock, small made-up forecasters, the state in a folder.
+T-251 to T-254, T-256, T-339 and T-340. A made-up world (`live_samples`): fake sources that
+publish at their calendar hours on a fake clock, small made-up forecasters, the state in a
+folder.
 """
 
 import hashlib
@@ -32,6 +33,7 @@ from electricity_battery.monitoring.commands import report as commands_report
 from electricity_battery.monitoring.drift import watched
 from electricity_battery.monitoring.health import health
 from electricity_battery.monitoring.store import MonitoringStore
+from electricity_battery.public import build
 from electricity_battery.quality.validate import read_quarantine
 from electricity_battery.registry.forecaster import FORECASTERS, signature_columns
 from electricity_battery.registry.store import CHAMPION, Registry
@@ -524,6 +526,46 @@ def test_the_bucket_is_reached_with_sync_and_never_with_delete(tmp_path: Path) -
     assert all("--delete" not in c for c in calls)
     assert calls[1][-4:] == ["--exclude", "*", "--include", "mlflow.db"] or "mlflow.db" in calls[1]
     assert calls[3][:3] == ["aws", "s3", "rm"]
+
+
+# T-339
+def test_t339_a_run_between_two_slots_changes_nothing_and_leaves_the_same_page(
+    data_dir: Path, tmp_path: Path
+) -> None:
+    copy = tmp_path / "state"
+    evening(data_dir, YESTERDAY, state=copy)  # tomorrow's plan is still to make
+    build.build(data_dir, tmp_path / "last")
+    saved, page = fingerprints(copy), fingerprints(tmp_path / "last")
+    # GitHub's crons come hours late: past midnight, or between the morning and the evening.
+    for hour, minute in ((0, 19), (15, 25)):
+        fresh, site = tmp_path / f"fresh{hour}", tmp_path / f"site{hour}"
+        record = run_at(fresh, (D, hour, minute), state=copy)
+        assert record["slot"] is None
+        assert outcomes(record) == {"pull": "done", "slot": "skipped"}
+        assert not record["problems"]
+        assert LiveStore(fresh).plan("official", TOMORROW) is None
+        assert fingerprints(copy) == saved
+        build.build(fresh, site)
+        assert fingerprints(site) == page
+
+
+# T-340
+def test_t340_without_the_saved_state_the_run_fails_and_no_page_is_built(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Unreachable(remote.FolderRemote):
+        def pull(self, key: str, data_dir: Path) -> remote.Transfer:
+            raise remote.RemoteError("the bucket did not answer")
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(commands, "remote_from", lambda target: Unreachable(Path(target)))
+    now = ls.madrid(D, 15, 25).isoformat()
+    state_folder, site = str(tmp_path / "state"), tmp_path / "site"
+    assert main(["daily", "run", "--now", now, "--state", state_folder]) == 1
+    assert "failed   pull" in capsys.readouterr().out
+    assert main(["site", "build", "--out", str(site)]) == 1
+    assert "nothing to publish" in capsys.readouterr().err
+    assert not site.exists()
 
 
 # T-251

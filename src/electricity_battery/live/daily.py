@@ -728,6 +728,9 @@ def run(settings: Settings, slot: str | None = None) -> dict[str, Any]:
     chosen = slot or slots.slot_at(now)
     r = Run(settings, chosen)
     if chosen is None:
+        # GitHub's crons can arrive hours late, between two slots. The run changes nothing,
+        # but the page is built after it (D-079), and it is made only from the saved state.
+        r.step("pull", r.pull)
         r.steps.append(
             StepRecord("slot", "skipped", 0.0, f"{slots.madrid(now):%H:%M} Madrid is in no slot")
         )

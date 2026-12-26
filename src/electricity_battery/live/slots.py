@@ -1,8 +1,8 @@
 """When the flow does what, in Madrid time (D-031, D-073, D-074).
 
-GitHub schedules in UTC and Madrid moves between UTC+1 and UTC+2, so every run is
-scheduled at both UTC hours and this module decides, from the Madrid clock, which slot the
-run is in; a run in no slot does nothing (test T-246).
+GitHub schedules in UTC and Madrid moves between UTC+1 and UTC+2, and its runs come hours
+late, so this module decides, from the Madrid clock, which slot a run is in; a run in no
+slot makes nothing and only publishes the page again (tests T-246, T-339).
 """
 
 from datetime import UTC, date, datetime, time, timedelta

@@ -110,6 +110,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-098](#e-098) | 2026-12-23 | 2.4 | Two LightGBM backtests at once slowed everything down, and a restart of the machine stopped them | Fixed |
 | [E-099](#e-099) | 2026-12-23 | 2.4 | Two tests written before France was a group failed when it became one | Fixed |
 | [E-100](#e-100) | 2026-12-23 | 6.2 | The spare evening run published the page without the real prices | Fixed |
+| [E-101](#e-101) | 2026-12-26 | 5.2 | A run that came between two slots failed, because it built the page without the saved state | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1127,3 +1128,14 @@ Date: 2026-12-23 · Step: 6.2 · Status: Fixed
 - **Fix**: when there is no clean table, the site builds it from the raw tables, which every run pulls (3 seconds). If it cannot, the rest of the page is published and the run's log says so (T-337, T-338). A first idea, that the spare run publishes nothing, was dropped at Juan's request: the page must be updated in every run, and a spare run also repairs a publication that failed.
 - **Then**: the first CI run of the fix failed in T-17. I had marked T-317 as passed after a check by hand, and T-17 asks every written row to name its test function. Only the tests of the page and of `tests/repo` had been run, and T-17 is in `tests/unit`. T-317 is now a network test that reads the published page. Its first version looked for the names of the warnings on the page, which only says "not enough days yet" until something can be judged; the test was corrected.
 - **Prevention**: a run that skips work is tested by what it leaves published, not only by what it does not do. After any change to docs/tests.md, T-17 is run before the commit.
+
+<a id="e-101"></a>
+## E-101. A run that came between two slots failed, because it built the page without the saved state
+
+Date: 2026-12-26 · Step: 5.2 · Status: Fixed
+
+- **Symptom**: the daily flow ended in red, with an email to Juan, at 15:25 Madrid on 26 December (GitHub run 51960862426). Nothing was lost: the clock had started the morning at 09:35 and both plans of 27 December were made in time; the published page stayed as it was.
+- **Cause**: one of GitHub's morning crons came hours late, after the morning (until 12:00) and before the evening (from 15:45). The command dropped the run without pulling the state, as designed in step 5.1; the workflow, since step 5.2, builds the page after every run, and the page refuses to be built without a state.
+- **Why it was not seen**: since the page exists, every late cron had come after 15:45, inside the evening. The tests checked that a run in no slot does nothing (T-242, T-246) and that every slot job builds the page (T-280), but not both together.
+- **Fix**: a run in no slot pulls the state and changes nothing, so its page is the same as the last one and the run ends well; it also repairs a publication that failed (T-339). If the state cannot be pulled, the run fails and no page is built (T-340). GitHub's morning crons, which never came in time, are removed (D-078).
+- **Prevention**: a spare is judged by whether it would have come in time, measured on its real runs, and a step added after a command is tested with every way that command can end.
