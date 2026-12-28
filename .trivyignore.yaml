@@ -8,39 +8,40 @@
 # that waited for it (OpenSSL twice, zstd, glibc OUTPUT_CHARSET); their entries are gone.
 vulnerabilities:
   # No fix in Debian 13 yet (status "affected" or "fix_deferred"): reviewed again on expiry.
+  # Reviewed 28 December 2026, after they expired on the 26th: still no fix; three more weeks.
   - id: CVE-2026-76642
     statement: "util-linux mount helpers (bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux). No fix in Debian 13 yet; the container never mounts anything"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-78408
     statement: "util-linux nsenter (same packages). No fix in Debian 13 yet; nsenter is never run"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-78409
     statement: "util-linux mount X-mount.subdir (same packages). No fix in Debian 13 yet; the container never mounts anything"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-78410
     statement: "util-linux restricted bind mounts (same packages). No fix in Debian 13 yet; the container never mounts anything"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-54369
     statement: "libacl1 symlink traversal. No fix in Debian 13 yet; ACLs are never set"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2025-69720
     statement: "ncurses (libncursesw6, libtinfo6, ncurses-base, ncurses-bin). No fix in Debian 13 yet; no terminal interface runs in the container"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-119373
     statement: "libsqlite3-0 FTS5. No fix in Debian 13 yet; SQLite holds only MLflow's registry, a file the system writes itself, with no FTS5 table (reason corrected 22 Dec 2026, E-083)"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-119374
     statement: "libsqlite3-0 FTS5 index. No fix in Debian 13 yet; only MLflow's own registry file is opened, with no FTS5 index (reason corrected 22 Dec 2026, E-083)"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-119379
     statement: "libsqlite3-0 session changesets. No fix in Debian 13 yet; MLflow's registry uses no session extension (reason corrected 22 Dec 2026, E-083)"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-16742
     statement: "systemd-homed (libsystemd0, libudev1). No fix in Debian 13 yet; systemd does not run in the container"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   - id: CVE-2026-9538
     statement: "perl-base Archive::Tar. Fix deferred by Debian; Perl is never run"
-    expired_at: 2026-12-26
+    expired_at: 2027-01-18
   # Found 22 Dec 2026 (Trivy 0.77.0 on python:3.14.11-slim-trixie): no fix in Debian 13 yet.
   - id: CVE-2026-119586
     statement: "libsqlite3-0, the sqlite3 shell's .recover command. No fix in Debian 13 yet; the image has no sqlite3 shell and only MLflow's own registry file is opened"
