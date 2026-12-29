@@ -103,8 +103,8 @@ jobs:
           terraform_version: "1.17.3"
           terraform_wrapper: false
       - run: uv sync --frozen
-      # The same test the tests job skips for want of Terraform.
-      - run: uv run --frozen pytest tests/repo/test_infra.py -p no:cacheprovider
+      # The tests that the tests job skips: they need Terraform (T-250) or the network (T-355).
+      - run: uv run --frozen pytest tests/repo/test_infra.py tests/repo/test_accept.py -p no:cacheprovider
 
   docker:
     name: docker (image, store, compose)

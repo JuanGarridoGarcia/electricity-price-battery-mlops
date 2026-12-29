@@ -56,8 +56,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 6.1 Daily metrics and drift | Done | #48 | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
 | 6.2 Dashboards and alerts | Done | #50 | D-089 to D-093; E-089 to E-094, E-100; T-306 to T-320, T-337, T-338 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
 | 6.3 Recalibration and retraining | Done | #51, #57 | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. The first weekly training of the live flow, on 28 December 2026, is written down. [retraining.md](retraining.md) |
-| 7.1 AWS design and review of money leaks | In progress | | D-098 to D-100; E-102. What runs where, every resource, the money leaks and the cost a month. [aws.md](aws.md) |
-| 7.2 Infrastructure as code | In progress | | D-101. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-101-new) |
+| 7.1 AWS design and review of money leaks | In progress | #58 | D-098 to D-100; E-102. What runs where, every resource, the money leaks and the cost a month. [aws.md](aws.md) |
+| 7.2 Infrastructure as code | In progress | #58 | D-101. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-101) |
 | 7.3 Live public demo | Pending | | |
 | 8.1 End to end and reproducibility | Pending | | |
 | 8.2 Final documentation | Pending | | |
@@ -414,5 +414,6 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Creating and destroying (D-101): `infra/bootstrap` with `bootstrap.sh`, `destroy.sh` and `sweep.sh`; the variable `copy` gives every name of a rehearsal copy.
 - Checked against a simulated AWS with the real programs (AWS command line, Terraform): 4,601 files copied one by one become 2; the set in use is updated without replacing anything; a copy is created, destroyed and swept without a trace.
 - Acceptance: `live/acceptance.py`, only with Python's own library so that it runs in CloudShell (`accept.sh`), and `rehearse.sh` for the rehearsal of D-101.
-- Errors: E-102 (the reads were left out of the cost), E-103 (a failed read taken for "no set yet", before commit).
-- Decisions D-098 to D-101; tests T-341 to T-354 (approved by Juan on 23 December 2026). T-256 and T-327 have passed, so it can be applied; then the commands of T-345, T-348, T-352 and T-354 are run on the account ([aws.md](aws.md#7-accepting-phase-f7)).
+- Applied by Juan on 29 December 2026 (#58): the bootstrap changed one resource, the closed list was set at 18:12 (Madrid) and the rehearsal (T-352) passed at the second attempt; the first could not read the copy because of the version of uv (E-104).
+- Errors: E-102 (the reads were left out of the cost), E-103 (a failed read taken for "no set yet", before commit), E-104 (the latest uv in `accept.sh`).
+- Decisions D-098 to D-101; tests T-341 to T-354 (approved by Juan on 23 December 2026) and T-355 (29 December). Still to run on the account: T-348 after the first run with the list, T-345 after three days and T-354 from 9 January 2027 ([aws.md](aws.md#7-accepting-phase-f7)).
