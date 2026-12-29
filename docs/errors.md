@@ -110,8 +110,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-098](#e-098) | 2026-12-23 | 2.4 | Two LightGBM backtests at once slowed everything down, and a restart of the machine stopped them | Fixed |
 | [E-099](#e-099) | 2026-12-23 | 2.4 | Two tests written before France was a group failed when it became one | Fixed |
 | [E-100](#e-100) | 2026-12-23 | 6.2 | The spare evening run published the page without the real prices | Fixed |
-| [E-101](#e-101) | 2026-12-23 | 7.1 | The cost of AWS left out the reads, which grow every day | Open |
-| [E-102](#e-102) | 2026-12-23 | 7.2 | Any failure to read the bucket was taken for "there is no set yet" | Fixed |
+| [E-102](#e-102) | 2026-12-23 | 7.1 | The cost of AWS left out the reads, which grow every day | Open |
+| [E-103](#e-103) | 2026-12-23 | 7.2 | Any failure to read the bucket was taken for "there is no set yet" | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1130,22 +1130,22 @@ Date: 2026-12-23 · Step: 6.2 · Status: Fixed
 - **Then**: the first CI run of the fix failed in T-17. I had marked T-317 as passed after a check by hand, and T-17 asks every written row to name its test function. Only the tests of the page and of `tests/repo` had been run, and T-17 is in `tests/unit`. T-317 is now a network test that reads the published page. Its first version looked for the names of the warnings on the page, which only says "not enough days yet" until something can be judged; the test was corrected.
 - **Prevention**: a run that skips work is tested by what it leaves published, not only by what it does not do. After any change to docs/tests.md, T-17 is run before the commit.
 
-<a id="e-101"></a>
-## E-101. The cost of AWS left out the reads, which grow every day
+<a id="e-102"></a>
+## E-102. The cost of AWS left out the reads, which grow every day
 
 Date: 2026-12-23 · Step: 7.1 · Status: Open
 
 - **Symptom**: found in the review of money leaks of step 7.1, although it comes from step 5.1: each run copies the whole state from S3 file by file, 4,945 files on the evening of 22 December 2026 against 4,601 two days before. At six runs a day that is about 0.36 $ a month, not the 6 cents in total that D-075 gives, and it grows: about 5.6 $ a month and 26 minutes of download in each run after a year.
 - **Cause**: the estimate of D-075 counted the size of the data and not the number of files, and S3 bills each read. The limit of T-251 looks at megabytes too, so nothing would have warned.
-- **Fix**: one compressed snapshot of the state (D-099), written and tested (T-339 to T-342); in a simulated S3 with the real AWS command line, 2 files copied one by one instead of 4,601. Not applied yet: it closes when the live runs show it (T-343).
-- **Prevention**: a limit on the number of files a run copies (problem `pull-files`, T-342), and the cost measured in the account after a week with everything applied ([aws.md](aws.md#4-cost-a-month)).
+- **Fix**: one compressed snapshot of the state (D-099), written and tested (T-341 to T-344); in a simulated S3 with the real AWS command line, 2 files copied one by one instead of 4,601. Not applied yet: it closes when the live runs show it (T-345).
+- **Prevention**: a limit on the number of files a run copies (problem `pull-files`, T-344), and the cost measured in the account after a week with everything applied ([aws.md](aws.md#4-cost-a-month)).
 
-<a id="e-102"></a>
-## E-102. Any failure to read the bucket was taken for "there is no set yet"
+<a id="e-103"></a>
+## E-103. Any failure to read the bucket was taken for "there is no set yet"
 
 Date: 2026-12-23 · Step: 7.2 · Status: Fixed
 
 - **Symptom**: found on review while writing the scripts of D-101: with no network or no permission, `bootstrap.sh` would have gone on as in a first run, with an empty Terraform state, and tried to create the whole set again over the one that exists.
 - **Cause**: the check "is Terraform's state in the bucket?" read any error of `aws s3api head-object` as a no.
 - **Fix**: only a clear 404 is a no; anything else stops, saying what AWS answered.
-- **Prevention**: a case of T-348 for both scripts, and the same rule in the sweep, where a search that fails is not "nothing left" (T-349).
+- **Prevention**: a case of T-350 for both scripts, and the same rule in the sweep, where a search that fails is not "nothing left" (T-351).

@@ -1,4 +1,4 @@
-"""T-343, T-346, T-350 and T-352: the acceptance of phase F7, on made-up runs, answers of AWS
+"""T-345, T-348, T-352 and T-354: the acceptance of phase F7, on made-up runs, answers of AWS
 and states. The same code reads the real account (`infra/bootstrap/accept.sh`)."""
 
 import json
@@ -56,8 +56,8 @@ def aws(answers: dict[str, tuple[int, str]], calls: list[list[str]]) -> acceptan
     return run
 
 
-# T-343
-def test_t343_three_days_from_the_snapshot_are_accepted_with_one_run_outside() -> None:
+# T-345
+def test_t345_three_days_from_the_snapshot_are_accepted_with_one_run_outside() -> None:
     assert acceptance.check_snapshot(three_days(), TODAY).accepted
     for outside in ({"files": 500}, {"seconds": 60.0}, {"opened": False}):
         verdict = acceptance.check_snapshot(three_days(**outside), TODAY)
@@ -70,8 +70,8 @@ def test_t343_three_days_from_the_snapshot_are_accepted_with_one_run_outside() -
     assert not any("outside" in line for line in edge.lines)
 
 
-# T-343
-def test_t343_a_day_without_runs_is_not_accepted() -> None:
+# T-345
+def test_t345_a_day_without_runs_is_not_accepted() -> None:
     runs = [run for run in three_days() if run["decision_day"] != "2027-01-02"]
     verdict = acceptance.check_snapshot(runs, TODAY)
     assert not verdict.accepted
@@ -86,8 +86,8 @@ DENIED = "An error occurred (UnauthorizedOperation) when calling the RunInstance
 ALLOWED = "An error occurred (DryRunOperation) when calling the RunInstances operation"
 
 
-# T-346
-def test_t346_the_list_is_accepted_when_a_server_is_refused_and_the_flow_goes_on() -> None:
+# T-348
+def test_t348_the_list_is_accepted_when_a_server_is_refused_and_the_flow_goes_on() -> None:
     runs = three_days()
     verdict = acceptance.check_fence(DENIED, runs, SINCE)
     assert verdict.accepted
@@ -97,8 +97,8 @@ def test_t346_the_list_is_accepted_when_a_server_is_refused_and_the_flow_goes_on
     assert not acceptance.check_fence("Could not connect to the endpoint", runs, SINCE).accepted
 
 
-# T-346
-def test_t346_a_next_run_that_fails_or_has_not_come_is_not_accepted() -> None:
+# T-348
+def test_t348_a_next_run_that_fails_or_has_not_come_is_not_accepted() -> None:
     before = [run for run in three_days() if run["decision_day"] < "2027-01-03"]
     assert not acceptance.check_fence(DENIED, before, SINCE).accepted
     for wrong in ({"problems": {"pull-size": "..."}}, {"push": "failed"}):
@@ -121,8 +121,8 @@ def real_state(root: Path) -> None:
     snapshot.save(root)
 
 
-# T-350
-def test_t350_a_copy_that_reads_as_the_real_state_is_accepted(
+# T-352
+def test_t352_a_copy_that_reads_as_the_real_state_is_accepted(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     real, copy = tmp_path / "real", tmp_path / "copy"
@@ -140,9 +140,9 @@ def test_t350_a_copy_that_reads_as_the_real_state_is_accepted(
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
-# T-350
+# T-352
 @pytest.mark.parametrize("wrong", ["changed", "missing", "extra", "registry", "empty"])
-def test_t350_a_copy_that_differs_is_not_accepted(wrong: str, tmp_path: Path) -> None:
+def test_t352_a_copy_that_differs_is_not_accepted(wrong: str, tmp_path: Path) -> None:
     real, copy = tmp_path / "real", tmp_path / "copy"
     real_state(real)
     (copy / "mlflow").mkdir(parents=True)
@@ -162,8 +162,8 @@ def test_t350_a_copy_that_differs_is_not_accepted(wrong: str, tmp_path: Path) ->
     assert not acceptance.check_state(copy, real).accepted
 
 
-# T-350
-def test_t350_the_acceptance_needs_no_library_outside_python() -> None:
+# T-352
+def test_t352_the_acceptance_needs_no_library_outside_python() -> None:
     """AWS CloudShell has no room for the libraries of the models."""
     code = (
         "import sys; before = set(sys.modules); import electricity_battery.live.acceptance; "
@@ -179,7 +179,7 @@ def test_t350_the_acceptance_needs_no_library_outside_python() -> None:
 APPLIED = date(2026, 12, 30)
 
 
-# T-352
+# T-354
 @pytest.mark.parametrize(
     ("spent", "reason", "accepted"),
     [
@@ -191,15 +191,15 @@ APPLIED = date(2026, 12, 30)
         (0.0577, "the listings", False),  # 0.2509: no reason is enough
     ],
 )
-def test_t352_a_month_under_ten_cents_or_with_a_reason_under_twenty_five(
+def test_t354_a_month_under_ten_cents_or_with_a_reason_under_twenty_five(
     spent: float, reason: str, accepted: bool
 ) -> None:
     verdict = acceptance.check_cost(spent, APPLIED, date(2027, 1, 9), reason)
     assert verdict.accepted is accepted, verdict.lines
 
 
-# T-352
-def test_t352_a_week_with_everything_applied_is_needed() -> None:
+# T-354
+def test_t354_a_week_with_everything_applied_is_needed() -> None:
     early = acceptance.check_cost(0.001, APPLIED, date(2027, 1, 8))
     assert not early.accepted
     assert "2027-01-09" in early.lines[0]
@@ -209,8 +209,8 @@ def test_t352_a_week_with_everything_applied_is_needed() -> None:
     assert "next month" in mixed.lines[0]
 
 
-# T-343, T-346, T-352
-def test_t352_the_commands_read_the_account_and_change_nothing(
+# T-345, T-348, T-354
+def test_t354_the_commands_read_the_account_and_change_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     live = LiveStore(tmp_path)
@@ -236,8 +236,8 @@ def test_t352_the_commands_read_the_account_and_change_nothing(
     assert acceptance.main(["fence", *state, "--since", "2027-01-02T18:00"], account, TODAY) == 2
 
 
-# T-352
-def test_t352_a_budget_that_cannot_be_read_is_not_a_cost_of_zero() -> None:
+# T-354
+def test_t354_a_budget_that_cannot_be_read_is_not_a_cost_of_zero() -> None:
     who = {"get-caller-identity": (0, "123456789012\n")}
     refused = aws({**who, "describe-budget": (254, "AccessDenied")}, [])
     with pytest.raises(SystemExit, match="could not be read"):

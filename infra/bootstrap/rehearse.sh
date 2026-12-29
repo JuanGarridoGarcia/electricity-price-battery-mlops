@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The rehearsal of destroying and creating (D-101, T-350), whole: the real set needs no change;
+# The rehearsal of destroying and creating (D-101, T-352), whole: the real set needs no change;
 # a copy is created, given the state and read as the flow reads it; it is destroyed and swept;
 # and the real set still needs no change. Run it in AWS CloudShell of the project's account,
 # right after a run of the daily flow, so that the state does not change meanwhile.

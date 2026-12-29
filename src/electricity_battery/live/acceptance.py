@@ -1,6 +1,6 @@
-"""The acceptance of phase F7 on the real account: the snapshot in the live runs (T-343), the
-closed list of services (T-346), a copy of the state that reads as the real one (T-350) and
-the cost of a month (T-352).
+"""The acceptance of phase F7 on the real account: the snapshot in the live runs (T-345), the
+closed list of services (T-348), a copy of the state that reads as the real one (T-352) and
+the cost of a month (T-354).
 
     python -m electricity_battery.live.acceptance snapshot --state s3://<bucket>
     python -m electricity_battery.live.acceptance fence --state s3://<bucket> --since <moment>
@@ -9,7 +9,7 @@ the cost of a month (T-352).
 
 Each one says what it saw and ends with 0 only if it is accepted. Nothing is written in the
 account. It runs in AWS CloudShell (`infra/bootstrap/accept.sh`), which has no room for the
-libraries of the models, so this module uses only Python's own library (T-350 checks it).
+libraries of the models, so this module uses only Python's own library (T-352 checks it).
 """
 
 import argparse
@@ -32,13 +32,13 @@ from electricity_battery.live.remote import AREAS, Remote, area_files, remote_fr
 RUNS = "live/runs/"
 REGISTRY = "mlflow/mlflow.db"
 
-# T-343
+# T-345
 SNAPSHOT_DAYS = 3
 MAX_FILES = 500
 MAX_SECONDS = 60.0
 RUNS_OUTSIDE = 1
 
-# T-352, in dollars a month before credits: accepted, and accepted only with a reason.
+# T-354, in dollars a month before credits: accepted, and accepted only with a reason.
 COST_GOAL = 0.10
 COST_LIMIT = 0.25
 COST_DAYS = 7
@@ -67,7 +67,7 @@ def read_runs(data_dir: Path) -> list[dict[str, Any]]:
     return sorted(found, key=lambda run: str(run["started_at"]))
 
 
-# ---------------------------------------------------------------- T-343
+# ---------------------------------------------------------------- T-345
 
 
 def _pull_seconds(run: dict[str, Any]) -> float | None:
@@ -104,7 +104,7 @@ def check_snapshot(runs: list[dict[str, Any]], today: date, days: int = SNAPSHOT
     return Verdict(not missing and outside <= RUNS_OUTSIDE, tuple(lines))
 
 
-# ---------------------------------------------------------------- T-346
+# ---------------------------------------------------------------- T-348
 
 
 def check_fence(answer: str, runs: list[dict[str, Any]], since: datetime) -> Verdict:
@@ -122,7 +122,7 @@ def check_fence(answer: str, runs: list[dict[str, Any]], since: datetime) -> Ver
     return Verdict(denied and not wrong, tuple(lines))
 
 
-# ---------------------------------------------------------------- T-350
+# ---------------------------------------------------------------- T-352
 
 
 def open_state(remote: Remote, data_dir: Path) -> int:
@@ -164,7 +164,7 @@ def check_state(copy: Path, real: Path) -> Verdict:
     return Verdict(bool(here) and not differ and versions > 0, tuple(lines))
 
 
-# ---------------------------------------------------------------- T-352
+# ---------------------------------------------------------------- T-354
 
 
 def check_cost(spent: float, since: date, today: date, reason: str = "") -> Verdict:
@@ -219,10 +219,10 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="acceptance", description="Acceptance of phase F7")
     actions = parser.add_subparsers(dest="action", required=True)
     for name, text in (
-        ("snapshot", "the snapshot in the last three days of runs (T-343)"),
-        ("fence", "the closed list of services (T-346)"),
-        ("state", "a copy of the state reads as the real one (T-350)"),
-        ("cost", "the cost of a month (T-352)"),
+        ("snapshot", "the snapshot in the last three days of runs (T-345)"),
+        ("fence", "the closed list of services (T-348)"),
+        ("state", "a copy of the state reads as the real one (T-352)"),
+        ("cost", "the cost of a month (T-354)"),
     ):
         action = actions.add_parser(name, help=text)
         if name != "cost":

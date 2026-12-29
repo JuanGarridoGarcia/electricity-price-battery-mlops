@@ -2,11 +2,11 @@
 # The acceptance of phase F7 on the real account, in AWS CloudShell of the project's account.
 # It writes nothing in AWS. What each one checks is in src/electricity_battery/live/acceptance.py.
 #
-#   ./accept.sh snapshot --state s3://<bucket>                              # T-343
-#   ./accept.sh fence --state s3://<bucket> --since 2026-12-29T18:00+01:00  # T-346
-#   ./accept.sh cost --since 2026-12-29                                     # T-352
+#   ./accept.sh snapshot --state s3://<bucket>                              # T-345
+#   ./accept.sh fence --state s3://<bucket> --since 2026-12-29T18:00+01:00  # T-348
+#   ./accept.sh cost --since 2026-12-29                                     # T-354
 #
-# (T-350, the rehearsal, is rehearse.sh.) CloudShell has an older Python and little disk: uv
+# (T-352, the rehearsal, is rehearse.sh.) CloudShell has an older Python and little disk: uv
 # brings the project's Python to /tmp, and the package goes in without its libraries.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
