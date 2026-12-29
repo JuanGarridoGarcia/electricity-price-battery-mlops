@@ -926,3 +926,60 @@ def test_library_exception_problems_are_detected() -> None:
         "CVE-1 is stale: lightgbm 4.7.0 is not in uv.lock",
         "CVE-2 is a library's but not limited to its package",
     ]
+
+
+# ---------------------------------------------------------------- T-359
+
+# What only the owner or the clock can do: GitHub asks for write access to the repository to
+# start a workflow by hand and to push to main.
+OWNERS_EVENTS = {"schedule", "workflow_dispatch"}
+ONLY_AFTER_A_MERGE = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+
+
+def stranger_problems(workflow: dict[Any, Any]) -> list[str]:
+    """Jobs with keys, AWS or write access that someone from outside could start (D-102)."""
+    events = triggers(workflow)
+    owners = set(events) <= OWNERS_EVENTS | {"push"} and (
+        "push" not in events or events["push"] == {"branches": ["main"]}
+    )
+    problems = [
+        f"{event} starts it" for event in set(events) - OWNERS_EVENTS - {"push", "pull_request"}
+    ]
+    everywhere = {key: value for key, value in workflow.items() if key not in ("jobs", "on", True)}
+    for name, job in workflow.get("jobs", {}).items():
+        permissions = job.get("permissions", {})
+        writes = permissions == "write-all" or "write" in dict(permissions or {}).values()
+        text = yaml.safe_dump([everywhere, job])
+        keys = re.search(r"\bsecrets(\.|\[|: inherit)|\bvars\.AWS_|configure-aws-credentials", text)
+        guarded = str(job.get("if", "")).strip() == ONLY_AFTER_A_MERGE
+        if (writes or keys) and not owners and not guarded:
+            problems.append(f"job {name} has keys or write access and a stranger can start it")
+    return problems
+
+
+# T-359
+def test_t359_no_stranger_can_start_what_has_keys_or_costs() -> None:
+    with_keys = [path for path in WORKFLOWS if "secrets." in path.read_text()]
+    assert [path.name for path in with_keys] == ["daily.yml"]  # they are found
+    for path in WORKFLOWS:
+        assert stranger_problems(load(path)) == [], path.name
+
+
+# T-359
+def test_t359_a_job_that_a_stranger_could_start_is_detected() -> None:
+    key = {"steps": [{"env": {"TOKEN": "${{ secrets.ESIOS_API_TOKEN }}"}}]}
+    aws = {"steps": [{"uses": "aws-actions/configure-aws-credentials@abc"}]}
+    writer = {"permissions": {"packages": "write"}, "steps": []}
+    owners: dict[str, Any] = {"schedule": [], "workflow_dispatch": None}
+    for job in (key, aws, writer):
+        assert stranger_problems({"on": owners, "jobs": {"a": job}}) == []
+        for event in ("pull_request", "issues", "issue_comment", "repository_dispatch", "fork"):
+            assert stranger_problems({"on": {**owners, event: None}, "jobs": {"a": job}}), event
+        assert stranger_problems({"on": {"push": None}, "jobs": {"a": job}})  # any branch
+        both = {"push": {"branches": ["main"]}, "pull_request": None}
+        assert stranger_problems({"on": both, "jobs": {"a": job}})
+        merged = {**job, "if": ONLY_AFTER_A_MERGE}
+        assert stranger_problems({"on": both, "jobs": {"a": merged}}) == []
+    # A key given to the whole workflow reaches the jobs of a pull request too.
+    shared = {"on": {"pull_request": None}, "env": key["steps"][0]["env"], "jobs": {"a": {}}}
+    assert stranger_problems(shared)

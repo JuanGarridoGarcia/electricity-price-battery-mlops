@@ -14,7 +14,7 @@ Related documents: [problem and metrics](problem.md), [reference battery](batter
 6. [F4 Decision](#6-f4-decision) (steps 4.1 to 4.5)
 7. [F5 Production](#7-f5-production) (steps 5.1 to 5.3, done)
 8. [F6 Monitoring](#8-f6-monitoring) (steps 6.1 to 6.3)
-9. [F7 AWS](#9-f7-aws) (steps 7.1 and 7.2, in progress)
+9. [F7 AWS](#9-f7-aws) (steps 7.1 to 7.3, in progress)
 
 The section for F8 is added when the phase starts.
 
@@ -57,8 +57,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 6.2 Dashboards and alerts | Done | #50 | D-089 to D-093; E-089 to E-094, E-100; T-306 to T-320, T-337, T-338 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
 | 6.3 Recalibration and retraining | Done | #51, #57 | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. The first weekly training of the live flow, on 28 December 2026, is written down. [retraining.md](retraining.md) |
 | 7.1 AWS design and review of money leaks | In progress | #58 | D-098 to D-100; E-102. What runs where, every resource, the money leaks and the cost a month. [aws.md](aws.md) |
-| 7.2 Infrastructure as code | In progress | #58 | D-101. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-101) |
-| 7.3 Live public demo | Pending | | |
+| 7.2 Infrastructure as code | In progress | #58, #59 | D-101. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-101) |
+| 7.3 Live public demo | In progress | | D-102. The public page is the demo: what a pasted link shows, and a maximum cost of 0 € by design. [public_page.md](public_page.md#5-if-the-link-goes-viral-step-73-d-102) |
 | 8.1 End to end and reproducibility | Pending | | |
 | 8.2 Final documentation | Pending | | |
 | 8.3 Video, CV and profile | Pending | | |
@@ -417,3 +417,9 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Applied by Juan on 29 December 2026 (#58): the bootstrap changed one resource, the closed list was set at 18:12 (Madrid) and the rehearsal (T-352) passed at the second attempt; the first could not read the copy because of the version of uv (E-104).
 - Errors: E-102 (the reads were left out of the cost), E-103 (a failed read taken for "no set yet", before commit), E-104 (the latest uv in `accept.sh`).
 - Decisions D-098 to D-101; tests T-341 to T-354 (approved by Juan on 23 December 2026) and T-355 (29 December). Still to run on the account: T-348 after the first run with the list, T-345 after three days and T-354 from 9 January 2027 ([aws.md](aws.md#7-accepting-phase-f7)).
+
+### Step 7.3 Live public demo
+
+- The demo is the page of step 5.2 on GitHub Pages (D-102): [public_page.md](public_page.md#5-if-the-link-goes-viral-step-73-d-102).
+- Added: the tags that LinkedIn and others read when a link is pasted, without an image until the final design; the visits, the weight and the workflows checked by tests.
+- Decision D-102; tests T-356 to T-360 (approved by Juan on 29 December 2026).

@@ -44,8 +44,19 @@ The strategies: `used` (the plan the battery used), `mean7`, `fixed_rule`, `naiv
 
 - **Terms**: OMIE's prices may be used citing the source. REE (ESIOS) allows non-commercial use citing REE and the date of the last update, without redistributing its data: the page shows only our own results computed from them, never REE's series (T-277). MIBGAS and ENTSO-E are cited too. Every page says the battery is simulated and is not investment advice (T-278).
 - **Size**: with a year of live days the index weighs about 156 KB (budget 300 KB), a day's page 29 KB (budget 150 KB) and its JSON 7 KB; the site grows about 13 MB a year, so the 50 MB budget of T-277 lasts about three and a half years (GitHub Pages allows 1 GB). When it is near, the build refuses and the job fails with GitHub's email; the way out is to keep only the last years' day pages and JSON (the totals and charts keep every day), as a new decision.
-- **Traffic**: GitHub Pages' soft limit is 100 GB a month; the index is under 200 KB, about half a million visits a month.
+- **Traffic**: section 5.
 
-## 5. Checked in a real browser (T-279)
+## 5. If the link goes viral (step 7.3, D-102)
+
+The page is the public demo of the project, with an address made to be shared. **Maximum cost: 0 €**, by design and not by a budget that warns late:
+
+- **A visit computes nothing.** GitHub Pages sends files that are already written. No page has a form, calls a server or loads anything from another site, and nothing of AWS is reachable from it. T-357 serves a year of live days from a plain file server, without the project's code, to 5,000 visits, 50 at a time: every reader gets the exact file.
+- **GitHub does not bill Pages.** Its [soft limit](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) is 100 GB a month; past it GitHub may stop serving the page or write asking to lighten it. The worst case is a page that is down, not an invoice.
+- **It takes a lot of visits.** A visit to the first page, compressed as it travels, weighs 47 KB with a year of live days (29 KB on 29 December 2026) and is kept under 60 KB (T-358): the limit allows 1.6 million visits a month.
+- **A stranger cannot start anything that costs or has keys.** The jobs with keys, AWS or write access start only with the clock, by hand by someone who may write to the repository, or after a merge to `main`; never with a pull request, an issue or a comment (T-359).
+
+What a pasted link shows (title, description and address of each page) is in the page's head (T-356); the image will come with the final design. T-360 checks the published link: secure, updated in the last 30 hours, with its preview and light.
+
+## 6. Checked in a real browser (T-279)
 
 On 22 December 2026 (before the first publication), Chromium 158.0.8127.88 through Playwright opened a site built from the made-up state of the tests (6 live days, 4 evaluated, one on the safety plan and one idle), in light and dark mode: the index, an evaluated day and the idle day. No console error, no request outside the site, and hovering each of the 6 charts showed its values (4 on the index, 2 on the day's page).

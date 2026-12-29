@@ -516,6 +516,54 @@ def test_pages_stay_small(tmp_path: Path) -> None:
     ]
 
 
+# ---------------------------------------------------------------- T-356
+
+
+class _Preview(HTMLParser):
+    """What a site such as LinkedIn reads of a page to show its link."""
+
+    def __init__(self, html: str) -> None:
+        super().__init__()
+        self.tags: dict[str, list[str]] = {}
+        self.title = ""
+        self._in_title = False
+        self.feed(html)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        found = dict(attrs)
+        self._in_title = tag == "title" and not self.title
+        if tag == "meta":
+            name = str(found.get("property") or found.get("name"))
+            self.tags.setdefault(name, []).append(str(found.get("content")))
+
+    def handle_endtag(self, tag: str) -> None:
+        self._in_title = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title:
+            self.title += data
+
+
+# T-356
+def test_t356_every_page_says_what_a_pasted_link_shows(tmp_path: Path) -> None:
+    folder, site = make_site(tmp_path)
+    pages = {p.relative_to(folder).as_posix(): p.read_text() for p in folder.rglob("*.html")}
+    assert len(pages) == 2 + len(site.days)
+    for name, html in pages.items():
+        preview = _Preview(html)
+        assert all(len(values) == 1 for values in preview.tags.values()), name
+        tags = {key: values[0] for key, values in preview.tags.items()}
+        assert tags["og:title"] == preview.title, name
+        assert 20 <= len(preview.title) <= 70, name
+        assert tags["og:description"] == tags["description"], name
+        assert 60 <= len(tags["description"]) <= 160, name
+        assert "simulated battery" in tags["description"], name
+        assert not re.search(r"\d", tags["description"]), name  # no figure to grow old
+        address = build.ADDRESS + ("" if name == "index.html" else name)
+        assert tags["og:url"] == address, name
+        assert tags["og:type"] == "website", name
+
+
 # ---------------------------------------------------------------- T-337, T-338
 
 

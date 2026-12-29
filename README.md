@@ -76,9 +76,9 @@ With Docker: `make up` builds the image and checks the data store in a container
 | `tests/` | Tests, catalogued in [docs/tests.md](docs/tests.md) |
 | `config/` | Configuration, never secrets |
 | `data/` | The data store (Parquet files), never committed |
-| `notebooks/` | Exploration; useful code moves to `src/` with tests |
 | `docs/` | Decisions, errors, tests and the design documents |
-| `analysis/f0/` | Phase F0 evidence, kept as it was run (outside lint and type checks) |
+| `infra/` | The recipe of AWS (Terraform) and the scripts that create, check and destroy it ([docs/aws.md](docs/aws.md)) |
+| `analysis/` | The evidence behind the decisions, by phase, notebooks included: the [data audit](analysis/f0/audit/data_audit.ipynb) and the [exploration of prices](analysis/f2/exploration.ipynb). `analysis/f0/` is kept as it was run (outside lint and type checks) |
 
 Tokens (ESIOS, ENTSO-E) go in `.env`, which git ignores, or in the secrets of the environment; never in the repository.
 
