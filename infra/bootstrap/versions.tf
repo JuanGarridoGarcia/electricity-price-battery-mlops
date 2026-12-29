@@ -22,7 +22,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      project    = "electricity-battery"
+      project    = local.name
       managed-by = "terraform infra/bootstrap"
     }
   }

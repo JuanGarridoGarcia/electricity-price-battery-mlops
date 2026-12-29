@@ -110,6 +110,10 @@ Rules (tests T-36 to T-38):
 | [D-095](#d-095) | 2026-12-22 | 6.3 | The limits of "normal" are fixed for each recipe | Active |
 | [D-096](#d-096) | 2026-12-22 | 6.3 | The quarter-hour profile stays until a live year judges three written candidates | Active |
 | [D-097](#d-097) | 2026-12-23 | 2.4 | France as an input: measured in full, in euros, inside the champion | Active |
+| [D-098](#d-098) | 2026-12-23 | 7.1 | The daily computing stays on GitHub Actions; AWS keeps the state and the clock (C-16, part 3) | Active |
+| [D-099](#d-099) | 2026-12-23 | 7.1 | One compressed snapshot of the state, so that a run does not read it file by file | Active |
+| [D-100](#d-100) | 2026-12-23 | 7.1 | A closed list of services and one region for the project's AWS account | Active |
+| [D-101](#d-101) | 2026-12-23 | 7.2 | Destroying and creating again is rehearsed with a copy in the same account | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -941,6 +945,7 @@ Date: 2026-12-11 · Step: 5.1 · Status: Active
 - **Alternatives**: B, by hand in the console now, written in Terraform and imported in F7 (faster today, but easy to get a permission wrong or leave the bucket public, and the work is done twice).
 - **Why**: Juan chose A: what exists is written down, tested without touching AWS (T-250) and can be removed with one command.
 - **Consequences**: Juan creates the account, runs `bootstrap.sh`, and adds the variable `AWS_ACCOUNT_ID` and the secret `ESIOS_API_TOKEN` in GitHub (docs/daily.md). A CI job runs `make infra-test`; Dependabot follows the AWS provider.
+- **Correction (2026-12-23)**: "about 6 cents a month" left out the reads, billed per file: about 0.43 $ a month as it was running (E-102), 0.08 $ with D-099.
 
 <a id="d-076"></a>
 ## D-076. France's knowledge hours: the measured publication calendar plus a margin
@@ -1194,3 +1199,47 @@ Date: 2026-12-23 · Step: 2.4 · Status: Active
 - **Alternatives**: B, stop at the first look and write it down (no code, but fixed settings could hide a gain); C, A plus a network with France (about 9 more hours of computing for a group that LightGBM, the best at using extra inputs, did not use).
 - **Why**: only the whole measure answers in euros, and a negative answer is worth having. Result: in the official plan France costs -0.45 EUR/day [-0.72; -0.17] (MAE 11.66 against 11.54); in the fallback plan -0.15 [-0.69; 0.47], with LightGBM alone better (16.69 against 17.05 EUR/MWh) but no gain in the champion. Neither passes D-068, so the champion stays. The figures are in [france.md](france.md).
 - **Consequences**: the group and the two recipes stay, never candidates, to repeat the measure. The daily flow keeps downloading France (the offered capacity is a source of the official plan, and D-077 keeps a history of the forecasts). The French history is not uploaded to the flow's storage, since no model in production uses it. Tests T-328 to T-336.
+
+<a id="d-098"></a>
+## D-098. The daily computing stays on GitHub Actions; AWS keeps the state and the clock (C-16, part 3)
+
+Date: 2026-12-23 · Step: 7.1 · Status: Active
+
+- **Context**: step 7.1 decides what goes to AWS at no cost. The state (D-070) and the clock (D-078) are there; the computing runs on GitHub Actions, free for a public repository. D-070 left Lambda for F7 because it stopped at 15 minutes; AWS now allows 30. Measured on 21 and 22 December 2026: an evening takes 9 to 21 minutes, a morning about 22 of work and more than an hour of waiting.
+- **Decision**: A. The computing stays on GitHub Actions. F7 closes the money leaks, limits what the account can spend and proves that everything can be destroyed and created again.
+- **Alternatives**: B, Lambda (the whole flow in AWS and no GitHub token in the clock; but the morning split in pieces, the longest evening at 21 of 30 minutes, about 435,000 GB-seconds a month against 400,000 free, and the week of acceptance repeated); C, Fargate (the same image and no time limit, but no free tier: between 5 and 14 $ a month with 4 cores, against the zero cost rule).
+- **Why**: Juan chose A: the models and the euros are the same in the three, and A costs cents and adds nothing to maintain.
+- **Consequences**: the clock still needs its GitHub token. The 30 minutes of Lambda were read in search results of AWS's pages, not checked in the account. Design in [aws.md](aws.md).
+
+<a id="d-099"></a>
+## D-099. One compressed snapshot of the state, so that a run does not read it file by file
+
+Date: 2026-12-23 · Step: 7.1 · Status: Active
+
+- **Context**: each run starts on an empty machine and copies the state from S3 one file at a time (E-102): 4,945 files on 22 December 2026, about 200 more each day, six runs a day. Reads are billed by number, not by size: 0.36 $ a month today, about 5.6 $ in a year, with about 26 minutes of download in each run.
+- **Decision**: A. At its end each run also saves one compressed file with the whole state, and the next one opens it and then syncs only what differs. The loose files stay in the bucket and are the truth; the snapshot is a shortcut. A snapshot that is missing, damaged or cannot be saved changes nothing: the run copies file by file, as before.
+- **Alternatives**: B, one package per closed month and the current month loose (a closed package is never touched again, but up to about 6,200 loose files, about 0.20 $ a month and a monthly task that can fail); C, copying only the recent downloads (the smallest change, but forecasts, reports and records pile up too, and the daily check that the original files are intact, R-18, would stop seeing the old ones).
+- **Why**: Juan chose A: it is the only one that stops the reads from growing. Tried on the state of 20 December: 4,601 files fit in 23 MB, packed in 1.4 seconds and opened in 0.2, identical.
+- **Consequences**: the sync after the snapshot must use `--exact-timestamps`: tried against a simulated S3, the default options kept the old version of a file that changed without changing size, as a SQLite database can. The role needs a new area of the bucket, so Juan runs the bootstrap again. Listing the files still grows with their number (about 0.15 $ a month in a year). Nothing is merged before the live checks T-256 and T-327 pass.
+
+<a id="d-100"></a>
+## D-100. A closed list of services and one region for the project's AWS account
+
+Date: 2026-12-23 · Step: 7.1 · Status: Active
+
+- **Context**: the budget of D-075 warns by email with 8 to 12 hours of delay and stops nothing. If someone got into the account and started expensive machines, the email would come after the spending.
+- **Decision**: B. A service control policy on the project's account, set from the management account: only the services the project uses, only in Stockholm. The budget stays.
+- **Alternatives**: A, only the budget (nothing to do, and no limit at all in case of theft); C, a budget action that takes the flow's permissions away at 1 $ (automatic, but hours late, no obstacle to someone with another access, and it would stop the battery for a dollar).
+- **Why**: Juan chose B: it is the only one that acts before the money is spent, and it asks for no upkeep.
+- **Consequences**: Juan applies it once from the management account, right after a run of the flow and with the way back at hand. A new service means a longer list. S3 has to be allowed, so a fault of our own flow is watched by the limits of D-099 and T-251, not by this list.
+
+<a id="d-101"></a>
+## D-101. Destroying and creating again is rehearsed with a copy in the same account
+
+Date: 2026-12-23 · Step: 7.2 · Status: Active
+
+- **Context**: the playbook asks to show that one command destroys everything in AWS and another creates it. The real bucket keeps the live history and the registry of models. The recipe created everything from nothing on 20 and 21 December 2026, but nothing has ever been destroyed.
+- **Decision**: A. The same recipe creates a second set in the same account with another name and the clock off; the state is copied to it, the flow reads it, and it is destroyed and swept. Destroying always saves and checks a copy of the state first and asks for the exact name typed by hand.
+- **Alternatives**: B, destroying and creating the real one in a night (the most complete test, but a failure costs plans or the live history); C, a new AWS account (it tests GitHub's login too, but Juan has to create it and close it, and AWS keeps it suspended for about 90 days).
+- **Why**: Juan chose A: it shows what was asked without risking the history.
+- **Consequences**: GitHub's login is not rehearsed, because an account holds only one provider for GitHub and the copy uses the real one; it was created from nothing with this recipe on 20 December. The names of the real resources must not change when the recipe learns to make a copy: Terraform would replace the bucket.

@@ -1,0 +1,73 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OnlyTheServicesOfTheProject",
+      "Effect": "Deny",
+      "NotAction": [
+        "s3:*",
+        "lambda:*",
+        "scheduler:*",
+        "ssm:*",
+        "sns:*",
+        "logs:*",
+        "cloudwatch:*",
+        "kms:*",
+        "tag:*",
+        "iam:*",
+        "sts:*",
+        "signin:*",
+        "account:*",
+        "budgets:*",
+        "billing:*",
+        "ce:*",
+        "freetier:*",
+        "invoicing:*",
+        "payments:*",
+        "tax:*",
+        "support:*",
+        "health:*",
+        "cloudshell:*",
+        "cloudtrail:LookupEvents",
+        "organizations:Describe*",
+        "organizations:List*",
+        "ec2:DescribeRegions"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "OnlyStockholm",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:*",
+        "sts:*",
+        "signin:*",
+        "account:*",
+        "budgets:*",
+        "billing:*",
+        "ce:*",
+        "freetier:*",
+        "invoicing:*",
+        "payments:*",
+        "tax:*",
+        "support:*",
+        "health:*",
+        "organizations:*",
+        "s3:ListAllMyBuckets",
+        "tag:GetResources"
+      ],
+      "Resource": "*",
+      "Condition": { "StringNotEquals": { "aws:RequestedRegion": "eu-north-1" } }
+    },
+    {
+      "Sid": "NothingBilledByTheHourInTheServicesAllowed",
+      "Effect": "Deny",
+      "Action": [
+        "lambda:CreateCapacityProvider",
+        "lambda:PutProvisionedConcurrencyConfig",
+        "kms:CreateKey"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

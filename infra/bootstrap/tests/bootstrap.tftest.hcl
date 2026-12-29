@@ -67,7 +67,7 @@ run "the_role_is_only_for_main_of_this_repository_by_its_numbers" {
   command = apply
 
   assert {
-    condition     = aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com"
+    condition     = one(aws_iam_openid_connect_provider.github).url == "https://token.actions.githubusercontent.com"
     error_message = "The login must be GitHub's OIDC."
   }
   assert {
@@ -118,8 +118,8 @@ run "the_role_reaches_only_the_areas_of_the_bucket" {
     condition = sort(flatten([
       for s in jsondecode(aws_iam_role_policy.daily.policy).Statement : s.Resource
       if contains(flatten([s.Action]), "s3:PutObject")
-    ])) == sort([for a in ["landing/", "raw/", "quality/", "mlflow/", "live/"] : "${aws_s3_bucket.state.arn}/${a}*"])
-    error_message = "Writes only go to the areas of live/remote.py."
+    ])) == sort([for a in ["landing/", "raw/", "quality/", "mlflow/", "live/", "snapshot/"] : "${aws_s3_bucket.state.arn}/${a}*"])
+    error_message = "Writes only go to the areas of live/remote.py and the snapshot."
   }
 }
 
