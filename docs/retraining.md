@@ -95,7 +95,24 @@ On the 61 quarter-hour days of validation, against the champion's 159.34 €/day
 
 ## 6. A cycle in the live system
 
-To be written with the first weekly training after the start (T-327): what was trained, the gates, the version before and the new one, and its first forecast.
+The first weekly training after the start, on 28 and 29 December 2026, as it happened (T-327).
+
+**Evening of 28 December.** The clock started the run at 16:05. The data passed every critical rule. It was the seventh day of LightGBM and the network, so all three members of each plan trained: 1 min 56 s for the official plan and 1 min 17 s for the fallback plan, against about 10 seconds on a day when only LEAR trains. The settings of LightGBM and the network stayed as they were: the calendar searches them again every 91 days.
+
+What each member was trained for, in the version before (8) and in the new one (9). The day is the one whose morning uses it, and the training is made the evening before:
+
+<!-- first-cycle -->
+
+| Plan | Member | Version before | New version | Settings of |
+|---|---|---|---|---|
+| Official | `lear_ensemble` | 8: 28 Dec | 9: 29 Dec | 29 Dec |
+| Official | `lightgbm_from_2023` | 8: 22 Dec | 9: 29 Dec | 22 Dec |
+| Official | `mlp_lear_inputs_from_2019` | 8: 22 Dec | 9: 29 Dec | 22 Dec |
+| Fallback | `lear_from_2023` | 8: 28 Dec | 9: 29 Dec | 29 Dec |
+| Fallback | `lightgbm_from_2019_weighted` | 8: 22 Dec | 9: 29 Dec | 22 Dec |
+| Fallback | `mlp_extended_from_2019` | 8: 22 Dec | 9: 29 Dec | 22 Dec |
+
+**Morning of 29 December.** To be written with that day's evening run.
 
 ## 7. To measure it again
 
