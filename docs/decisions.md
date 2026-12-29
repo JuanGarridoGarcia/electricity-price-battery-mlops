@@ -114,6 +114,7 @@ Rules (tests T-36 to T-38):
 | [D-099](#d-099) | 2026-12-23 | 7.1 | One compressed snapshot of the state, so that a run does not read it file by file | Active |
 | [D-100](#d-100) | 2026-12-23 | 7.1 | A closed list of services and one region for the project's AWS account | Active |
 | [D-101](#d-101) | 2026-12-23 | 7.2 | Destroying and creating again is rehearsed with a copy in the same account | Active |
+| [D-102](#d-102) | 2026-12-29 | 7.3 | The public demo is the page on GitHub Pages | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -305,6 +306,7 @@ Date: 2026-12-05 · Step: 1.1 · Status: Active
 - **Alternatives**: B, write everything from scratch with `credit-risk-mlops` as reference only; C, copy everything at once and prune later.
 - **Why**: a small pull request that can be reviewed line by line, with no dead code (Postgres, AWS, Kaggle), reusing fixes already paid for there.
 - **Consequences**: `analysis/f0` is excluded from ruff and mypy: it is kept exactly as it was run. Notebooks under `notebooks/` are linted. Steps 1.2 and 1.3 repeat this review for their pieces.
+- **Correction (2026-12-29)**: `notebooks/` was never used: the notebooks are in `analysis/`, beside the evidence of their phase. The empty folder was removed.
 
 <a id="d-018"></a>
 ## D-018. Data store: Parquet files queried with DuckDB, no server (C-13)
@@ -1243,3 +1245,14 @@ Date: 2026-12-23 · Step: 7.2 · Status: Active
 - **Alternatives**: B, destroying and creating the real one in a night (the most complete test, but a failure costs plans or the live history); C, a new AWS account (it tests GitHub's login too, but Juan has to create it and close it, and AWS keeps it suspended for about 90 days).
 - **Why**: Juan chose A: it shows what was asked without risking the history.
 - **Consequences**: GitHub's login is not rehearsed, because an account holds only one provider for GitHub and the copy uses the real one; it was created from nothing with this recipe on 20 December. The names of the real resources must not change when the recipe learns to make a copy: Terraform would replace the bucket.
+
+<a id="d-102"></a>
+## D-102. The public demo is the page on GitHub Pages
+
+Date: 2026-12-29 · Step: 7.3 · Status: Active
+
+- **Context**: step 7.3 asks for a link for LinkedIn that shows the system working every day, with a maximum cost guaranteed even if it goes viral. The public page (D-079, C-17) already does most of it; D-079 left open moving it to AWS in this step. A visit weighs 29 KB as it travels.
+- **Decision**: A. The demo stays on GitHub Pages. The step adds what was missing: what a pasted link shows, a proof that visits compute nothing, the maximum cost written and checked, and that a stranger cannot start any job with keys or AWS.
+- **Alternatives**: B, S3 behind CloudFront (AWS serving a site; its free flat plan has no overage charges, but accounts on the free tier are left out and it was not confirmed whether the project's account qualifies, and the closed list of D-100 would have to be opened); C, a live API on Lambda (it answers questions of one's own, but every visit spends and it has to be protected from abuse).
+- **Why**: Juan chose A: it meets the goal, cannot produce an invoice and needs no upkeep. AWS already does real work in the project: it keeps the state and starts the flow (D-098).
+- **Consequences**: the page itself does not show AWS; [aws.md](aws.md) does. The look of the page and the image of the preview come at the end of the project, as Juan decided on 22 December. T-277 allows only HTML, JSON, CSS and JS, so an image or a font of our own will need a change of that test.

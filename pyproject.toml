@@ -122,8 +122,6 @@ select = [
 # assert is the point of a test; fake credentials are expected in tests;
 # tests run git, uv and pre-commit as subprocesses.
 "tests/**" = ["S101", "S105", "S603", "S607"]
-# Notebooks are exploratory: allow prints, asserts and long lines.
-"notebooks/**" = ["S101", "E501", "T201", "B018", "N806"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]

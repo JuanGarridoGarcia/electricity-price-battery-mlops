@@ -1,18 +1,23 @@
-"""T-317: the monitoring of the live flow as the public page shows it (step 6.2). It reads
-the published site and its API, never the private state. Not run in the CI; run with
+"""T-317: the monitoring of the live flow as the public page shows it (step 6.2); T-360: the
+link of the public demo (step 7.3). They read the published site and its API, never the
+private state. Not run in the CI; run with
 `make test-network`.
 """
 
+import gzip
 import json
+import urllib.request
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
 from electricity_battery.ingest.sources import UrllibHttp
 from electricity_battery.monitoring import notices
+from electricity_battery.public import build
 
 pytestmark = pytest.mark.network
-SITE = "https://juangarridogarcia.github.io/electricity-price-battery-mlops"
+SITE = build.ADDRESS.rstrip("/")
 
 
 def published(path: str) -> bytes:
@@ -52,3 +57,26 @@ def test_t317_the_published_monitoring_watches_every_live_day_and_warns_only_wit
     for warning in watch["warnings"]:
         if warning["judged_days"] < notices.IN_A_ROW:
             assert not warning["active"]
+
+
+# T-360
+def test_t360_the_link_of_the_demo_works_is_fresh_and_light() -> None:
+    # Someone who types the address without https ends on the secure page.
+    plain = build.ADDRESS.replace("https://", "http://")
+    with urllib.request.urlopen(plain, timeout=60) as answer:  # noqa: S310 (our own page)
+        assert answer.status == 200
+        assert answer.geturl() == build.ADDRESS
+        html = answer.read().decode()
+    # The flow writes it twice a day.
+    updated = datetime.fromisoformat(read_api("index.json")["updated_at"])
+    assert timedelta(0) <= datetime.now(UTC) - updated < timedelta(hours=30)
+    # What LinkedIn shows of it (T-356), and what a visit weighs as it travels (T-358).
+    assert f'<meta property="og:url" content="{build.ADDRESS}">' in html
+    assert '<meta property="og:title" content="' in html
+    assert '<meta property="og:description" content="' in html
+    weight = 0
+    for name in ("", "assets/site.css", "assets/site.js"):
+        sent = UrllibHttp().get(f"{SITE}/{name}", {"Accept-Encoding": "gzip"}).body
+        assert gzip.decompress(sent)
+        weight += len(sent)
+    assert weight < 60_000

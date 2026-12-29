@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }}</title>
-<meta name="description" content="A forecast of the Spanish day-ahead electricity price and a simulated battery that trades on it, measured in euros every day.">
+<meta name="description" content="{{ description }}">
+{# What LinkedIn and others show when someone pastes a link (T-356). The image comes last, with the design. #}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Electricity price and battery">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:url" content="{{ address }}">
+<meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="{{ root }}assets/site.css">
 <script src="{{ root }}assets/site.js" defer></script>
 </head>

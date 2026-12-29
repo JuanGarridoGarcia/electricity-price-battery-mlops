@@ -46,6 +46,7 @@ from electricity_battery.public.content import (
 from electricity_battery.store import StoreError
 
 REPOSITORY = "https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops"
+ADDRESS = "https://juangarridogarcia.github.io/electricity-price-battery-mlops/"  # D-079, D-102
 MARKER = ".public-site"  # a folder `build` may empty: one it wrote before
 SUFFIXES = {".html", ".json", ".css", ".js"}
 SITE_BUDGET = 50 * 2**20  # T-277
@@ -278,6 +279,11 @@ def write_site(site: Site, folder: Path) -> Built:
     files["index.html"] = env.get_template("index.html.j2").render(
         common,
         title="Electricity price forecast and battery",
+        description=(
+            "A forecast of the Spanish day-ahead electricity price and a simulated battery "
+            "that trades on it, measured in euros every day."
+        ),
+        address=ADDRESS,
         root="",
         euros=euros,
         cumulative=site.cumulative(),
@@ -292,6 +298,11 @@ def write_site(site: Site, folder: Path) -> Built:
         files[f"days/{name}.html"] = day_template.render(
             common,
             title=f"{name}: electricity price forecast and battery",
+            description=(
+                "The Spanish day-ahead electricity price forecast of this day, the plan of a "
+                "simulated battery and the euros it earned."
+            ),
+            address=f"{ADDRESS}days/{name}.html",
             root="../",
             day=day,
             day_strategies=("used", "official", "fallback", "safety", *COMPARED[1:]),
@@ -301,6 +312,11 @@ def write_site(site: Site, folder: Path) -> Built:
     files["monitoring.html"] = env.get_template("monitoring.html.j2").render(
         common,
         title="Monitoring: electricity price forecast and battery",
+        description=(
+            "Is the electricity price model still as good as usual? The forecast and the "
+            "simulated battery, watched every day."
+        ),
+        address=f"{ADDRESS}monitoring.html",
         root="",
         watch=site.watch,
         warnings=WARNINGS,
