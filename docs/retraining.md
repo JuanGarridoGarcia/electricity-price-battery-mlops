@@ -95,8 +95,38 @@ On the 61 quarter-hour days of validation, against the champion's 159.34 €/day
 
 ## 6. A cycle in the live system
 
-To be written with the first weekly training after the start (T-327): what was trained, the gates, the version before and the new one, and its first forecast.
+The first weekly training after the start, on 28 and 29 December 2026, as it happened (T-327).
+
+**Evening of 28 December.** The clock started the run at 16:05. The data passed every critical rule. It was the seventh day of LightGBM and the network, so all three members of each plan trained: 1 min 56 s for the official plan and 1 min 17 s for the fallback plan, against about 10 seconds on a day when only LEAR trains. The settings of LightGBM and the network stayed as they were: the calendar searches them again every 91 days.
+
+What each member was trained for, in the version before (8) and in the new one (9). The day is the one whose morning uses it, and the training is made the evening before:
+
+<!-- first-cycle -->
+
+| Plan | Member | Version before | New version | Settings of |
+|---|---|---|---|---|
+| Official | `lear_ensemble` | 8: 28 Dec | 9: 29 Dec | 29 Dec |
+| Official | `lightgbm_from_2023` | 8: 22 Dec | 9: 29 Dec | 22 Dec |
+| Official | `mlp_lear_inputs_from_2019` | 8: 22 Dec | 9: 29 Dec | 22 Dec |
+| Fallback | `lear_from_2023` | 8: 28 Dec | 9: 29 Dec | 29 Dec |
+| Fallback | `lightgbm_from_2019_weighted` | 8: 22 Dec | 9: 29 Dec | 22 Dec |
+| Fallback | `mlp_extended_from_2019` | 8: 22 Dec | 9: 29 Dec | 22 Dec |
+
+**Morning of 29 December.** Version 9 of both plans loaded, kept the signature of version 8, forecast every period and stayed within 25 EUR/MWh of it. It passed the four gates of D-061, became champion and made both plans of 30 December. Neither the safety plan nor version 8 was needed.
+
+**Evening of 29 December.** The prices of 30 December came out and the first plans of version 9 were scored:
+
+<!-- first-day -->
+
+| Plan | Version | Delivery day | Made at | Euros | Share of the maximum |
+|---|---|---|---|---|---|
+| Official | 9 | 30 Dec | 11:02 | 13.37 | 17.4 % |
+| Fallback | 9 | 30 Dec | 10:07 | 18.37 | 24.0 % |
+
+It was a bad day. The most that could be earned was 76.62 EUR, against 354.06 the day before: the forecasts showed little sun and little wind, the price hardly fell at midday (120 EUR/MWh in its cheapest hour) and only one cycle was worth its cost. The evening peak came at 20:00 and the model expected it at 18:00, and it also made a cycle before midday that lost money. The simple strategies earned little too: the fixed rule 33.26 EUR, the mean of 7 days 9.63 and the naive forecast -3.17.
+
+**Was it the training?** No sign of it. `analysis/f6/first_day.py` makes the forecast of that day again with LightGBM and the network as they were trained on 22 December and as they were on 29 December. It repeats the published forecast to 0.8 EUR/MWh on average, not exactly. With the weekly training the error is 14.26 EUR/MWh and the plan earns 19.20 EUR; without it, 14.05 EUR/MWh and 10.88 EUR. Both are poor, and the published plan and its repetition are already 6 EUR apart, so the 8 EUR between them say nothing. One day cannot judge a training: section 3 does it with a year.
 
 ## 7. To measure it again
 
-`analysis/f6/retraining.py`: `fit` makes one training outside the calendar and `tables` prints the tables of sections 3 and 4. The forecasts are kept with the other results (`make results-pull`), in `decision/retraining/`. T-325 checks every table of this page against them.
+`analysis/f6/retraining.py`: `fit` makes one training outside the calendar and `tables` prints the tables of sections 3 and 4. `analysis/f6/first_cycle.py` keeps the log lines of section 6 and prints its tables, and `analysis/f6/first_day.py` compares its first day with and without the training. The forecasts are kept with the other results (`make results-pull`), in `decision/retraining/`. T-325 checks the tables of sections 3 to 5 against them, and T-327 those of section 6.

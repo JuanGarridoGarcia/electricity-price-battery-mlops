@@ -2,7 +2,7 @@
 
 What the project keeps in AWS, what could make it cost money, what stops each leak and what it costs a month. Decisions D-070, D-071, D-075, D-078 (phase F5) and D-098 to D-101 (phase F7). How to start it is in [daily.md](daily.md#4-starting-it-once-juan).
 
-Status on 23 December 2026: the design is decided. The parts marked **new** are written and tested without touching AWS, and not applied yet: nothing in AWS changes until the week of acceptance of the daily flow (T-256) and the first weekly refit in the live flow (T-327) have passed.
+Status on 29 December 2026: the week of acceptance of the daily flow (T-256) and the first weekly refit in the live flow (T-327) have passed, so the parts marked **new**, written and tested without touching AWS, can be applied: the bootstrap again, the closed list and the rehearsal, in that order (section 7).
 
 ## 1. What runs where (D-098)
 
@@ -55,7 +55,7 @@ What is left: the closed list has to allow S3, so a fault of our own flow could 
 
 ## 4. Cost a month
 
-In dollars, before credits. Measured from 20 to 22 December 2026: about 6 runs a day (3 of the clock and about 3 late spare crons), 4,945 files in the state, about 165 written a day.
+In dollars, before credits. Measured from 20 to 22 December 2026: about 6 runs a day (3 of the clock and about 3 late spare crons), 4,945 files in the state, about 165 written a day. Looked at again on 29 December: about 4 runs a day since the morning crons went (D-078), and 5,963 files copied by the evening in 109 seconds. The table keeps the 6 runs a day, so it errs on the dear side.
 
 | Part | Price | Before the snapshot | With it | With it, a year later |
 |---|---|---|---|---|
@@ -111,6 +111,8 @@ The rehearsal (T-352), with the real set untouched before and after (`terraform 
 On 23 December 2026 the whole cycle was run against a simulated AWS (moto) with the real programs: updating today's set to this version adds and destroys nothing, the copy creates 26 resources, destroying it leaves none, and the real set stays as it was.
 
 ## 7. Accepting phase F7
+
+After merging, in CloudShell of the project's account, from an up-to-date clone (`git pull`): `./bootstrap.sh <address>` gives the flow the area of the snapshot; it must be done within a day, because after 24 hours without a snapshot the flow raises a problem (`no-snapshot`). Then the closed list, right after a run (section 5), and the rehearsal (section 6).
 
 Each check is a command, tested without an account (T-345, T-348, T-352, T-354), that ends with "accepted" or says what is missing. In CloudShell of the project's account, from `infra/bootstrap`:
 

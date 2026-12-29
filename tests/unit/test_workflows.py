@@ -170,6 +170,8 @@ def daily_problems(workflow: dict[str, Any]) -> list[str]:
     used = [cron for job in jobs.values() for cron in crons_of(job)]
     for cron in sorted(set(schedule) ^ set(used)):
         problems.append(f"{cron} is scheduled but runs no job, or the reverse")
+    if crons_of(jobs.get("morning", {})):
+        problems.append("a cron of GitHub starts the morning: none ever came in time (D-078)")
     groups = []
     for name in ("morning", "evening"):
         job = jobs.get(name, {})
@@ -396,6 +398,7 @@ def test_daily_problems_are_detected() -> None:
         "0 8 * * * runs at minute 0",
         "0 8 * * * does not name both UTC hours of a Madrid hour",
         "17 4 * * * does not name both UTC hours of a Madrid hour",
+        "a cron of GitHub starts the morning: none ever came in time (D-078)",
         "job morning may cancel a run that holds the state",
         "job morning cannot be run by hand",
         "job morning runs before AWS is set up",
@@ -410,24 +413,16 @@ def test_daily_problems_are_detected() -> None:
     assert daily_problems(sample)[-1] == "job evening may lose its AWS credentials before it ends"
 
 
-# T-246 (the workflow side): on winter, summer and clock-change days each slot job fires at
-# least once inside its slot, early enough, and its other UTC hour falls in no slot (the
-# command drops it), never in the other slot.
-def test_every_slot_job_fires_in_its_slot_in_every_season() -> None:
-    jobs = load(DAILY_WORKFLOW)["jobs"]
-    latest_start = {slots.MORNING: (10, 0), slots.EVENING: (17, 0)}
+# T-246 (the workflow side): on winter, summer and clock-change days the evening's spare cron
+# fires at least once inside its slot, before 17:00, and its other UTC hour falls in no slot
+# or in the evening too, never in the morning. The morning's hours are the clock's (T-270).
+def test_the_spare_evening_fires_in_its_slot_in_every_season() -> None:
+    crons = crons_of(load(DAILY_WORKFLOW)["jobs"]["evening"])
     for day in (date(2026, 12, 16), date(2026, 7, 15), date(2026, 3, 29), date(2026, 10, 25)):
-        for slot in slots.SLOTS:
-            moments = [m for cron in crons_of(jobs[slot]) for m in fires(cron, day)]
-            found = {slots.slot_at(moment) for moment in moments}
-            assert found <= {slot, None}, (day, slot)
-            starts = [slots.madrid(m) for m in moments if slots.slot_at(m) == slot]
-            assert min(starts).time() < datetime.min.time().replace(
-                hour=latest_start[slot][0], minute=latest_start[slot][1]
-            ), (day, slot)
-        # The relief run of the morning comes after 10:00, while the official plan is due.
-        relief = [slots.madrid(m) for m in fires("20 8,9 * * *", day) if slots.slot_at(m)]
-        assert any(10 <= moment.hour < 11 for moment in relief), day
+        moments = [m for cron in crons for m in fires(cron, day)]
+        assert {slots.slot_at(moment) for moment in moments} <= {slots.EVENING, None}, day
+        starts = [slots.madrid(m) for m in moments if slots.slot_at(m) == slots.EVENING]
+        assert min(starts).hour < 17, day
 
 
 # T-35

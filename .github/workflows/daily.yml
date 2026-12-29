@@ -1,19 +1,18 @@
 # The daily flow (step 5.1, D-070 to D-075). Each run pulls the state from the private S3
 # bucket, runs one slot of `electricity-battery daily run` and pushes the state back.
 #
-# Schedule (D-073), in Madrid time; GitHub reads crons in UTC and Spain moves its clocks,
-# so each cron names both UTC hours and the command drops the run that falls outside
-# its slot (T-246):
+# Schedule (D-073), in Madrid time, kept by the clock in AWS (D-078,
+# infra/bootstrap/clock.tf), which starts these jobs at their minute through
+# `workflow_dispatch` with the input trigger "clock":
 # - morning: from about 09:35, waits for the 10:00 fallback plan and the 11:00 official
 #   plan (retries every 5 minutes until 11:30). A relief run about 10:20 does the morning
 #   if the first one never started, and exits at once if it is done (T-247).
 # - evening: about 16:05, evaluates the past days, makes the safety plan of the day after
 #   tomorrow and refits the models for tomorrow (D-074, T-255).
-# Minute 0 is avoided: GitHub delays or drops scheduled runs most at the top of the hour.
-# GitHub's crons came hours late or not at all (E-074, no morning run ever arrived): the
-# clock in AWS (D-078, infra/bootstrap/clock.tf) starts these jobs at their minute through
-# `workflow_dispatch` with the input trigger "clock". The crons stay as a spare; a late one
-# is dropped by the command or finds its work done.
+# GitHub's own crons come hours late (E-074), so only the evening keeps one as a spare: it has
+# until midnight. The morning had two and none ever came in time (0 of 45 scheduled runs),
+# so they were removed (D-078, 26 Dec 2026). A cron is read in UTC and names both UTC hours of
+# its Madrid hour (T-246); minute 0 is avoided, when GitHub delays runs most.
 #
 # Exceptions to T-32 and T-34, approved by Juan on 11 Dec 2026: this workflow may write
 # `id-token` (OIDC login to AWS, no stored keys), `issues` (one issue per problem, D-074)
@@ -32,9 +31,7 @@ name: Daily flow
 
 on:
   schedule:
-    - cron: "35 7,8 * * *" # morning
-    - cron: "20 8,9 * * *" # morning relief
-    - cron: "5 14,15 * * *" # evening
+    - cron: "5 14,15 * * *" # evening, a spare of the clock in AWS
     - cron: "17 4 * * 1" # keepalive, Mondays
   workflow_dispatch:
     inputs:
@@ -64,11 +61,7 @@ jobs:
   morning:
     name: morning (fallback 10:00, official 11:00)
     # Skipped, not failed, until AWS is set up (docs/daily.md section 4, E-067).
-    if: >-
-      vars.AWS_ACCOUNT_ID != '' && (
-      github.event.schedule == '35 7,8 * * *' ||
-      github.event.schedule == '20 8,9 * * *' ||
-      inputs.slot == 'morning')
+    if: vars.AWS_ACCOUNT_ID != '' && (inputs.slot == 'morning')
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     outputs:
