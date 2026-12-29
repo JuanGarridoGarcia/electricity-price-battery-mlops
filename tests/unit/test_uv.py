@@ -1,9 +1,10 @@
 """T-43: one uv version in the whole system (D-023).
 
-uv lives in five places: the image (``FROM astral/uv:X``), every workflow that sets
-``UV_VERSION``, the range of the build backend ``uv_build`` and ``required-version`` in
-``pyproject.toml`` (which stops a machine with another uv series). Dependabot updates only
-the image, so a partial update fails here and is the signal to move every place at once.
+uv lives in six places: the image (``FROM astral/uv:X``), every workflow that sets
+``UV_VERSION``, the scripts of ``infra/`` that install it (E-104), the range of the build
+backend ``uv_build`` and ``required-version`` in ``pyproject.toml`` (which stops a machine
+with another uv series). Dependabot updates only the image, so a partial update fails here
+and is the signal to move every place at once.
 """
 
 import re
@@ -15,9 +16,13 @@ from packaging.specifiers import SpecifierSet
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = re.compile(r"^FROM astral/uv:(\d+\.\d+\.\d+)@", flags=re.MULTILINE)
 WORKFLOW = re.compile(r"""^\s+UV_VERSION:\s*["']?([^"'\s]+)""", flags=re.MULTILINE)
+# "install uv", with or without options, quotes and version; not "uv pip install something".
+SCRIPT = re.compile(r"""\binstall\b[^\n#]*?[\s"'](uv(?![\w./-])[^\s"']*)""")
 
 
-def uv_problems(dockerfile: str, workflows: dict[str, str], pyproject: str) -> list[str]:
+def uv_problems(
+    dockerfile: str, workflows: dict[str, str], pyproject: str, scripts: dict[str, str]
+) -> list[str]:
     found: list[str] = []
     images = IMAGE.findall(dockerfile)
     if len(images) != 1:
@@ -27,6 +32,10 @@ def uv_problems(dockerfile: str, workflows: dict[str, str], pyproject: str) -> l
         for value in WORKFLOW.findall(text):
             if value != version:
                 found.append(f"{name}: UV_VERSION {value}, the image has {version}")
+    for name, text in sorted(scripts.items()):
+        for value in SCRIPT.findall(text):
+            if value != f"uv=={version}":
+                found.append(f"{name}: installs {value}, the image has {version}")
     config = tomllib.loads(pyproject)
     backend = [r for r in config["build-system"]["requires"] if re.match(r"uv[_-]build\b", r)]
     if len(backend) != 1:
@@ -46,12 +55,18 @@ def _workflows() -> dict[str, str]:
     return {path.name: path.read_text() for path in sorted(folder.glob("*.yml"))}
 
 
+def _scripts() -> dict[str, str]:
+    return {path.name: path.read_text() for path in sorted((ROOT / "infra").rglob("*.sh"))}
+
+
 # T-43
 def test_one_uv_version_everywhere() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text()
     pyproject = (ROOT / "pyproject.toml").read_text()
 
-    assert uv_problems(dockerfile, _workflows(), pyproject) == []
+    scripts = _scripts()
+    assert SCRIPT.findall(scripts["accept.sh"])  # it is found, not only never wrong
+    assert uv_problems(dockerfile, _workflows(), pyproject, scripts) == []
 
 
 def test_uv_version_drift_is_detected() -> None:
@@ -62,14 +77,23 @@ def test_uv_version_drift_is_detected() -> None:
         '[build-system]\nrequires = ["uv_build>=0.13,<0.14"]\n'
         '[tool.uv]\nrequired-version = ">=0.13.12,<0.14"\n'
     )
+    scripts = {"accept.sh": 'pip install --quiet "uv==0.13.12"\nuv pip install --no-deps .\n'}
     workflows = {"ci.yml": ci, "security.yml": security}
 
-    assert uv_problems(dockerfile, workflows, pyproject) == []
+    assert uv_problems(dockerfile, workflows, pyproject, scripts) == []
     newer_image = dockerfile.replace("0.13.12", "0.14.1")
-    assert uv_problems(newer_image, workflows, pyproject)  # Dependabot's partial update
+    assert uv_problems(newer_image, workflows, pyproject, scripts)  # Dependabot's partial update
     one_behind = {"ci.yml": ci, "security.yml": security.replace("0.13.12", "0.11.32")}
-    assert uv_problems(dockerfile, one_behind, pyproject)
+    assert uv_problems(dockerfile, one_behind, pyproject, scripts)
     old_backend = pyproject.replace("uv_build>=0.13,<0.14", "uv_build>=0.11,<0.12")
-    assert uv_problems(dockerfile, workflows, old_backend)
+    assert uv_problems(dockerfile, workflows, old_backend, scripts)
     no_required = pyproject.replace('required-version = ">=0.13.12,<0.14"\n', "")
-    assert uv_problems(dockerfile, workflows, no_required)
+    assert uv_problems(dockerfile, workflows, no_required, scripts)
+    for wrong in (
+        "pip install uv",
+        "pip install --quiet uv\n",
+        'pip install "uv>=0.13"',
+        "uv==0.14.0",
+    ):
+        text = wrong if "install" in wrong else f"pip install {wrong}"
+        assert uv_problems(dockerfile, workflows, pyproject, {"accept.sh": text}), wrong  # E-104

@@ -2,7 +2,7 @@
 
 What the project keeps in AWS, what could make it cost money, what stops each leak and what it costs a month. Decisions D-070, D-071, D-075, D-078 (phase F5) and D-098 to D-101 (phase F7). How to start it is in [daily.md](daily.md#4-starting-it-once-juan).
 
-Status on 29 December 2026: the week of acceptance of the daily flow (T-256) and the first weekly refit in the live flow (T-327) have passed, so the parts marked **new**, written and tested without touching AWS, can be applied: the bootstrap again, the closed list and the rehearsal, in that order (section 7).
+Status on 29 December 2026: everything here is applied. The week of acceptance of the daily flow (T-256) and the first weekly refit in the live flow (T-327) had passed, and that evening Juan ran the bootstrap again, set the closed list and passed the rehearsal (T-352). The snapshot (T-345), the list with a real run (T-348) and the cost (T-354) are still to be accepted (section 7).
 
 ## 1. What runs where (D-098)
 
@@ -68,7 +68,7 @@ In dollars, before credits. Measured from 20 to 22 December 2026: about 6 runs a
 
 The last column assumes 200 new files a day for a year (about 78,000). Without the snapshot that year would end at about 5.8 $ a month and with about 26 minutes of download in each run. Listing keeps growing with the number of files, a thousand per call; if it ever matters, old files can be packed by month.
 
-## 5. The closed list of services (D-100, new)
+## 5. The closed list of services (D-100)
 
 A service control policy (SCP) of AWS Organizations, attached from the management account to the project's account. It denies every service that is not on the list and every region that is not Stockholm, except for the services that AWS runs from a single global place (permissions, billing, support). It binds everyone in the account, its root user included, and grants nothing by itself. It does not bind the management account. It is applied right after a run, so that a mistake has hours to be seen and undone before the next one.
 
@@ -88,7 +88,7 @@ cd electricity-price-battery-mlops/infra/bootstrap
 ./accept.sh fence --state s3://electricity-battery-state-<account id> --since 2026-12-29T18:00+01:00
 ```
 
-## 6. Destroying and creating again (D-101, new)
+## 6. Destroying and creating again (D-101)
 
 One command creates everything and another destroys it. Destroying first saves a copy of the state and checks it, asks for the exact name typed by hand, and ends with a sweep that must find nothing. It is rehearsed with a second set of resources in the same account, with another name, the clock off and a copy of the state; GitHub's login is the one that already exists, because an account holds only one.
 
@@ -123,4 +123,4 @@ Each check is a command, tested without an account (T-345, T-348, T-352, T-354),
 | `./rehearse.sh <address>` | Right after a run | The rehearsal of section 6, whole |
 | `./accept.sh cost --since <day everything was applied>` | From the 9th of the month after | Under 0.10 $ a month before credits; up to 0.25 $ with `--reason "..."`; never above |
 
-The cost is what the budget counts since the first of the month, which is free to read (Cost Explorer charges a cent for each question). `accept.sh` puts the project's Python and the package, without its libraries, in `/tmp`, because CloudShell's home holds 1 GB.
+The cost is what the budget counts since the first of the month, which is free to read (Cost Explorer charges a cent for each question). `accept.sh` puts the project's own uv and Python in `/tmp` and reads the package from the clone, without its libraries, because CloudShell's home holds 1 GB.

@@ -113,6 +113,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-101](#e-101) | 2026-12-26 | 5.2 | A run that came between two slots failed, because it built the page without the saved state | Fixed |
 | [E-102](#e-102) | 2026-12-23 | 7.1 | The cost of AWS left out the reads, which grow every day | Open |
 | [E-103](#e-103) | 2026-12-23 | 7.2 | Any failure to read the bucket was taken for "there is no set yet" | Fixed |
+| [E-104](#e-104) | 2026-12-29 | 7.2 | The acceptance commands took the latest uv, which the project refuses | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1162,3 +1163,13 @@ Date: 2026-12-23 · Step: 7.2 · Status: Fixed
 - **Cause**: the check "is Terraform's state in the bucket?" read any error of `aws s3api head-object` as a no.
 - **Fix**: only a clear 404 is a no; anything else stops, saying what AWS answered.
 - **Prevention**: a case of T-350 for both scripts, and the same rule in the sweep, where a search that fails is not "nothing left" (T-351).
+
+<a id="e-104"></a>
+## E-104. The acceptance commands took the latest uv, which the project refuses
+
+Date: 2026-12-29 · Step: 7.2 · Status: Fixed
+
+- **Symptom**: in the first rehearsal on the real account (T-352), step 3 stopped with "Required uv version `>=0.13.12, <0.14` does not match the running version `0.14.0`". The copy was not read; `rehearse.sh` went on to destroy it and named the failure, as designed. The real set was not involved.
+- **Cause**: `accept.sh` installed uv without a version, and uv 0.14 had come out. D-023 had pinned uv in every other place, but T-43, which keeps them in step, did not look at the scripts of `infra/`. Nor did any test run the real `accept.sh`: the test of the rehearsal puts a stand-in in its place, and the machines where it was tried already had the right uv.
+- **Fix**: `accept.sh` always brings the project's version, 0.13.15, whatever the machine has. Found while fixing it: a preparation cut half-way was never completed, and a `git pull` did not change the code already installed; both fixed.
+- **Prevention**: T-43 reads the scripts of `infra/` too, and T-355 runs the real `accept.sh` from nothing in the CI.
