@@ -13,7 +13,7 @@ Related documents: [problem and metrics](problem.md), [reference battery](batter
 5. [F3 Forecasting](#5-f3-forecasting) (steps 3.1 to 3.7)
 6. [F4 Decision](#6-f4-decision) (steps 4.1 to 4.5)
 7. [F5 Production](#7-f5-production) (steps 5.1 to 5.3, done)
-8. [F6 Monitoring](#8-f6-monitoring) (steps 6.1 to 6.3, in progress)
+8. [F6 Monitoring](#8-f6-monitoring) (steps 6.1 to 6.3)
 
 Sections for F7 and F8 are added as each phase starts.
 
@@ -54,7 +54,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 5.3 Published image and CD | Done | #46, #47 | D-082, D-083, D-085; E-081 to E-083; T-284 to T-289, T-291 (T-31, T-32, T-33, T-34 changed). Each merge publishes a checked image to GHCR (`sha-<7>`, `<date>-<7>`, `main`) and the daily flow runs inside it. [delivery.md](delivery.md) |
 | 6.1 Daily metrics and drift | Done | #48 | D-086 to D-088; E-084 to E-088; T-292 to T-305. Every evening the live days are scored against the simple strategies over 7 and 28 days, the champion's inputs are watched for drift and the flow for its health. [monitoring.md](monitoring.md) |
 | 6.2 Dashboards and alerts | Done | #50 | D-089 to D-093; E-089 to E-094, E-100; T-306 to T-320, T-337, T-338 (T-240, T-248, T-266, T-267, T-272, T-277, T-278, T-297 changed). An issue when the model or its band is out of normal three days in a row, a monitoring page on the public site, and failed downloads that warn only if they matter. [monitoring.md](monitoring.md) |
-| 6.3 Recalibration and retraining | In progress | #51 | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. [retraining.md](retraining.md) |
+| 6.3 Recalibration and retraining | Done | #51, #57 | D-094 to D-096; E-095, E-096; T-321 to T-327. The calendar trains the models and a warning does not; fixed limits for each recipe; three candidates to the quarter-hour profile, written before the live year that will judge them; a training with years missing is refused. The first weekly training of the live flow, on 28 December 2026, is written down. [retraining.md](retraining.md) |
 | 7.1 AWS design and review of money leaks | Pending | | |
 | 7.2 Infrastructure as code | Pending | | |
 | 7.3 Live public demo | Pending | | |
@@ -398,7 +398,7 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 ### Step 6.3 Recalibration and retraining
 
 - Policy ([retraining.md](retraining.md)): the calendar of D-047, D-052 and D-061 goes on; a warning trains, tunes and switches nothing (D-094); the limits of "normal" are fixed for each recipe (D-095); every new version passes the gates of D-061 and a new recipe the rule of D-068.
-- Code: `backtest/engine.py` (`training_rows` refuses a feature table that starts after the recipe's window; `BacktestData.begins` is the first day a whole table holds), `monitoring/profiles.py` (the candidates to the quarter-hour profile and their euros), command `electricity-battery profiles [--live]` (`make profiles`), `analysis/f6/retraining.py` (the measurements of D-094 and D-095).
+- Code: `backtest/engine.py` (`training_rows` refuses a feature table that starts after the recipe's window; `BacktestData.begins` is the first day a whole table holds), `monitoring/profiles.py` (the candidates to the quarter-hour profile and their euros), command `electricity-battery profiles [--live]` (`make profiles`), `analysis/f6/retraining.py` (the measurements of D-094 and D-095), `analysis/f6/first_cycle.py` and `first_day.py` (the first weekly training, from the flow's log, and its first day with and without it).
 - Results on validation, inside the champion: LightGBM and the network trained and tuned again outside the calendar, -0.28 EUR/day [-0.97; 0.32]; LightGBM trained every day, -0.02 [-0.30; 0.29]; the fallback plan while a warning lasts, -1.60 on 6 days. A quarter-hour profile with more weight on recent days, +1.15 [0.61; 1.84] on 61 days, which are too few to choose (D-096).
 - Errors: E-095 (the network measured with years of history missing), E-096 (D-044 said that every model recomputes the profile every day).
-- Decisions D-094 to D-096; tests T-321 to T-327 (approved by Juan on 22 December 2026). Done when a real weekly cycle is written down (T-327).
+- Decisions D-094 to D-096; tests T-321 to T-327 (approved by Juan on 22 December 2026). Done: the first weekly training of the live flow, of 28 and 29 December 2026, followed the calendar and passed the gates ([retraining.md](retraining.md#6-a-cycle-in-the-live-system), T-327).
