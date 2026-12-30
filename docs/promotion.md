@@ -133,5 +133,15 @@ Read against validation (step 4.3, [euros.md](euros.md)), reference battery; not
 3. **The error grows, the euros do not fall.** The MAE rises from 11.54 to 15.14 EUR/MWh (the naive forecast's from 20.29 to 22.93): the test year is harder to forecast, even relative to the naive. The share of the ceiling does not move, which is again the lesson of step 4.3: the battery needs the shape of the day more than its level.
 4. **Calibration holds**, 78.8 % and 77.5 %, inside the 77 to 83 % that D-068 asks; the fallback plan is near the lower edge.
 5. **Seen, not acted on.** On the test year LightGBM alone has a lower MAE than the champion (14.52 against 15.14) and earns 5.18 EUR/day less; LEAR alone earns 0.67 EUR/day less. The champion also has the mildest worst day of every strategy but the ceiling (-39.90 EUR, official). None of this changes the champion: choosing with the test would spend it (D-039, D-069). From now on a challenger is judged on new days, with the rule of section 1.
+6. **The mean is also the surest of its range.** The share of the real prices of the test year inside the 80 % interval of each forecast of the official plan (`interval_80` in the `summary.json` of each run; the single models as they come, the champion calibrated):
+
+| Forecast | Held by its 80 % range |
+|---|---|
+| `lear_ensemble` | 73.5 % |
+| `lightgbm_from_2023` | 58.0 % |
+| `mlp_lear_inputs_from_2019` | 76.6 % |
+| `combination_with_mlp` | 78.8 % |
+
+7. **Even someone who guessed the best simple rule every morning earns less.** Taking each day the best of `mean7`, `fixed_rule` and `naive`, known only afterwards, gives less than the champion over the 365 days: 203.60 against 201.78 EUR a day (worked out from the daily euros kept in `public/test_year.json`; T-368).
 
 The figure to quote is therefore the test's: **203.60 EUR/day, 94.0 % of perfect foresight, +8.56 EUR/day over the best simple rule**, official plan, reference battery, 1 December 2025 to 30 November 2026.

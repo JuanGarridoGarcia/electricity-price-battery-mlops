@@ -1,26 +1,65 @@
-{% macro euros_table(day, names, strategies) -%}
-<table>
-<thead><tr><th>Strategy</th><th>Euros</th><th>Share of the maximum</th></tr></thead>
-<tbody>
-{% for s in strategies if s in day.euros %}
-<tr><td>{{ names[s] }}</td><td>{{ money(day.euros[s]) }}</td><td>{{ share(day.euros[s], day.max_euros) }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
+{# The pieces that several pages share (D-103). #}
+
+{# A section title in two tones, with its cable and plug underneath. #}
+{% macro title(words, more="", dark=False) -%}
+<h2>{{ words }}{% if more %} <span>{{ more }}</span>{% endif %}</h2>
+{{ drawing("cable-dark" if dark else "cable", "cable") }}
 {%- endmacro %}
 
-{% macro day_charts(day, charts, prefix) -%}
-{% if day.periods %}
-<div class="legend">
-<span><i class="key k1"></i>{{ "7-day mean used as forecast" if day.used == "safety" else "Forecast" }}</span>
-{% if day.periods[0].low is not none %}<span><i class="key band k1"></i>80 % band</span>{% endif %}
-{% if day.evaluated %}<span><i class="key k2"></i>Real price (OMIE)</span>{% endif %}
-</div>
-<div class="chart-box">{{ charts.price(day, prefix ~ "-price") }}</div>
-<h3>What the battery does</h3>
-<div class="legend"><span><i class="key band k1"></i>Above zero: discharging (selling); below zero: charging (buying)</span></div>
-<div class="chart-box">{{ charts.plan(day, prefix ~ "-plan") }}</div>
+{% macro next_card(href, name, words, lead="Next:") -%}
+<a class="next" href="{{ href }}">{{ drawing("plug") }}<span><span class="serif">{{ lead }} <b>{{ name }}</b></span><span class="muted">{{ words }}</span></span></a>
+{%- endmacro %}
+
+{# A battery filled to a share, from 0 to 1. #}
+{% macro battery(full, words="") -%}
+<span><span class="serif" style="width:{{ (full * 100)|round(1) }}%">{{ words }}</span></span><span aria-hidden="true"></span>
+{%- endmacro %}
+
+{% macro fact(name, value, words, us=False) -%}
+<li{% if us %} class="us"{% endif %}>{{ name }}<strong class="serif">{{ value }}</strong>{{ words }}</li>
+{%- endmacro %}
+
+{% macro keys(real=True, range=True, day=False) -%}
+<span><i></i>{{ "the forecast, made the morning before" if day else "forecast" }}</span>
+{% if range %}<span><i class="k-range"></i>its 80% range</span>{% endif %}
+{% if real %}<span><i class="k-real"></i>the real price</span>{% endif %}
+{%- endmacro %}
+
+{# A day of the diary: what it expected and earned, its prices, and who won. The page of the
+   day and the calendar show the same (site.js takes these two pieces from the day's page). #}
+{% macro day_panel(day, charts) -%}
+<article class="day" aria-live="polite">
+<h3>{{ week_day(day.delivery_day) }}</h3>
+<p>{{ how_planned(day) }}</p>
+<ul class="facts">
+{% if day.evaluated %}
+{% if day.planned_euros is not none %}{{ fact("It expected", euros(day.planned_euros) ~ " €", "with its forecast") }}{% endif %}
+{{ fact("It earned", euros(day.euros.used) ~ " €", share(day.capture_rate) ~ " of the most possible", True) }}
+{{ fact("The most possible", euros(day.max_euros) ~ " €", "knowing every price") }}
 {% else %}
-<p>No plan was ready in time, so the battery stays idle this day ({{ day.reason }}).</p>
+{{ fact("It expects", (euros(day.planned_euros) ~ " €") if day.planned_euros is not none else "–", "if its forecast is right", True) }}
+{{ fact("It will earn", "? €", "the real prices decide") }}
 {% endif %}
+</ul>
+{% if day.periods %}
+<div class="keys">{{ keys(real=day.evaluated, range=day.periods[0].low is not none) }}<span class="muted">€/MWh</span></div>
+{{ charts.day(day) }}
+{% endif %}
+{% if not day.evaluated %}<p class="note">This day is not paid yet. When the real prices are out, its battery fills up here.</p>{% endif %}
+</article>
+<div class="winners">
+{% if day.evaluated %}
+<h3>Who won on {{ day_month(day.delivery_day) }}?</h3>
+<ul>
+{% for r in standings(day) %}
+<li{% if r.key == "used" %} class="us"{% endif %}><span class="name serif">{{ r.name }}{% if r.best %}<span class="pill">best that day</span>{% endif %}</span>{{ r.how }}
+<span class="cell-battery">{{ battery(r.full) }}<strong class="serif">{{ euros(r.euros) }}&nbsp;€</strong></span></li>
+{% endfor %}
+</ul>
+{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro empty(words="The first plan is not here yet") -%}
+<section class="card box"><h2>No live day yet</h2><p class="lead">{{ words }}. Meanwhile, the test year shows what the same system earned over 365 days it had never seen.</p></section>
 {%- endmacro %}

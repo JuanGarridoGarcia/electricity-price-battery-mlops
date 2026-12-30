@@ -116,6 +116,7 @@ Rules (tests T-36 to T-38):
 | [D-100](#d-100) | 2026-12-23 | 7.1 | A closed list of services and one region for the project's AWS account | Active |
 | [D-101](#d-101) | 2026-12-23 | 7.2 | Destroying and creating again is rehearsed with a copy in the same account | Active |
 | [D-102](#d-102) | 2026-12-29 | 7.3 | The public demo is the page on GitHub Pages | Active |
+| [D-103](#d-103) | 2026-12-30 | 8.2 | The public site has five pages, its own fonts and image, and reads a day only when asked | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1257,3 +1258,14 @@ Date: 2026-12-29 · Step: 7.3 · Status: Active
 - **Alternatives**: B, S3 behind CloudFront (AWS serving a site; its free flat plan has no overage charges, but accounts on the free tier are left out and it was not confirmed whether the project's account qualifies, and the closed list of D-100 would have to be opened); C, a live API on Lambda (it answers questions of one's own, but every visit spends and it has to be protected from abuse).
 - **Why**: I chose A: it meets the goal, cannot produce an invoice and needs no upkeep. AWS already does real work in the project: it keeps the state and starts the flow (D-098).
 - **Consequences**: the page itself does not show AWS; [aws.md](aws.md) does. The look of the page and the image of the preview come at the end of the project, as decided on 22 December. T-277 allows only HTML, JSON, CSS and JS, so an image or a font of the project's own will need a change of that test.
+
+<a id="d-103"></a>
+## D-103. The public site has five pages, its own fonts and image, and reads a day only when asked
+
+Date: 2026-12-30 · Step: 8.2 · Status: Active
+
+- **Context**: the page of D-079 worked, but it was a long report for someone who already knew the project, and it is what I show with my CV. D-102 left its look for the end. The site has to present the project, be understood by someone who does not know the electricity market, update itself every day and keep all the days, still at 0 €.
+- **Decision**: five pages in one menu (Home, How it works, Day by day, Monitoring and Beat the model) and a page for each day, in English, all built by the daily flow. Three open fonts (Fraunces, Inter and Caveat) and the image of a shared link are kept in the repository and served from the same site. The calendar and the game read the file of a day when the visitor asks for it. Charts and drawings are still SVG written by the project's code (D-081).
+- **Alternatives**: for the structure, one long page (nothing to look for, but the live results were lost at the bottom) or the monitoring as a page apart outside the menu (D-091; as good as the others, it belongs with them). For the fonts, Google Fonts (nothing to keep, but every visit would be told to a third party and the page would depend on another site) or the fonts of each computer (0 KB, but another look in each one). For the days, all of them inside the page (no request, but it grows without end and the game would carry the answers). For the charts, a library (more kinds of chart, but hundreds of KB).
+- **Why**: I chose the structure and the look sketch by sketch, on a canvas with real data, before a line was changed here. Everything in one site keeps what D-102 promises: files already written, nothing that can send an invoice, nothing told to anyone.
+- **Consequences**: a first visit weighs 84 KB instead of 29, and its limit goes from 60 to 120 KB: GitHub's 100 GB a month allow 830,000 visits instead of 1.6 million (T-358). Only those fonts and that image may be published besides HTML, JSON, CSS and JS (T-277), and a script may read only files of the same site (T-279, T-357). Numbers written by hand grow old in silence, so each one is compared with its document (T-368). The site is tested in a real browser, with Playwright and the Chrome of the machine, as development tools only: the image of the project does not change.

@@ -1,0 +1,5 @@
+<svg aria-hidden="true" viewBox="0 0 220 96">
+<path d="M10 46C40 40 60 50 90 45S150 50 210 44" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="78" y="58" width="58" height="30" rx="7" fill="none" stroke="var(--yellow)" stroke-width="4"/>
+<rect x="138" y="66" width="6" height="14" rx="2" fill="var(--yellow)"/>
+<text x="108" y="81" class="hand" font-size="24" fill="var(--yellow)" text-anchor="middle">zzz</text></svg>

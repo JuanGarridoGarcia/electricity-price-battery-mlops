@@ -5,34 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }}</title>
 <meta name="description" content="{{ description }}">
-{# What LinkedIn and others show when someone pastes a link (T-356). The image comes last, with the design. #}
+{# What LinkedIn and others show when someone pastes a link (T-356). #}
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Electricity price and battery">
+<meta property="og:site_name" content="An electricity notebook">
 <meta property="og:title" content="{{ title }}">
 <meta property="og:description" content="{{ description }}">
 <meta property="og:url" content="{{ address }}">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{{ site_address }}assets/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A battery that trades electricity on its own, over the prices of a day">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b2d80'/%3E%3Cpath d='M18 4 8 18h7l-2 10 11-15h-7z' fill='%23ffd23f'/%3E%3C/svg%3E">
+<link rel="preload" href="{{ root }}assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ root }}assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ root }}assets/site.css">
 <script src="{{ root }}assets/site.js" defer></script>
+{% block scripts %}{% endblock %}
 </head>
 <body>
-<header>
-<p class="muted"><a href="{{ root }}index.html">Electricity price and battery</a> · <a href="{{ root }}monitoring.html">Monitoring</a> · <a href="{{ repository }}">source code</a> · <a href="{{ root }}api/v1/index.json">API</a></p>
-</header>
+<header class="top sheet"><div class="wrap">
+<div class="bar"><a class="brand serif" href="{{ root }}index.html">Juan Garrido García <span>· an electricity notebook</span></a>
+<div class="menu"><nav aria-label="Main">{% for page, name in menu %}<a href="{{ root }}{{ page }}"{% if page == current %} aria-current="page"{% endif %}>{{ name }}<svg aria-hidden="true" viewBox="0 0 60 8" preserveAspectRatio="none"><path d="M2 5C14 1 22 7 33 4S50 2 58 5"/></svg></a>{% endfor %}</nav>
+<a class="contact" href="{{ contact }}">Contact me</a></div></div>
+{% block hero %}{% endblock %}
+</div></header>
 <main>
 {% block main %}{% endblock %}
 </main>
-<footer>
-<h2>Sources and terms</h2>
-<ul>
-<li>Day-ahead prices: <a href="https://www.omie.es/">OMIE</a> (Operador del Mercado Ibérico de Energía), cited as its terms ask.</li>
-<li>Forecasts of demand, wind and solar: <a href="https://www.esios.ree.es/">Red Eléctrica de España (REE), ESIOS</a>, used for a non-commercial purpose; this page shows only our own results computed from them, never REE's series. Data last updated {{ updated }}.</li>
-<li>Gas price: <a href="https://www.mibgas.es/">MIBGAS</a>.</li>
-<li>France: <a href="https://transparency.entsoe.eu/">ENTSO-E Transparency Platform</a>.</li>
-</ul>
-<p><strong>The battery is simulated:</strong> no energy is bought or sold. This page is a public demonstration of a personal project, not investment advice. Times are in Madrid time.</p>
-<p>Made by the daily flow from its saved results; see the <a href="{{ repository }}/blob/main/docs/model_card.md">model card</a> and the <a href="{{ repository }}/blob/main/docs/daily.md">daily flow</a>.</p>
-{% if site.version %}<p>Software version {% if version_commit %}<a href="{{ repository }}/commit/{{ version_commit }}">{{ site.version }}</a>{% else %}{{ site.version }}{% endif %}: the one that made the last run.</p>{% endif %}
-</footer>
+<footer><div class="wrap"><div>
+<p>Sources: day-ahead prices, <a href="https://www.omie.es/">OMIE</a>; forecasts of demand, wind and solar, <a href="https://www.esios.ree.es/">Red Eléctrica de España (REE), ESIOS</a>, last updated {{ updated }}; gas, <a href="https://www.mibgas.es/">MIBGAS</a>; France, <a href="https://transparency.entsoe.eu/">ENTSO-E Transparency Platform</a>. The battery is simulated: no energy is bought or sold. A personal project, not investment advice. Times are Madrid times.</p>
+{% if site.version %}<p>Made by the version {% if version_commit %}<a href="{{ repository }}/commit/{{ version_commit }}">{{ site.version }}</a>{% else %}{{ site.version }}{% endif %} of the program.</p>{% endif %}
+</div><a class="contact" href="{{ contact }}">Contact me</a></div></footer>
 </body>
 </html>

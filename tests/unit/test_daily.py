@@ -923,12 +923,12 @@ def test_each_run_names_its_version_and_a_failed_pull_is_a_problem(
     assert frame["versions"].to_list() == ["2026-12-22-b2b4df2, uv b2b4df2"]
     site.build(data_dir, tmp_path / "site", allow_empty=True)
     page = (tmp_path / "site" / "index.html").read_text()
-    assert "Software version" not in page  # the last run (local) names no version
+    assert "Made by the version" not in page  # the last run (local) names no version
     late_morning(55, version="2026-12-22-b2b4df2", image=digest, image_pull="ok")
     site.build(data_dir, tmp_path / "site", allow_empty=True)
     page = (tmp_path / "site" / "index.html").read_text()
     assert (
-        'Software version <a href="https://github.com/JuanGarridoGarcia/'
+        'Made by the version <a href="https://github.com/JuanGarridoGarcia/'
         'electricity-price-battery-mlops/commit/b2b4df2">2026-12-22-b2b4df2</a>'
     ) in page
     assert "sha256" not in page

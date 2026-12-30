@@ -1,34 +1,23 @@
 {% extends "base.html.j2" %}
-{% from "macros.html.j2" import euros_table, day_charts %}
+{% from "macros.html.j2" import title as heading, day_panel %}
+{% block hero %}
+<h1>{{ day.delivery_day.strftime("%A") }} <span>{{ day_month(day.delivery_day) }}</span></h1>
+{% endblock %}
 {% block main %}
-<h1>{{ long_day(day.delivery_day) }}</h1>
-<p><span class="badge">{{ names[day.used] }}</span>
-{% if day.made_at %} made at {{ when(day.made_at) }}.{% endif %}
-{% if day.planned_euros is not none %} Expected: {{ money(day.planned_euros) }} €.{% endif %}
-{% if day.evaluated %} Earned: <strong>{{ money(day.euros.used) }} €</strong> ({{ share(day.euros.used, day.max_euros) }} of the maximum).{% else %} Real prices: pending.{% endif %}</p>
-<section class="card">
-{{ day_charts(day, charts, "day") }}
-</section>
-{% if day.evaluated %}
-<section>
-<h2>Euros</h2>
-{{ euros_table(day, names, day_strategies) }}
-</section>
-{% endif %}
+<nav class="other-days" aria-label="Other days">{% if before %}<a href="{{ before.isoformat() }}.html">‹ {{ week_day(before) }}</a>{% else %}<span></span>{% endif %}<a href="../day-by-day.html">Every day</a>{% if after %}<a href="{{ after.isoformat() }}.html">{{ week_day(after) }} ›</a>{% else %}<span></span>{% endif %}</nav>
+<section class="card box"><h2 class="vh">What the system did</h2><div class="diary alone" style="margin:0">{{ day_panel(day, charts) }}</div></section>
 {% if day.periods %}
-<section>
-<h2>Every period</h2>
-<div class="scroll">
+<section class="card box">{{ heading("Quarter-hour", "by quarter-hour") }}
+<div class="values" tabindex="0" role="region" aria-label="Every value of the day">
 <table>
-<thead><tr><th>Time</th><th>Forecast</th><th>80 % band</th><th>Real price</th><th>Charge MW</th><th>Discharge MW</th><th>Stored MWh</th></tr></thead>
+<thead><tr><th scope="col">Time</th><th scope="col">Forecast €/MWh</th><th scope="col">80% range</th><th scope="col">Real price €/MWh</th><th scope="col">Buys MW</th><th scope="col">Sells MW</th><th scope="col">Stored MWh</th></tr></thead>
 <tbody>
 {% for p in day.periods %}
-<tr><td>{{ local_time(p.start) }}<td>{{ money(p.forecast) }}<td>{{ band(p) }}<td>{{ money(p.price) }}<td>{{ number(p.charge_mw, 3) }}<td>{{ number(p.discharge_mw, 3) }}<td>{{ number(p.stored_mwh, 3) }}
+<tr><td>{{ local_time(p.start) }}<td>{{ euros(p.forecast) }}<td>{{ band(p) }}<td>{{ euros(p.price) if day.evaluated else "–" }}<td>{{ euros(p.charge_mw, 3) }}<td>{{ euros(p.discharge_mw, 3) }}<td>{{ euros(p.stored_mwh, 3) }}
 {% endfor %}
 </tbody>
 </table>
 </div>
-<p class="muted">The same values as JSON: <a href="../api/v1/days/{{ day.delivery_day.isoformat() }}.json">{{ day.delivery_day.isoformat() }}.json</a>.</p>
-</section>
+<p class="note">The same values as JSON: <a href="../api/v1/days/{{ day.delivery_day.isoformat() }}.json">{{ day.delivery_day.isoformat() }}.json</a>.</p></section>
 {% endif %}
 {% endblock %}

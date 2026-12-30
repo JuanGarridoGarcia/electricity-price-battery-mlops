@@ -1,0 +1,22 @@
+<svg aria-hidden="true" viewBox="0 0 200 110">
+<rect x="42" y="13" width="22" height="9" rx="2" fill="var(--ink)"/>
+<rect x="20" y="22" width="66" height="80" rx="11" fill="#fff" stroke="var(--ink)" stroke-width="4.5"/>
+<rect x="28" y="84" width="50" height="10" rx="5" fill="var(--yellow)"/>
+<path d="M94 62C106 56 114 56 126 62M117 52L127 62L115 70" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(2 -52) scale(.98)">
+<path d="M141 147V154A23 8 0 0 0 187 154V147" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="164" cy="147" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M141 136V143A23 8 0 0 0 187 143V136" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="164" cy="136" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M141 125V132A23 8 0 0 0 187 132V125" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="164" cy="125" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M141 114V121A23 8 0 0 0 187 121V114" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="164" cy="114" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M141 103V110A23 8 0 0 0 187 110V103" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="164" cy="103" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M141 92V99A23 8 0 0 0 187 99V92" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="164" cy="92" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M141 81V88A23 8 0 0 0 187 88V81" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="164" cy="81" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M141 70V77A23 8 0 0 0 187 77V70" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="164" cy="70" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/></g></svg>

@@ -14,8 +14,8 @@ import re
 import shutil
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime
-from functools import partial
+from datetime import datetime
+from functools import cache, partial
 from html.parser import HTMLParser
 from importlib import resources
 from pathlib import Path
@@ -26,34 +26,45 @@ import polars as pl
 from markupsafe import Markup
 
 from electricity_battery import release
+from electricity_battery.battery.model import Battery
 from electricity_battery.clean.table import CleanError, build_clean, read_clean
 from electricity_battery.ingest.tables import OMIE_PRICES, RawStore
 from electricity_battery.ingest.timeutil import MADRID
 from electricity_battery.live.state import LiveStore
 from electricity_battery.monitoring import notices
-from electricity_battery.public import charts, watch
+from electricity_battery.public import charts, facts, pages, watch
 from electricity_battery.public import test_year as years
 from electricity_battery.public.content import (
     API_VERSION,
     COMPARED,
-    NAMES,
     Day,
     Period,
     Site,
     collect,
-    money,
 )
 from electricity_battery.store import StoreError
 
 REPOSITORY = "https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops"
 ADDRESS = "https://juangarridogarcia.github.io/electricity-price-battery-mlops/"  # D-079, D-102
+CONTACT = "https://www.linkedin.com/in/juan-garrido-garc%C3%ADa-phd/"
 MARKER = ".public-site"  # a folder `build` may empty: one it wrote before
+# The menu, the same on every page (D-103).
+MENU = (
+    ("index.html", "Home"),
+    ("how-it-works.html", "How it works"),
+    ("day-by-day.html", "Day by day"),
+    ("monitoring.html", "Monitoring"),
+    ("beat-the-model.html", "Beat the model"),
+)
 SUFFIXES = {".html", ".json", ".css", ".js"}
+# The files that are not text (T-277): only these, and only as they are in the package.
+FONTS = ("caveat", "fraunces", "inter")
+FIXED = (*(f"assets/fonts/{name}.woff2" for name in FONTS), "assets/card.png")
+TEXTS = ("site.css", "site.js", "game.js", *(f"fonts/{name}-OFL.txt" for name in FONTS))
 SITE_BUDGET = 50 * 2**20  # T-277
-INDEX_BUDGET = 300 * 2**10  # T-283; the monitoring page has the same (T-315)
-LONG_PAGES = ("index.html", "monitoring.html")  # one row per live day
+INDEX_BUDGET = 300 * 2**10  # T-283: the pages of the menu, some with one row per live day
 DAY_BUDGET = 150 * 2**10
-SCRIPT_BUDGET = 10 * 2**10  # T-279
+SCRIPT_BUDGETS = {"assets/site.js": 10 * 2**10, "assets/game.js": 20 * 2**10}  # T-279
 # Environment variables whose values never appear on the site (T-277).
 SECRET_NAMES = ("ESIOS_API_TOKEN", "ENTSOE_API_TOKEN", "GITHUB_TOKEN", "GH_TOKEN")
 FORBIDDEN = {
@@ -98,79 +109,54 @@ class Built:
     evaluated: int
 
 
-@dataclass(frozen=True)
-class Watched:
-    """How a watched measure is drawn: its judgement, its limits and its words."""
-
-    judgement: str  # the column that says whether it could be judged
-    title: str
-    name: str
-    unit: str
-    limits: tuple[tuple[str, str], ...]  # column -> name at the end of its line
-
-
-WATCHED = {
-    "relative_error": Watched(
-        "outside",
-        "Error of the official forecast as a share of the 7-day mean's, over 7 days",
-        "error",
-        "%",
-        (("relative_error_limit", "normal: below"),),
-    ),
-    "gain": Watched(
-        "outside",
-        "Euros a day earned over the 7-day mean, over 7 days",
-        "gain",
-        "€",
-        (("gain_limit", "normal: above"),),
-    ),
-    "held_80": Watched(
-        "interval",
-        "Prices inside the 80 % band, over 7 days",
-        "inside the band",
-        "%",
-        (("held_80_low", "normal: above"), ("held_80_high", "normal: below")),
-    ),
-}
-
 # ---------------------------------------------------------------- formatting for pages
 
 
-def long_day(day: date | str) -> str:
-    found = date.fromisoformat(day) if isinstance(day, str) else day
-    return f"{found:%A} {found.day} {found:%B %Y}"
-
-
-def when(moment: datetime) -> str:
+def updated_at(moment: datetime | None) -> str:
+    if moment is None:
+        return "not yet"
     local = moment.astimezone(MADRID)
-    return f"{local:%H:%M} on {local.day} {local:%B} ({local:%Z}, UTC{local:%z})".replace(
-        "UTC+0100", "UTC+01:00"
-    ).replace("UTC+0200", "UTC+02:00")
-
-
-def share(value: float | None, best: float | None) -> str:
-    if value is None or not best:
-        return charts.MISSING
-    return f"{value / best:.1%}"
-
-
-def percent(value: float | None) -> str:
-    return charts.MISSING if value is None else f"{value:.1%}"
-
-
-def signed(value: float | None) -> str:
-    return charts.MISSING if value is None else f"{value:+,.2f}"
-
-
-def money_text(value: float | None) -> str:
-    rounded = money(value)
-    return charts.MISSING if rounded is None else f"{rounded:,.2f}"
+    return f"{pages.full_day(local.date())} at {local:%H:%M}"
 
 
 def band(p: Period) -> str:
     if p.low is None or p.high is None:
         return charts.MISSING
-    return f"{p.low:,.2f} to {p.high:,.2f}"
+    return f"{pages.euros(p.low)} to {pages.euros(p.high)}"
+
+
+@cache
+def _drawing(name: str) -> str:
+    folder = resources.files("electricity_battery.public").joinpath("templates", "drawings")
+    return folder.joinpath(f"{name}.svg").read_text().rstrip("\n")
+
+
+def drawing(name: str, css: str = "") -> Markup:
+    """One of the drawings of the package, inside the page."""
+    svg = _drawing(name)
+    return Markup(svg.replace("<svg", f'<svg class="{css}"', 1) if css else svg)  # noqa: S704
+
+
+class Charts:
+    """The charts as the templates call them (the project's own, already escaped, SVG)."""
+
+    @staticmethod
+    def columns(day: Day) -> Markup:
+        return Markup(charts.columns(day))  # noqa: S704
+
+    @staticmethod
+    def day(day: Day, chart_id: str = "day-prices", plan: bool = True) -> Markup:
+        title = f"The prices of {pages.day_month(day.delivery_day)}, quarter-hour by quarter-hour"
+        return Markup(charts.prices([day], chart_id, title, plan))  # noqa: S704
+
+    @staticmethod
+    def latest(days: list[Day]) -> Markup:
+        words = [
+            pages.day_month(d.delivery_day)
+            + (": forecast and real price" if d.evaluated else ": forecast, not paid yet")
+            for d in days
+        ]
+        return Markup(charts.prices(days, "latest-days", "; ".join(words)))  # noqa: S704
 
 
 def _environment() -> jinja2.Environment:
@@ -182,68 +168,25 @@ def _environment() -> jinja2.Environment:
         lstrip_blocks=True,
         keep_trailing_newline=True,
     )
+    words = (
+        pages.euros, pages.lead, pages.share, pages.short_day, pages.day_month, pages.full_day,
+        pages.week_day, pages.full, pages.how_planned, pages.standings, pages.inside,
+    )  # fmt: skip
+    env.globals.update({word.__name__: word for word in words})
     env.globals.update(
-        money=money_text,
-        share=share,
-        percent=percent,
-        signed=signed,
-        long_day=long_day,
-        when=when,
         band=band,
-        number=charts.number,
+        shade=charts.shade,
+        drawing=drawing,
         repository=REPOSITORY,
+        contact=CONTACT,
+        site_address=ADDRESS,
+        menu=MENU,
+        facts=facts,
+        charts=Charts,
+        champion=years.CHAMPION,
     )
     return env
 
-
-class _Charts:
-    """The charts as the templates call them (already-safe SVG)."""
-
-    def __init__(self, site: Site) -> None:
-        self.site = site
-
-    def price(self, day: Day, chart_id: str) -> Markup:
-        return Markup(charts.price_chart(day, chart_id))  # noqa: S704 (own escaped SVG)
-
-    def plan(self, day: Day, chart_id: str) -> Markup:
-        return Markup(charts.plan_chart(day, chart_id))  # noqa: S704
-
-    def euros(self, rows: list[dict[str, Any]], chart_id: str, title: str) -> Markup:
-        return Markup(charts.euros_chart(rows, COMPARED, NAMES, chart_id, title))  # noqa: S704
-
-    def watched(self, column: str, chart_id: str) -> Markup:
-        """A 7-day mean of the official plan with its limits, from the first day judged."""
-        found = WATCHED[column]
-        rows = self.site.watch.judged(found.judgement)
-        scale = 100 if found.unit == "%" else 1
-
-        def line(name: str) -> list[float | None]:
-            return [None if r[name] is None else r[name] * scale for r in rows]
-
-        days = [r["delivery_day"] for r in rows]
-        limits = [(label, line(name)) for name, label in found.limits]
-        return Markup(  # noqa: S704
-            charts.limits_chart(
-                days, line(column), limits, chart_id, found.title, found.name, found.unit
-            )
-        )
-
-    def test_year(self, chart_id: str) -> Markup:
-        totals = dict.fromkeys(years.STRATEGIES, 0.0)
-        rows = []
-        for day in self.site.test_year["days"]:
-            for s in years.STRATEGIES:
-                totals[s] += day[s]
-            rows.append({"delivery_day": day["delivery_day"]} | dict(totals))
-        title = "Test year: euros added up per strategy (simulation of the past)"
-        return Markup(charts.euros_chart(rows, years.STRATEGIES, NAMES, chart_id, title))  # noqa: S704
-
-
-# The page's words for each warning: its heading and the name of its judgement.
-WARNINGS = {
-    notices.MODEL: ("Is the model as good as usual?", "outside"),
-    notices.MARGIN: ("Is the 80 % band reliable?", "interval"),
-}
 
 # ---------------------------------------------------------------- writing
 
@@ -261,87 +204,140 @@ def _prepare(folder: Path) -> None:
     (folder / MARKER).write_text("written by electricity-battery site build\n")
 
 
+def _packaged(name: str) -> bytes:
+    """A file of the site that is the same in every build, as it is in the package."""
+    return resources.files("electricity_battery.public").joinpath(*name.split("/")).read_bytes()
+
+
+def battery_rules(battery: Battery) -> dict[str, float]:
+    """The battery of the game: the same one the system plans for (T-369)."""
+    return {
+        "power": battery.power_mw,
+        "energy": battery.energy_mwh,
+        "roundTrip": battery.round_trip,
+        "wear": battery.degradation_eur_per_mwh,
+        "uses": battery.cycles_per_day,
+    }
+
+
 def write_site(site: Site, folder: Path) -> Built:
     """Write every page and API file of `site` into `folder` (emptied first)."""
     _prepare(folder)
     env = _environment()
+    live = site.euros_api()
+    battery = Battery()
     common = {
         "site": site,
-        "names": NAMES,
-        "strategies": COMPARED,
-        "charts": _Charts(site),
-        "updated": when(site.updated_at) if site.updated_at else "not yet",
+        "updated": updated_at(site.updated_at),
         "version_commit": release.commit_of(site.version) if site.version else None,
+        "live": live,
+        "year": pages.test_year(site.test_year),
+        "example": pages.example(site),
+        "lights": pages.lights(site),
+        "measures": pages.measures(site),
     }
+    cents = f"{abs(live['totals']['used']):08.2f}".split(".")
     files: dict[str, str] = {}
-    euros = site.euros_api()
-    test = years.summary(site.test_year)
-    files["index.html"] = env.get_template("index.html.j2").render(
-        common,
-        title="Electricity price forecast and battery",
-        description=(
-            "A forecast of the Spanish day-ahead electricity price and a simulated battery "
-            "that trades on it, measured in euros every day."
-        ),
-        address=ADDRESS,
-        root="",
-        euros=euros,
-        cumulative=site.cumulative(),
-        pending=euros["pending_days"],
-        test=test,
-        champion=years.CHAMPION,
-        test_strategies=years.STRATEGIES,
+
+    def page(name: str, title: str, description: str, **found: Any) -> None:
+        files[name] = env.get_template(f"{name}.j2").render(
+            common,
+            title=title,
+            description=description,
+            address=ADDRESS + ("" if name == "index.html" else name),
+            root="",
+            current=name,
+            **found,
+        )
+
+    page(
+        "index.html",
+        "A battery that trades electricity on its own",
+        "Every morning it forecasts the electricity prices of tomorrow in Spain and plans a "
+        "simulated battery. Every evening it is paid at the real ones.",
+        strip=site.evaluated[-pages.STRIP_DAYS :],
+    )
+    page(
+        "how-it-works.html",
+        "How it works: a battery that trades electricity",
+        "How a simulated battery earns money, what the models look at to forecast electricity "
+        "prices, and why the comparison is fair.",
+        charge=facts.EXAMPLE,
+        rescued=next((d for d in site.evaluated if d.used == "safety"), None),
+    )
+    page(
+        "day-by-day.html",
+        "Day by day: forecast, real price and euros",
+        "What the system expected each day from its simulated battery, the real electricity "
+        "prices, and what it earned against simple rules.",
+        digits=cents,
+        latest_days=pages.latest_days(site),
+        months=pages.months(site),
+        shown=next(reversed(site.evaluated or site.days), None),
+        rivals=pages.rivals(site) if site.evaluated else [],
+        last_days=pages.last_days(site),
+        against_the_best=pages.against_the_best(site),
+    )
+    page(
+        "monitoring.html",
+        "Monitoring: is the forecast still working?",
+        "Is the electricity price model still as good as usual? The forecast and its "
+        "simulated battery, watched every evening.",
+        families=pages.families(site),
+        unusual=pages.unusual(site),
+        runs=pages.last_runs(site),
+        versus=pages.versus(site),
+        warnings_now=pages.warnings_now(site),
+        days_needed=notices.DAYS_NEEDED,
+    )
+    page(
+        "beat-the-model.html",
+        "Beat the model: plan the battery yourself",
+        "Get the same electricity price forecast as the system, plan a simulated battery and "
+        "see who earns more with the real prices.",
+        playable=pages.playable(site),
+        battery=battery,
+        battery_rules=battery_rules(battery),
+        clue=facts.CLUE,
     )
     day_template = env.get_template("day.html.j2")
-    for day in site.days:
+    around: list[Day | None] = [None, *site.days, None]
+    for before, day, after in zip(around, site.days, around[2:], strict=False):
         name = day.delivery_day.isoformat()
         files[f"days/{name}.html"] = day_template.render(
             common,
-            title=f"{name}: electricity price forecast and battery",
+            title=f"{pages.full_day(day.delivery_day)}: forecast, real price and euros",
             description=(
-                "The Spanish day-ahead electricity price forecast of this day, the plan of a "
-                "simulated battery and the euros it earned."
+                "The electricity price forecast of this day in Spain, the plan of a simulated "
+                "battery and the euros it earned."
             ),
             address=f"{ADDRESS}days/{name}.html",
             root="../",
+            current="day-by-day.html",
             day=day,
-            day_strategies=("used", "official", "fallback", "safety", *COMPARED[1:]),
+            before=before.delivery_day if before else None,
+            after=after.delivery_day if after else None,
             local_time=partial(charts.local_time, with_offset=charts.clock_change(day.periods)),
         )
         files[f"api/{API_VERSION}/days/{name}.json"] = _json(day.api())
-    files["monitoring.html"] = env.get_template("monitoring.html.j2").render(
-        common,
-        title="Monitoring: electricity price forecast and battery",
-        description=(
-            "Is the electricity price model still as good as usual? The forecast and the "
-            "simulated battery, watched every day."
-        ),
-        address=f"{ADDRESS}monitoring.html",
-        root="",
-        watch=site.watch,
-        warnings=WARNINGS,
-        days_needed=notices.DAYS_NEEDED,
-        in_a_row=notices.IN_A_ROW,
-    )
     api = f"api/{API_VERSION}"
     files[f"{api}/index.json"] = _json(site.index_api())
     files[f"{api}/latest.json"] = _json(
         site.latest.api() if site.latest else {"version": API_VERSION}
     )
-    files[f"{api}/euros.json"] = _json(euros)
+    files[f"{api}/euros.json"] = _json(live)
     files[f"{api}/monitoring.json"] = _json(site.monitoring_api())
     files[f"{api}/test_year.json"] = _json(site.test_year_api())
-    assets = resources.files("electricity_battery.public").joinpath("assets")
-    for name in ("site.css", "site.js"):
-        files[f"assets/{name}"] = assets.joinpath(name).read_text()
+    raw = {name: text.encode() for name, text in files.items()}
+    for name in (*(f"assets/{text}" for text in TEXTS), *FIXED):
+        raw[name] = _packaged(name)
     total = 0
-    for relative, text in sorted(files.items()):
+    for relative, data in sorted(raw.items()):
         target = folder / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        data = text.encode()
         target.write_bytes(data)
         total += len(data)
-    return Built(folder, len(files), total, len(site.days), len(site.evaluated))
+    return Built(folder, len(raw), total, len(site.days), len(site.evaluated))
 
 
 # ---------------------------------------------------------------- checks
@@ -366,7 +362,16 @@ def external_resources(html: str) -> list[str]:
     """Resources a page would load from another site (T-279): none is allowed."""
     parser = _Resources()
     parser.feed(html)
-    return [r for r in parser.loaded if re.match(r"^([a-z]+:)?//", r, re.IGNORECASE)]
+    return _elsewhere(parser.loaded)
+
+
+def style_resources(css: str) -> list[str]:
+    """What a style sheet would load from another site, or as an import (T-279)."""
+    return ["@import"] * ("@import" in css) + _elsewhere(re.findall(r"url\(['\"]?([^)'\"]+)", css))
+
+
+def _elsewhere(addresses: list[str]) -> list[str]:
+    return [a for a in addresses if re.match(r"^([a-z]+:)?//", a, re.IGNORECASE)]
 
 
 def _keys(value: Any) -> set[str]:
@@ -392,7 +397,13 @@ def check(folder: Path, secrets: list[str]) -> list[str]:
         relative = path.relative_to(folder).as_posix()
         if relative == MARKER:
             continue
-        if path.suffix not in SUFFIXES:
+        if relative in FIXED:
+            total += path.stat().st_size
+            if path.read_bytes() != _packaged(relative):
+                problems.append(f"{relative}: is not the one of the project")
+            continue
+        licence = relative.removeprefix("assets/") in TEXTS
+        if path.suffix not in SUFFIXES and not licence:
             problems.append(f"{relative}: a {path.suffix or 'plain'} file is not allowed")
             continue
         data = path.read_bytes()
@@ -414,11 +425,15 @@ def check(folder: Path, secrets: list[str]) -> list[str]:
             outside = external_resources(text)
             if outside:
                 problems.append(f"{relative}: loads from another site {outside}")
-            budget = INDEX_BUDGET if relative in LONG_PAGES else DAY_BUDGET
+            budget = INDEX_BUDGET if relative in dict(MENU) else DAY_BUDGET
             if len(data) > budget:
                 problems.append(f"{relative}: {len(data)} bytes, over {budget}")
-        if relative.endswith(".js") and len(data) > SCRIPT_BUDGET:
-            problems.append(f"{relative}: {len(data)} bytes, over {SCRIPT_BUDGET}")
+        if path.suffix == ".css" and (outside := style_resources(text)):
+            problems.append(f"{relative}: loads from another site {outside}")
+        if path.suffix == ".js":
+            limit = SCRIPT_BUDGETS.get(relative, 0)
+            if len(data) > limit:
+                problems.append(f"{relative}: {len(data)} bytes, over {limit}")
     if total > SITE_BUDGET:
         problems.append(f"the site has {total} bytes, over {SITE_BUDGET}")
     return problems

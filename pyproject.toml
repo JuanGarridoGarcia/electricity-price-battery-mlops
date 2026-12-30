@@ -56,6 +56,11 @@ dev = [
     "ruff>=0.17",
     # Test T-46 writes a made-up MIBGAS Excel file (never real data, T-14).
     "xlsxwriter>=3.2",
+    # Tests T-369 to T-372 open the public site in the Chrome of the machine (D-103).
+    "playwright>=1.55",
+    # Test T-373 reads the signs that the fonts of the public site have (WOFF2, D-103).
+    "brotli>=1.1",
+    "fonttools>=4.60",
 ]
 # Exploration and the F0 analysis scripts (analysis/f0); never imported by the package.
 notebooks = [
@@ -132,7 +137,7 @@ warn_unreachable = true
 
 [[tool.mypy.overrides]]
 # Libraries without type information.
-module = ["yaml.*", "xlsxwriter.*"]
+module = ["yaml.*", "xlsxwriter.*", "fontTools.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -149,6 +154,7 @@ addopts = ["-ra", "--strict-markers", "--strict-config"]
 markers = [
     "integration: needs Docker (the image, a container or compose); run with make test-integration",
     "hooks: runs pre-commit in a throwaway copy of the repository (about 30 s the first time)",
+    "browser: opens the public site in Chrome or Chromium (tests/browser)",
     "network: downloads from the real sources (OMIE, ESIOS, MIBGAS); run with make test-network",
     "image: also run inside the test image, with the package installed as in production (T-30)",
 ]

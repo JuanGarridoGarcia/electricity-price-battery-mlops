@@ -1,0 +1,29 @@
+<svg role="img" aria-label="A balance that weighs the champion model against a challenger" viewBox="0 0 200 172">
+<path d="M-6.8 15C45 40 170 44 262 6" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M100 36V50" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M50 70L150 58" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="100" cy="60" r="9" fill="var(--yellow)" stroke="var(--ink)" stroke-width="3"/>
+<path d="M50 70L16 134M50 70L84 134" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M10 134H90C86 147 14 147 10 134Z" fill="var(--pale)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+<path d="M150 58L116 122M150 58L184 122" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M110 122H190C186 135 114 135 110 122Z" fill="var(--pale)" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>
+<g transform="translate(50 133)">
+<rect x="-27" y="-40" width="54" height="40" rx="8" fill="var(--blue)" stroke="var(--ink)" stroke-width="3"/>
+<path d="M-14 -29L0 -33L14 -20M-14 -29L0 -20H14M-14 -29L0 -7M-14 -11L0 -33M-14 -11L0 -20M-14 -11L0 -7L14 -20" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-14" cy="-29" r="3" fill="#fff"/>
+<circle cx="-14" cy="-11" r="3" fill="#fff"/>
+<circle cx="0" cy="-33" r="3" fill="#fff"/>
+<circle cx="0" cy="-20" r="3" fill="#fff"/>
+<circle cx="0" cy="-7" r="3" fill="#fff"/>
+<circle cx="14" cy="-20" r="3" fill="#fff"/></g>
+<g transform="translate(150 121)">
+<rect x="-27" y="-40" width="54" height="40" rx="8" fill="#fff" stroke="var(--ink)" stroke-width="3"/>
+<path d="M-14 -29L0 -33L14 -20M-14 -29L0 -20H14M-14 -29L0 -7M-14 -11L0 -33M-14 -11L0 -20M-14 -11L0 -7L14 -20" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-14" cy="-29" r="3" fill="var(--ink)"/>
+<circle cx="-14" cy="-11" r="3" fill="var(--ink)"/>
+<circle cx="0" cy="-33" r="3" fill="var(--ink)"/>
+<circle cx="0" cy="-20" r="3" fill="var(--ink)"/>
+<circle cx="0" cy="-7" r="3" fill="var(--ink)"/>
+<circle cx="14" cy="-20" r="3" fill="var(--ink)"/></g>
+<text x="50" y="165" class="hand" font-size="21" fill="var(--blue)" text-anchor="middle">champion</text>
+<text x="150" y="153" class="hand" font-size="21" fill="var(--muted)" text-anchor="middle">challenger</text></svg>

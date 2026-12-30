@@ -1,0 +1,47 @@
+<svg role="img" aria-label="Three piles of coins: the plan next to two simple rules" viewBox="0 0 200 172">
+<path d="M-6.8 15C45 40 155 40 206.8 15" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17 147V154A23 8 0 0 0 63 154V147" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="40" cy="147" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M17 136V143A23 8 0 0 0 63 143V136" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="40" cy="136" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M17 125V132A23 8 0 0 0 63 132V125" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="40" cy="125" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M17 114V121A23 8 0 0 0 63 121V114" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="40" cy="114" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M17 103V110A23 8 0 0 0 63 110V103" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="40" cy="103" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M17 92V99A23 8 0 0 0 63 99V92" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="40" cy="92" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M77 147V154A23 8 0 0 0 123 154V147" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="100" cy="147" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M77 136V143A23 8 0 0 0 123 143V136" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="100" cy="136" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M77 125V132A23 8 0 0 0 123 132V125" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="100" cy="125" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M77 114V121A23 8 0 0 0 123 121V114" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="100" cy="114" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M77 103V110A23 8 0 0 0 123 110V103" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="100" cy="103" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M77 92V99A23 8 0 0 0 123 99V92" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="100" cy="92" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M77 81V88A23 8 0 0 0 123 88V81" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="100" cy="81" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M77 70V77A23 8 0 0 0 123 77V70" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="100" cy="70" rx="23" ry="8" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M137 147V154A23 8 0 0 0 183 154V147" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="160" cy="147" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M137 136V143A23 8 0 0 0 183 143V136" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="160" cy="136" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M137 125V132A23 8 0 0 0 183 132V125" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="160" cy="125" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M137 114V121A23 8 0 0 0 183 121V114" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="160" cy="114" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M137 103V110A23 8 0 0 0 183 110V103" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="160" cy="103" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M137 92V99A23 8 0 0 0 183 99V92" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="160" cy="92" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M137 81V88A23 8 0 0 0 183 88V81" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="160" cy="81" rx="23" ry="8" fill="#fff" stroke="var(--ink)" stroke-width="2.5"/>
+<text x="100" y="54" class="hand" font-size="23" fill="var(--blue)" text-anchor="middle">the plan</text>
+<text x="40" y="77" class="hand" font-size="21" fill="var(--muted)" text-anchor="middle">rule</text>
+<text x="160" y="67" class="hand" font-size="21" fill="var(--muted)" text-anchor="middle">rule</text></svg>

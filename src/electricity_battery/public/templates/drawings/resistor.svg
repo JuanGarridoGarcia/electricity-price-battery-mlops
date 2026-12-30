@@ -1,0 +1,11 @@
+<svg aria-hidden="true" viewBox="0 0 230 120">
+<path d="M0 82H30" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M30 82C30 58 40 56 52 62C62 66 116 66 126 62C138 56 148 58 148 82S138 108 126 102C116 98 62 98 52 102C40 108 30 106 30 82Z" fill="var(--pale)" stroke="#fff" stroke-width="3"/>
+<clipPath id="rs">
+<path d="M31.5 82C31.5 60 40 57.5 52 63.5C62 67.5 116 67.5 126 63.5C138 57.5 146.5 60 146.5 82S138 106.5 126 100.5C116 96.5 62 96.5 52 100.5C40 106.5 31.5 104 31.5 82Z"/></clipPath>
+<g clip-path="url(#rs)">
+<rect x="44" y="56" width="11" height="52" fill="var(--yellow)"/>
+<rect x="66" y="66" width="11" height="32" fill="var(--blue)"/>
+<rect x="86" y="66" width="11" height="32" fill="var(--ink)"/>
+<rect x="121" y="60" width="11" height="44" fill="var(--yellow)"/></g>
+<path d="M148 82H230" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>

@@ -1,0 +1,34 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import title as heading, next_card, empty %}
+{% block scripts %}<script src="assets/game.js" defer></script>{% endblock %}
+{% block hero %}
+<div class="split"><div><h1>Beat <span>the model</span></h1><p class="intro">You get the same forecast the system had the day before. Choose the hours to buy and the hours to sell. Then the real prices come in, and you both get paid.</p></div>
+<div class="score" aria-live="polite"><span>You</span><span></span><span>The system</span><b class="you">0</b><i aria-hidden="true">:</i><b>0</b><small>days won, first try only</small></div></div>
+{% endblock %}
+{% block main %}
+<section class="card box">{{ heading("How do you play?", "Buy cheap, sell dear") }}
+<ol class="cols wide-gap how" style="--min:250px">
+<li>{{ drawing("play-1-look") }}<span class="number serif" aria-hidden="true">1</span><span><strong class="serif">Look at the blue line</strong>It is the price the system expects for each hour of the day. In the valleys electricity is cheap; on the peaks it is dear.</span></li>
+<li>{{ drawing("play-2-choose") }}<span class="number serif" aria-hidden="true">2</span><span><strong class="serif">Choose your hours</strong>Press <b>Buy</b> and click the cheap hours. Then press <b>Sell</b> and click dear hours that come later: first the battery fills up, then it sells.</span></li>
+<li>{{ drawing("play-3-switch") }}<span class="number serif" aria-hidden="true">3</span><span><strong class="serif">Turn on the switch</strong>The real prices of that day appear and both plans are paid with them. Whoever earned more euros wins the day.</span></li>
+</ol></section>
+<ul class="cols rules" aria-label="The rules of the battery" style="--min:250px">
+<li class="card">{{ drawing("rule-1-fill") }}<span><strong class="serif">A bit over two hours</strong>to fill it. It starts the day empty.</span></li>
+<li class="card">{{ drawing("rule-2-loss") }}<span><strong class="serif">{{ share(1 - battery.round_trip) }} is lost</strong>between what goes in and what comes out.</span></li>
+<li class="card">{{ drawing("rule-3-wear") }}<span><strong class="serif">{{ euros(battery.degradation_eur_per_mwh, 0) }}&nbsp;€ of battery life</strong>Each MWh it sells wears the battery out a little.</span></li>
+<li class="card">{{ drawing("rule-4-uses") }}<span><strong class="serif">Two uses a day</strong>and then it rests until midnight.</span></li>
+</ul>
+{% if playable %}
+<section class="card box game" data-days="{{ playable|tojson|forceescape }}" data-battery="{{ battery_rules|tojson|forceescape }}">{{ heading("Your plan,", "made the day before") }}
+<div class="board"><noscript><p class="lead">The game needs JavaScript. Everything else on this site works without it.</p></noscript></div></section>
+<section class="tint result" aria-live="polite"><div class="dark-day">{{ drawing("dark-bulb") }}<div><h2>What really happened? <span>Still in the dark</span></h2><p class="lead">Make your plan and turn on the switch. The real prices of the day and the plan of the system will light up here.</p></div></div></section>
+{% else %}{{ empty("There is no day to play until the first one is paid") }}{% endif %}
+<section class="dark">{{ heading("Can it be beaten?", "When its forecast is wrong", True) }}
+<p class="lead">With its own forecast, nobody earns more: the system finds the best plan for it. You win when you see something coming that it does not.</p>
+<ol class="cols wide-gap topped" style="--min:230px">
+<li>{{ drawing("clue-1-range") }}<strong class="serif">Where is it least sure?</strong>Where the yellow range is wide, the real price can end far from the line.</li>
+<li>{{ drawing("clue-2-gap") }}<strong class="serif">When does it pay?</strong>What you buy at {{ euros(clue.buy, 0) }}&nbsp;€ has to be sold above {{ euros(clue.worth_it_from, 0) }}&nbsp;€. The rest goes in losses and wear.</li>
+<li>{{ drawing("clue-3-rest") }}<strong class="serif">And doing nothing?</strong>On a flat day, 0 € is better than paying to work.</li>
+</ol></section>
+{{ next_card("index.html", "home", "The whole system, on one page.", "Back to") }}
+{% endblock %}

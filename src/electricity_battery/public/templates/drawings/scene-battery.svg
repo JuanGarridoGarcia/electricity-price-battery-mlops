@@ -1,0 +1,11 @@
+<svg role="img" aria-label="A battery that buys on one side and sells on the other" viewBox="0 0 200 172">
+<path d="M-6.8 15C45 40 155 40 206.8 15" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M100 35V56" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="87" y="56" width="26" height="10" rx="3" fill="var(--ink)"/>
+<rect x="62" y="66" width="76" height="98" rx="12" fill="#fff" stroke="var(--ink)" stroke-width="5"/>
+<rect x="70" y="98" width="60" height="58" rx="6" fill="var(--yellow)"/>
+<path d="M106 82L84 118H99L93 146L117 108H101Z" fill="var(--ink)"/>
+<path d="M10 122C24 116 34 116 50 122M40 112L51 122L39 130" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M150 122C164 116 174 116 190 122M180 112L191 122L179 130" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="29" y="106" class="hand" font-size="26" fill="var(--blue)" text-anchor="middle">buy</text>
+<text x="170" y="106" class="hand" font-size="26" fill="var(--blue)" text-anchor="middle">sell</text></svg>

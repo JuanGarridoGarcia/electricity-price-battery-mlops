@@ -8,6 +8,7 @@ from it as the daily workflow builds it from the state pulled from S3.
 import hashlib
 import json
 import re
+import struct
 from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
@@ -27,6 +28,9 @@ from tests.unit.quality_samples import omie_rows, price_at
 
 FIRST = ss.FIRST
 API = "api/v1"
+PAGES = {
+    "index.html", "how-it-works.html", "day-by-day.html", "monitoring.html", "beat-the-model.html",
+}  # fmt: skip
 
 
 def make_site(tmp_path: Path, layout: ss.Layout | None = None) -> tuple[Path, content.Site]:
@@ -62,7 +66,7 @@ def svg_data(html: str, chart_id: str) -> dict[str, Any]:
                 self.found = {
                     k.removeprefix("data-"): json.loads(v or "null")
                     for k, v in values.items()
-                    if k in ("data-labels", "data-names", "data-rows", "data-units")
+                    if k in ("data-labels", "data-names", "data-rows", "data-units", "data-slots")
                 }
 
     finder = Finder()
@@ -89,10 +93,12 @@ def test_the_site_is_made_only_from_the_saved_results_and_is_reproducible(
     days = [d.isoformat() for d in layout.all_days()]
     files = set(fingerprints(folder))
     expected = {
-        "index.html",
-        "monitoring.html",
+        *PAGES,
         "assets/site.css",
         "assets/site.js",
+        "assets/game.js",
+        *build.FIXED,
+        *(f"assets/fonts/{name}-OFL.txt" for name in build.FONTS),
         f"{API}/index.json",
         f"{API}/latest.json",
         f"{API}/euros.json",
@@ -185,28 +191,31 @@ def test_every_endpoint_has_its_fields_and_the_saved_values(tmp_path: Path) -> N
 def test_the_charts_carry_the_numbers_of_the_api(tmp_path: Path) -> None:
     layout = ss.Layout(days=2, evaluated=1)
     folder, _ = make_site(tmp_path, layout)
+    columns = ("forecast", "low", "high", "price", "charge_mw", "discharge_mw", "stored_mwh")
     for day, evaluated in ((FIRST, True), (FIRST + timedelta(days=1), False)):
         html = (folder / "days" / f"{day.isoformat()}.html").read_text()
         api = read_json(folder, f"{API}/days/{day.isoformat()}.json")["periods"]
-        price = svg_data(html, "day-price")
-        assert len(price["rows"]) == len(price["labels"]) == 96
-        assert [r[0] for r in price["rows"]] == api["forecast"]
-        assert [r[1] for r in price["rows"]] == api["low"]
-        assert [r[2] for r in price["rows"]] == api["high"]
-        assert [r[3] for r in price["rows"]] == api["price"]
-        svg = svg_of(html, "day-price")
-        assert 'class="band s1"' in svg
+        shown = svg_data(html, "day-prices")
+        assert len(shown["rows"]) == len(shown["labels"]) == 96
+        for k, name in enumerate(columns):
+            assert [row[k] for row in shown["rows"]] == api[name], name
+        svg = svg_of(html, "day-prices")
+        assert 'class="range"' in svg
+        assert 'class="line forecast"' in svg
         # The real price is drawn only once the day is evaluated.
-        assert ('class="line s2"' in svg) is evaluated
-        plan = svg_data(html, "day-plan")
-        assert [r[0] for r in plan["rows"]] == api["charge_mw"]
-        assert [r[1] for r in plan["rows"]] == api["discharge_mw"]
-        assert [r[2] for r in plan["rows"]] == api["stored_mwh"]
-        bars = svg_of(html, "day-plan").count('class="bar"')
-        moving = sum(
-            1 for c, d in zip(api["charge_mw"], api["discharge_mw"], strict=True) if c or d
-        )
-        assert bars == moving > 0
+        assert ('class="line real"' in svg) is evaluated
+        # The marks under the chart cover the quarter-hours in which the battery works, and
+        # join those with a pause of up to two between them.
+        for lane, name in (("buys", "charge_mw"), ("sells", "discharge_mw")):
+            marks = re.findall(rf'<i class="{lane}" style="left:([\d.]+)%;width:([\d.]+)%"', html)
+            covered = set()
+            for left, width in marks:
+                first = round(float(left) * 0.96)
+                covered |= set(range(first, first + round(float(width) * 0.96)))
+            works = {i for i, power in enumerate(api[name]) if power}
+            assert works
+            assert works <= covered
+            assert all({i - 1, i - 2} & works or {i + 1, i + 2} & works for i in covered - works)
     # The axis covers negative prices.
     negative = content.Day(
         delivery_day=FIRST,
@@ -224,12 +233,9 @@ def test_the_charts_carry_the_numbers_of_the_api(tmp_path: Path) -> None:
         max_euros=2.0,
         capture_rate=0.5,
     )  # fmt: skip
-    svg = charts.price_chart(negative, "neg")
-    lowest = min(
-        float(t.replace(",", ""))
-        for t in re.findall(r'class="tick"[^>]*text-anchor="end">([-\d.,]+)<', svg)
-    )
-    assert lowest <= -55.0  # fmt: skip
+    drawn = charts.prices([negative], "neg", "A day with a negative price")
+    marks = re.findall(r'<span class="y"[^>]*>([^<]+)<', drawn)
+    assert min(float(m.replace(charts.MINUS, "-")) for m in marks) <= -55.0
 
 
 # ---------------------------------------------------------------- T-275
@@ -268,13 +274,18 @@ def test_euros_add_up_pending_days_are_not_zero_and_each_day_says_its_plan(tmp_p
     pending = layout.all_days()[4].isoformat()
     assert euros["pending_days"] == [pending]
     assert pending not in by_day
-    index = (folder / "index.html").read_text()
-    row = re.search(rf'{pending}\.html">{pending}</a>(.*)', index)
-    assert row
-    assert "pending" in row.group(1)
-    assert "0.00" not in row.group(1)
-    assert "Idle (no plan)" in index
-    assert "Safety plan (7-day mean)" in index
+    diary = (folder / "day-by-day.html").read_text()
+    place = re.search(rf'<a href="days/{pending}\.html" class="pending">(.*?)</a>', diary)
+    assert place
+    assert "next" in place.group(1)
+    assert "%" not in place.group(1)
+    page = (folder / "days" / f"{pending}.html").read_text()
+    assert "This day is not paid yet" in page
+    assert "It earned" not in page
+    assert "Who won" not in page
+    assert "the battery stays idle" in (folder / "days" / f"{idle.isoformat()}.html").read_text()
+    safety_page = (folder / "days" / f"{safety.isoformat()}.html").read_text()
+    assert "Plan C: no forecast was ready in time" in safety_page
     assert [d.used for d in site.days] == ["official", "idle", "safety", "official", "official"]
 
 
@@ -301,9 +312,8 @@ def test_the_test_year_is_that_of_step_4_5_without_prices_and_marked_as_simulate
         assert set(day) == {"delivery_day", *years.STRATEGIES}
     assert "price" not in path.read_text()
     folder, _ = make_site(tmp_path)
-    index = (folder / "index.html").read_text()
-    assert "The test year: a simulation of the past" in index
-    assert 'class="card simulated"' in index
+    assert "a simulation with the real prices" in (folder / "day-by-day.html").read_text()
+    assert "the battery is simulated" in (folder / "index.html").read_text()
     # The extraction refuses results that lack a strategy.
     rows = pl.DataFrame(
         {
@@ -347,7 +357,7 @@ def test_no_secret_nor_forbidden_data_reaches_the_site(
     )
     folder = tmp_path / "site"
     build.build(data, folder)
-    text = "".join(p.read_text() for p in folder.rglob("*") if p.is_file())
+    text = "".join(p.read_bytes().decode(errors="ignore") for p in folder.rglob("*") if p.is_file())
     for value in fake.values():
         assert value not in text
     assert "123456789012" not in text
@@ -362,13 +372,24 @@ def test_no_secret_nor_forbidden_data_reaches_the_site(
     (bad / "extra.json").write_text(json.dumps({"version": "v1", "demand_forecast": [1, 2]}))
     # Built at run time so that the secrets hook (gitleaks) does not take it for a real key.
     (bad / "keys.js").write_text(f"var key = '{'AKIA' + 'ABCDEFGHIJKLMNOP'}';")
+    # Of the files that are not text, only the project's own, and unchanged.
+    (bad / "photo.png").write_bytes(b"\x89PNG")
+    (bad / "notes.txt").write_text("mine")
+    (bad / "assets" / "fonts").mkdir(parents=True)
+    fonts = folder / "assets" / "fonts"
+    (bad / "assets" / "fonts" / "inter.woff2").write_bytes((fonts / "inter.woff2").read_bytes())
+    (bad / "assets" / "fonts" / "caveat.woff2").write_bytes(b"another font")
     problems = build.check(bad, list(fake.values()))
     assert problems == [
+        "assets/fonts/caveat.woff2: is not the one of the project",
         "data.parquet: a .parquet file is not allowed",
         "extra.json: fields not on the list ['demand_forecast']",
         "index.html: holds a secret of the environment",
         "index.html: holds an AWS account number",
         "keys.js: holds an AWS key",
+        f"keys.js: {(bad / 'keys.js').stat().st_size} bytes, over 0",
+        "notes.txt: a .txt file is not allowed",
+        "photo.png: a .png file is not allowed",
     ]
     # A site that fails the check is never left to publish.
     monkeypatch.setattr(build, "check", lambda folder, secrets: ["made-up problem"])
@@ -384,9 +405,9 @@ def test_no_secret_nor_forbidden_data_reaches_the_site(
 def test_every_page_cites_the_sources_and_says_the_battery_is_simulated(tmp_path: Path) -> None:
     folder, site = make_site(tmp_path)
     pages = sorted(folder.rglob("*.html"))
-    assert len(pages) == 2 + len(site.days)  # the index and the monitoring
+    assert len(pages) == len(PAGES) + len(site.days)
     assert site.updated_at is not None
-    updated = build.when(site.updated_at)
+    updated = build.updated_at(site.updated_at)
     for page in pages:
         html = page.read_text()
         for source, link in (
@@ -396,7 +417,7 @@ def test_every_page_cites_the_sources_and_says_the_battery_is_simulated(tmp_path
             ("ENTSO-E Transparency Platform", "https://transparency.entsoe.eu/"),
         ):
             assert f'<a href="{link}">{source}</a>' in html, (page.name, source)
-        assert f"Data last updated {updated}" in html
+        assert f"last updated {updated}" in html
         assert "The battery is simulated" in html
         assert "not investment advice" in html
 
@@ -411,17 +432,25 @@ def test_pages_load_nothing_from_elsewhere_and_charts_need_no_script(tmp_path: P
         html = page.read_text()
         assert build.external_resources(html) == [], page.name
         for svg in re.findall(r'<svg class="chart".*?</svg>', html, re.DOTALL):
-            chart = re.search(r'id="([^"]+)"', svg)
-            assert chart
-            name = chart.group(1)
-            assert f'aria-labelledby="{name}-t {name}-d"' in svg
-            assert f'<title id="{name}-t">' in svg
-            assert f'<desc id="{name}-d">' in svg
-            assert "<path" in svg or 'class="bar"' in svg  # drawn by the page itself
-    script = folder / "assets" / "site.js"
-    assert script.stat().st_size < 10 * 1024
-    assert "innerHTML" not in script.read_text()
-    assert "fetch(" not in script.read_text()
+            assert re.search(r'role="img" aria-label="[^"]{10,}"', svg), page.name
+            assert "<path" in svg or "<rect" in svg  # drawn by the page itself
+    # Two scripts of the project, small, that only read files already written of this site.
+    assets = folder / "assets"
+    style = (assets / "site.css").read_text()
+    assert build.style_resources(style) == []
+    assert set(re.findall(r"url\(([^)]+)\)", style)) == {
+        f"fonts/{name}.woff2" for name in build.FONTS
+    }
+    for name, limit, reads in (
+        ("site.js", 10, ["link.href"]),
+        ("game.js", 20, ['"api/v1/days/" + next + ".json"']),
+    ):
+        text = (assets / name).read_text()
+        assert (assets / name).stat().st_size < limit * 1024
+        assert re.findall(r"fetch\((.*?)\)[.;\n]", text) == reads, name
+        assert "://" not in text
+        assert "eval(" not in text
+    assert "innerHTML" not in (assets / "site.js").read_text()
     # The rule can fail.
     sample = (
         '<script src="https://cdn.example.com/chart.js"></script>'
@@ -431,6 +460,10 @@ def test_pages_load_nothing_from_elsewhere_and_charts_need_no_script(tmp_path: P
     assert build.external_resources(sample) == [
         "https://cdn.example.com/chart.js",
         "//fonts.example.com/a.css",
+    ]
+    assert build.style_resources('@import "a.css";b{src:url("https://x.example/a.woff2")}') == [
+        "@import",
+        "https://x.example/a.woff2",
     ]
 
 
@@ -460,6 +493,7 @@ def test_unusual_states_build_without_breaking(tmp_path: Path) -> None:
     assert by_day[date(2026, 3, 28)].periods == []
     idle_page = (folder / "days" / "2026-03-28.html").read_text()
     assert "stays idle" in idle_page
+    assert '<svg class="chart"' not in idle_page
     assert len(by_day[spring].periods) == 92
     assert len(by_day[autumn].periods) == 100
     for day in (spring, autumn):
@@ -484,7 +518,7 @@ def test_times_are_madrid_times_also_on_clock_change_days(tmp_path: Path) -> Non
     twice = [s for s in starts if s[11:13] == "02"]
     assert len(twice) == 8
     assert len(set(twice)) == 8
-    labels = svg_data((folder / "days" / "2026-10-25.html").read_text(), "day-price")["labels"]
+    labels = svg_data((folder / "days" / "2026-10-25.html").read_text(), "day-prices")["labels"]
     assert len(labels) == len(set(labels)) == 100
     assert "02:00 (UTC+2)" in labels
     assert "02:00 (UTC+1)" in labels
@@ -494,7 +528,7 @@ def test_times_are_madrid_times_also_on_clock_change_days(tmp_path: Path) -> Non
     index = read_json(folder, f"{API}/index.json")
     assert index["updated_at"].endswith(("+01:00", "+02:00"))
     # An ordinary day has plain labels.
-    ordinary = svg_data((folder / "days" / "2026-10-24.html").read_text(), "day-price")
+    ordinary = svg_data((folder / "days" / "2026-10-24.html").read_text(), "day-prices")
     assert ordinary["labels"][:2] == ["00:00", "00:15"]
 
 
@@ -505,7 +539,8 @@ def test_times_are_madrid_times_also_on_clock_change_days(tmp_path: Path) -> Non
 def test_pages_stay_small(tmp_path: Path) -> None:
     layout = ss.Layout(first=date(2025, 12, 22), days=365, evaluated=364)
     folder, _ = make_site(tmp_path, layout)
-    assert (folder / "index.html").stat().st_size < build.INDEX_BUDGET
+    for name in PAGES:
+        assert (folder / name).stat().st_size < build.INDEX_BUDGET, name
     for page in (folder / "days").glob("*.html"):
         assert page.stat().st_size < build.DAY_BUDGET, page.name
     assert build.check(folder, []) == []
@@ -548,7 +583,10 @@ class _Preview(HTMLParser):
 def test_t356_every_page_says_what_a_pasted_link_shows(tmp_path: Path) -> None:
     folder, site = make_site(tmp_path)
     pages = {p.relative_to(folder).as_posix(): p.read_text() for p in folder.rglob("*.html")}
-    assert len(pages) == 2 + len(site.days)
+    assert len(pages) == len(PAGES) + len(site.days)
+    size = struct.unpack(">II", (folder / "assets" / "card.png").read_bytes()[16:24])
+    assert size == (1200, 630)  # what LinkedIn asks for
+    assert (folder / "assets" / "card.png").stat().st_size < 1_000_000
     for name, html in pages.items():
         preview = _Preview(html)
         assert all(len(values) == 1 for values in preview.tags.values()), name
@@ -562,6 +600,10 @@ def test_t356_every_page_says_what_a_pasted_link_shows(tmp_path: Path) -> None:
         address = build.ADDRESS + ("" if name == "index.html" else name)
         assert tags["og:url"] == address, name
         assert tags["og:type"] == "website", name
+        assert tags["og:image"] == build.ADDRESS + "assets/card.png", name
+        assert (tags["og:image:width"], tags["og:image:height"]) == ("1200", "630"), name
+        assert 20 <= len(tags["og:image:alt"]) <= 120, name
+        assert tags["twitter:card"] == "summary_large_image", name
 
 
 # ---------------------------------------------------------------- T-337, T-338

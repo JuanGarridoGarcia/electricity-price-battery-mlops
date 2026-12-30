@@ -1,0 +1,7 @@
+<svg aria-hidden="true" viewBox="0 0 260 90">
+<path d="M2 62C30 84 52 20 92 44" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M92 26H122C136 26 142 34 142 45S136 64 122 64H92Z" fill="var(--yellow)" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round"/>
+<path d="M144 36H164M144 54H164" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="188" y="10" width="68" height="70" rx="14" fill="var(--sky)" stroke="var(--blue)" stroke-width="5"/>
+<circle cx="212" cy="36" r="5" fill="var(--ink)"/>
+<circle cx="212" cy="54" r="5" fill="var(--ink)"/></svg>
