@@ -1,13 +1,13 @@
 # The public page and its API (step 5.2)
 
-Anyone can see what the system does at **https://juangarridogarcia.github.io/electricity-price-battery-mlops/**: tomorrow's forecast with its band, the battery's plan, and the euros earned day after day against simpler strategies. The same values are a read-only API of JSON files. Decisions D-079 (static files on GitHub Pages), D-080 (live days and the test year) and D-081 (SVG charts of our own); tests T-272 to T-283.
+Anyone can see what the system does at **https://juangarridogarcia.github.io/electricity-price-battery-mlops/**: tomorrow's forecast with its band, the battery's plan, and the euros earned day after day against simpler strategies. The same values are a read-only API of JSON files. Decisions D-079 (static files on GitHub Pages), D-080 (live days and the test year) and D-081 (SVG charts drawn by the project's code); tests T-272 to T-283.
 
 ## 1. What a visitor sees
 
 | Section | What it shows |
 |---|---|
 | Plan for tomorrow (or the last day) | The forecast of each quarter-hour with its 80 % band (D-054), the real price once known, the battery's power (discharging above zero, charging below), the plan used (official, fallback, safety or idle, D-074), when it was made and what it expects to earn |
-| Live results | Days paid at real prices, euros earned by our plans, share of the maximum (capture rate), the gain over the 7-day mean, and the euros added up per strategy since the first live day (22 December 2026). A note says that a few days of euros are mostly noise (about 51 days to tell 2 € a day, step 4.5) |
+| Live results | Days paid at real prices, euros earned by the system's plans, share of the maximum (capture rate), the gain over the 7-day mean, and the euros added up per strategy since the first live day (22 December 2026). A note says that a few days of euros are mostly noise (about 51 days to tell 2 € a day, step 4.5) |
 | The test year | Apart, marked as a simulation of the past (D-080): the champion and the base strategies on the year used once in step 4.5 (203.60 € a day, 94.0 % of the maximum, +8.56 over the 7-day mean) |
 | Every live day | A table with a page per day: the two charts and every period as a table (the charts' values without hovering) |
 | Monitoring (its own page, step 6.2, D-091) | Whether the model and its band are as good as usual, with their limits; the last means of every plan; which inputs are unusual (only their names, never a value); and the health of each day of the flow. With too few days it says so. What it means: [monitoring.md](monitoring.md) |
@@ -42,7 +42,7 @@ The strategies: `used` (the plan the battery used), `mean7`, `fixed_rule`, `naiv
 
 ## 4. Sources, terms and limits
 
-- **Terms**: OMIE's prices may be used citing the source. REE (ESIOS) allows non-commercial use citing REE and the date of the last update, without redistributing its data: the page shows only our own results computed from them, never REE's series (T-277). MIBGAS and ENTSO-E are cited too. Every page says the battery is simulated and is not investment advice (T-278).
+- **Terms**: OMIE's prices may be used citing the source. REE (ESIOS) allows non-commercial use citing REE and the date of the last update, without redistributing its data: the page shows only the project's own results computed from them, never REE's series (T-277). MIBGAS and ENTSO-E are cited too. Every page says the battery is simulated and is not investment advice (T-278).
 - **Size**: with a year of live days the index weighs about 156 KB (budget 300 KB), a day's page 29 KB (budget 150 KB) and its JSON 7 KB; the site grows about 13 MB a year, so the 50 MB budget of T-277 lasts about three and a half years (GitHub Pages allows 1 GB). When it is near, the build refuses and the job fails with GitHub's email; the way out is to keep only the last years' day pages and JSON (the totals and charts keep every day), as a new decision.
 - **Traffic**: section 5.
 

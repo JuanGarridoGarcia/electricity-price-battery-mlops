@@ -84,7 +84,7 @@ Tokens (ESIOS, ENTSO-E) go in `.env`, which git ignores, or in the secrets of th
 
 ## Authorship
 
-Design and decisions by Juan Garrido García; every decision is his, recorded with its alternatives in [docs/decisions.md](docs/decisions.md). Implementation done with AI agents, which propose and write the code and documents for his review.
+I am Juan Garrido García, and the design and the decisions of this project are mine; each decision is recorded with its alternatives in [docs/decisions.md](docs/decisions.md). The implementation was done with AI agents, which propose and write the code and documents for my review.
 
 This is the second project of a pair. The first, [credit-risk-mlops](https://github.com/JuanGarridoGarcia/credit-risk-mlops), predicts credit risk and decides which loans to buy; its foundations (tooling, Docker, CI) were reused here after a line-by-line review ([D-017](docs/decisions.md#d-017)).
 

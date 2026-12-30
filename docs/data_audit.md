@@ -1,6 +1,6 @@
 # Data audit (F0, step 0.2)
 
-What each data source gives, since when, under which terms, when each value becomes known, and what is wrong or tricky in it. Written before building anything, so that phase F2 (data) and the backtest do not discover it the hard way.
+What each data source gives, since when, under which terms, when each value becomes known, and what is wrong or tricky in it. Written before building anything, so that phase F2 (data) and the backtest do not come across it later.
 
 Status: complete. The publication calendar (section 4) was measured on Saturday 5, Sunday 6 and Monday 7 December 2026. Decisions taken in this step: [D-012](decisions.md#d-012) (sources), [D-013](decisions.md#d-013) (history window), [D-014](decisions.md#d-014) (cross-check and fallback) and [D-031](decisions.md#d-031) (decision time, which supersedes D-004).
 
@@ -19,9 +19,9 @@ Evidence: every figure comes from a script in [analysis/f0/audit/](../analysis/f
 
 ## 1. Inventory of sources
 
-| Source | What we use | Format and access | History checked | Terms of use (checked 4 Dec 2026) | Limits |
+| Source | What is used | Format and access | History checked | Terms of use (checked 4 Dec 2026) | Limits |
 |---|---|---|---|---|---|
-| OMIE | Day-ahead marginal price for Spain and Portugal (`marginalpdbc`) | One text file per day (`;` separated), public download, no key. Yearly zip files only for 2018 to 2022 | 1 Jan 2018 to today, no missing day. Earlier years are not published under this name | [Legal notice](https://www.omie.es/es/aviso-legal): public information may be used freely, keeping its original content and citing OMIE as the source. Information purposes only | None published. We use about 1 request per second |
+| OMIE | Day-ahead marginal price for Spain and Portugal (`marginalpdbc`) | One text file per day (`;` separated), public download, no key. Yearly zip files only for 2018 to 2022 | 1 Jan 2018 to today, no missing day. Earlier years are not published under this name | [Legal notice](https://www.omie.es/es/aviso-legal): public information may be used freely, keeping its original content and citing OMIE as the source. Information purposes only | None published. The project sends about 1 request per second |
 | ESIOS (REE) | Day-ahead price (indicator 600, copy of OMIE), D+1 forecasts of demand (1775), wind (1777), solar PV (1779), wind + PV (10358). Real generation for checks (1295 PV) | JSON REST API, personal token (`ESIOS_API_TOKEN`) | Price from 2014; D+1 forecasts from 1 Jan 2019, hourly, no gaps | [REE legal notice](https://www.ree.es/es/aviso-legal) (ESIOS links to it): copies for personal use and academic or informative material with no commercial purpose are allowed if REE is cited as the source, the meaning of the data is not altered and the date of the last update is given. Any other reproduction, extraction or redistribution needs written permission | No published quota, but an anti-bot layer (Imperva) rejects about one request in three from the cloud machine (E-002) |
 | MIBGAS | Daily Iberian gas price, product `GDAES_D+1` (delivery next day, Spanish virtual point PVB) | Yearly files: CSV from 2021, Excel (xlsx) from 2015 | CSV 2021 to today: one D+1 price per trading day. Excel files back to 2015 listed, not yet parsed | The website's legal notice only covers its mobile app: information purposes, cite the source when used in its original format. No general reuse licence found | None published |
 | ENTSO-E Transparency | France: day-ahead price, load and renewable forecasts; cross-border capacities | XML REST API, personal token (in the environment since 7 Dec 2026; the token goes in the URL, so it is struck out of every stored URL and log, T-258) | Checked 7 Dec 2026: answers in 3 to 90 s; a few minutes of gateway timeouts on 8 Dec (E-068) | ENTSO-E announced in February 2019 that TSOs release their data on the platform under an open-data licence, with no permission needed for reuse; the text of the current terms could not be read from the project's environment (its site is blocked there): to check by hand. No data enters the repository and the source is cited | From January 2015 (offshore wind from June 2023) |
@@ -38,9 +38,9 @@ On day D two plans are computed for the 96 quarter-hours of D+1 ([D-031](decisio
 |---|---|---|---|---|
 | Day-ahead prices of D and earlier days | OMIE (and ESIOS 600) | 15 min since 1 Oct 2025, hourly before | Yes. The auction for D closes at 12:00 on D-1; ESIOS had the prices between 13:00 and 14:00 on D-1 and OMIE's file between 14:00 and 15:00 (section 4) | Never revised in the data checked |
 | D+1 demand, wind, PV forecasts (1775, 1777, 1779, 10358) | ESIOS | Hourly (still hourly after the move to 15 min) | **No** at 10:00. Stamped 10:50 and readable by 11:00 on the three days measured, so the 11:00 official plan uses them (D-031) | Fixed: one value per hour of D+1, not rewritten later. Directly affects D-004 (section 4) |
-| Rolling forecasts of demand (460), wind (541), PV (542) | ESIOS | 15 min | Partly: they exist before 10:00, but REE rewrites them all day | **Leakage risk.** Their history holds only the last version, not the one known at 10:00. Usable only if we archive them ourselves from now on |
+| Rolling forecasts of demand (460), wind (541), PV (542) | ESIOS | 15 min | Partly: they exist before 10:00, but REE rewrites them all day | **Leakage risk.** Their history holds only the last version, not the one known at 10:00. Usable only if the project archives them from now on |
 | Gas price, delivery D (traded on D-1) | MIBGAS | Daily | Yes (in the file since the evening of D-1) | Gas traded on D only gets its price in the evening of D; its row appears empty at 09:33 (test T-09) |
-| France prices and forecasts | ENTSO-E | Hourly or 15 min | Prices of D: yes. Capacity of the border for D+1: yes. Demand forecast for D+1: only our own morning download (D-077). Wind, solar, generation and price of D+1: no (out after 13:00) | Section 4, France; D-076 |
+| France prices and forecasts | ENTSO-E | Hourly or 15 min | Prices of D: yes. Capacity of the border for D+1: yes. Demand forecast for D+1: only the project's own morning download (D-077). Wind, solar, generation and price of D+1: no (out after 13:00) | Section 4, France; D-076 |
 | Calendar (hour, weekday, month, national holidays, clock changes) | Code | | Yes | Holiday list from an official calendar, to choose in F2 |
 | Real generation and demand of D | ESIOS (1295, 551, 1293...) | 5 to 15 min | Only until about 10:00 on D | Optional; possibly useful for the first hours |
 
@@ -90,7 +90,7 @@ Probes on Saturday 5 December 2026 (08:30 to 15:00 Madrid), Sunday 6 December (1
 | ESIOS 600 prices of D+1 | Not available (the auction closes at 12:00) | Between 13:00 and 14:00 (Sat) | No | 13:58 (Sat); a second stamp, 14:36, with the same values |
 | OMIE prices of D+1 (`marginalpdbc` file) | Not available | Between 14:00 and 15:00 (Sat), version .1 | No change seen | |
 
-**Decision.** With the decision at 10:00, REE's D+1 forecasts for the day being planned could not be used, and they are the variables that explain the price best. D-004 planned exactly this check ("if an important REE forecast is published between 10:00 and 11:00, the time is reviewed once before F2"). After the three days, Juan chose [D-031](decisions.md#d-031): a fallback plan at 10:00 without those forecasts, and the official plan from 11:00 with them, retrying every 5 minutes until 11:30 and falling back to the 10:00 plan if they are still missing. In the backtest they count as known at 11:00 on D.
+**Decision.** With the decision at 10:00, REE's D+1 forecasts for the day being planned could not be used, and they are the variables that explain the price best. D-004 planned exactly this check ("if an important REE forecast is published between 10:00 and 11:00, the time is reviewed once before F2"). After the three days, I chose [D-031](decisions.md#d-031): a fallback plan at 10:00 without those forecasts, and the official plan from 11:00 with them, retrying every 5 minutes until 11:30 and falling back to the 10:00 plan if they are still missing. In the backtest they count as known at 11:00 on D.
 
 **Margins** (time between a source's typical publication and the run that uses it): REE's D+1 forecasts, about 10 minutes before the 11:00 official run, with retries until 11:30; MIBGAS gas of D-1, about 11 hours before the 10:00 run (and refreshed at 09:33); OMIE and ESIOS prices of D, about 20 hours (published between 13:00 and 15:00 on D-1).
 
@@ -101,7 +101,7 @@ Measured with `analysis/f2/france_publication/entsoe_probe.py`: every series ask
 | Series (ENTSO-E document) | Regulation 543/2013 deadline | First seen | Revised after? | Known at (D-076) |
 |---|---|---|---|---|
 | Forecast capacity of the border, both ways (A61) | before the auction | between 18:00 on X - 2 and 07:00 on X - 1 | No | 08:00 on X - 1 |
-| Demand forecast for X (A65, A01), first version | 10:00 on X - 1 | between 18:00 on X - 2 and 07:00 on X - 1 | **Yes**: at 11:00 on X - 1 every day (10:58 to 11:03) and again in the afternoon on most days; the final version differed from the one known at 11:00 by up to 4.2 % | Only from our download (D-077) |
+| Demand forecast for X (A65, A01), first version | 10:00 on X - 1 | between 18:00 on X - 2 and 07:00 on X - 1 | **Yes**: at 11:00 on X - 1 every day (10:58 to 11:03) and again in the afternoon on most days; the final version differed from the one known at 11:00 by up to 4.2 % | Only from the project's own download (D-077) |
 | Offered capacity of the border (A31) | 11:00 on X - 1 | 10:20 to 10:55 on X - 1 (Sunday 10:23) | No | 11:00 on X - 1, retried until 11:30 (D-031); the forecast capacity if late (T-266) |
 | French day-ahead price (A44) | about 13:00 on X - 1 | 12:30 to 16:45 on X - 1 | No | 18:00 on X - 1 |
 | Wind and solar forecasts (A69) | 18:00 on X - 1 | 13:15 to 17:40 on X - 1 | No | 18:30 on X - 1 |
@@ -148,7 +148,7 @@ Up to 2020 the day was almost flat for a battery (spread under 20 €/MWh). Sinc
 
 | Risk | Where | Mitigation |
 |---|---|---|
-| Using a forecast revised after 10:00 | ESIOS rolling forecasts (460, 541, 542) | Use only the fixed D+1 indicators, or archive the rolling ones ourselves from day one |
+| Using a forecast revised after 10:00 | ESIOS rolling forecasts (460, 541, 542) | Use only the fixed D+1 indicators, or archive the rolling ones from day one |
 | D+1 forecasts published after 10:00 | ESIOS 1775 to 10358 | Confirmed on three days, weekday included (stamped 10:50). D-031: official plan from 11:00 with retries until 11:30 and a 10:00 fallback plan |
 | Imperva blocks | ESIOS | Retries with growing waits; log every attempt; alert if all attempts fail |
 | File versions | OMIE | Read the directory listing or try versions .1 to .5; keep the highest; record which |
@@ -157,5 +157,5 @@ Up to 2020 the day was almost flat for a battery (spread under 20 €/MWh). Sinc
 | Local-time joins | Clock-change days repeat or skip an hour | Store and join in UTC (T-12) |
 | Redistribution | REE terms | No raw data in git |
 | Missing source on the day | Any | Decided in step 2.2 (validation): fallback or no plan |
-| A forecast revised after 11:00 whose history shows the last version | ENTSO-E's French demand forecast for D+1 | D-077: known only from our own download; the morning run keeps the early version |
+| A forecast revised after 11:00 whose history shows the last version | ENTSO-E's French demand forecast for D+1 | D-077: known only from the project's own download; the morning run keeps the early version |
 | The token in the URL | ENTSO-E | The stored URL is built without it and every message strikes it out (T-258) |

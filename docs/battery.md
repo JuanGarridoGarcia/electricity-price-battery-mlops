@@ -51,7 +51,7 @@ because 1 MWh delivered needs 1 / 0.88 MWh bought, and each MWh delivered costs 
 
 ## 3. Cases calculated by hand
 
-Each day below is made of equal blocks of quarter-hours. The numbers come from the formulas above, worked by hand, and were checked against the optimiser. They will become optimiser tests in step 4.1, after Juan approves them.
+Each day below is made of equal blocks of quarter-hours. The numbers come from the formulas above, worked by hand, and were checked against the optimiser. They are automatic tests of the optimiser (T-87).
 
 Two quantities repeat:
 
@@ -92,7 +92,7 @@ With the reference battery and perfect foresight, it does 1.40 equivalent full c
 | Simplification | Reality |
 |---|---|
 | Linear degradation cost per MWh | Wear also depends on depth of discharge, temperature and charging speed |
-| No calendar ageing in the optimiser | The battery also ages unused, but that does not depend on our decisions |
+| No calendar ageing in the optimiser | The battery also ages unused, but that does not depend on the plan |
 | Constant efficiency | Efficiency changes a little with power and state of charge |
 | Price taker | A large battery moves the price |
 | No grid tolls or taxes | See D-006: a 7 % tax scenario is run in F4 |

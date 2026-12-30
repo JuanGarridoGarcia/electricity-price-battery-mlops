@@ -45,5 +45,5 @@ In GitHub, Settings > Secrets and variables > Actions > Variables: set `DAILY_IM
 
 - GHCR is free for public packages; GitHub says it will give a month's notice before charging for container storage or transfer.
 - The image weighs about 3 GB; the libraries' layer is shared between versions while `uv.lock` does not change, so each new version adds a few megabytes. Every version is kept.
-- The package should take the repository's visibility (public). If the first publication left it private, the daily jobs can still pull it (they may read `packages`), and Juan can make it public once in the package's settings.
+- The package should take the repository's visibility (public). If the first publication left it private, the daily jobs can still pull it (they may read `packages`), and it can be made public once in the package's settings.
 - Each daily run pulls about 3 GB from GHCR, which takes a minute or two of the job's time (the jobs have 150 and 60 minutes).
