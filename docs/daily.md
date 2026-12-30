@@ -38,6 +38,7 @@ Since step 5.3 (D-082) each job runs the commands inside the image published by 
 
 - **The plan used** for each delivery day is the first that exists of: official, fallback, safety (the 7-day mean of step 4.2, which earned 88 % of the ceiling on validation, made the evening two days before), all made before 12:00 the day before. With none, the battery stays idle that day and earns 0 EUR. `live/choices/<day>.json` records which plan and why.
 - **Missing input**: the plan that needs it is retried until its last try and then not made; the next plan of the chain is used.
+- **A busy source** (E-105): every source is asked again after 30, 60 and 90 s when it answers with an error of its own or the connection is cut, and only then is the download a failure. If OMIE or MIBGAS fail every attempt, the rest of their files are asked for once.
 - **Bad data**: a day that fails a critical check goes to the quarantine and the plans that need it are not made (E-064).
 - **A failed refit** leaves the champion forecasting (T-241).
 - **Lost runs**: data and evaluations are recovered up to 7 days back; a plan is never made late.

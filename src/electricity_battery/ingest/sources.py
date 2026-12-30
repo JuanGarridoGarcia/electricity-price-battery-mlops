@@ -100,6 +100,50 @@ class Download:
     fingerprint: str | None = None
 
 
+WAITS_S = (30.0, 60.0, 90.0)  # before each new attempt, for every source
+
+
+class Files:
+    """Gets files from a server, asking again when it is busy or cut (E-105).
+
+    A 429, any 5xx and a cut are retried after 30, 60 and 90 s. Any other answer is returned
+    at once: a 404 means that there is no such file, and asking again won't bring it. Once a
+    file has failed every attempt the server is down, not hiccuping: the next files are asked
+    for only once, so an outage costs minutes of the morning and not one wait per file.
+    """
+
+    def __init__(
+        self, source: str, http: Http, pacer: Pacer, waits_s: tuple[float, ...] = WAITS_S
+    ) -> None:
+        self.source = source
+        self.http = http
+        self.pacer = pacer
+        self.waits_s = waits_s
+
+    def get(self, name: str, url: str) -> Response:
+        attempts = len(self.waits_s) + 1
+        problem = ""
+        for attempt in range(1, attempts + 1):
+            self.pacer.wait()
+            try:
+                answer = self.http.get(url, {})
+            except NetworkError as error:
+                problem = str(error)
+            else:
+                if answer.status != 429 and answer.status < 500:
+                    return answer
+                problem = f"HTTP {answer.status}"
+            log.warning(
+                "%s %s attempt %d of %d failed: %s", self.source, name, attempt, attempts, problem
+            )
+            if attempt < attempts:
+                self.pacer.sleep(self.waits_s[attempt - 1])
+        self.waits_s = ()
+        raise SourceError(
+            f"{self.source} {name}: every attempt failed ({attempts}); last: {problem}"
+        )
+
+
 # ---------------------------------------------------------------------------------- OMIE
 
 
@@ -113,13 +157,11 @@ class OmieClient:
     MAX_VERSION = 5
 
     def __init__(self, http: Http, pacer: Pacer | None = None) -> None:
-        self.http = http
-        self.pacer = pacer or Pacer(0.5)
+        self.files = Files("OMIE", http, pacer or Pacer(0.5))
 
     def _get(self, name: str) -> Download | None:
-        self.pacer.wait()
         url = OMIE_URL.format(name=name)
-        answer = self.http.get(url, {})
+        answer = self.files.get(name, url)
         if answer.status == 404:
             return None
         if answer.status != 200:
@@ -146,9 +188,8 @@ class OmieClient:
     def year_archive(self, year: int) -> Download | None:
         """The zip with every day of `year` (2018 to 2022), or None if OMIE has none."""
         name = f"marginalpdbc_{year}.zip"
-        self.pacer.wait()
         url = OMIE_URL.format(name=name)
-        answer = self.http.get(url, {})
+        answer = self.files.get(name, url)
         if answer.status == 404:
             return None
         if answer.status != 200:
@@ -172,7 +213,7 @@ class EsiosClient:
         self,
         http: Http,
         token: str,
-        waits_s: tuple[float, ...] = (30.0, 60.0, 90.0),
+        waits_s: tuple[float, ...] = WAITS_S,
         sleep: Callable[[float], None] = time.sleep,
         pacer: Pacer | None = None,
     ) -> None:
@@ -233,14 +274,12 @@ class MibgasClient:
     its Excel has (E-015: 1 Jan to 1 Feb 2021)."""
 
     def __init__(self, http: Http, pacer: Pacer | None = None) -> None:
-        self.http = http
-        self.pacer = pacer or Pacer(1.0)
+        self.files = Files("MIBGAS", http, pacer or Pacer(1.0))
 
     def year(self, year: int, *, closed: bool) -> Download:
         ext = "xlsx" if closed else "csv"
         url = MIBGAS_URL.format(year=year, ext=ext)
-        self.pacer.wait()
-        answer = self.http.get(url, {})
+        answer = self.files.get(f"{ext} of {year}", url)
         if answer.status != 200 or looks_like_html(answer.body):
             raise SourceError(f"MIBGAS has no {ext} file for {year} (HTTP {answer.status})")
         return Download(f"MIBGAS_Data_{year}", url, answer.body, ext)
@@ -263,7 +302,7 @@ class EntsoeClient:
         self,
         http: Http,
         token: str,
-        waits_s: tuple[float, ...] = (30.0, 60.0, 90.0),
+        waits_s: tuple[float, ...] = WAITS_S,
         sleep: Callable[[float], None] = time.sleep,
         pacer: Pacer | None = None,
     ) -> None:
