@@ -1,0 +1,43 @@
+<svg role="img" aria-label="LightGBM alone has the smallest error, but this system earns the most. Yesterday's prices miss by less than the average of 7 days, and earn less" viewBox="0 0 960 322">
+<g transform="translate(0 44)">
+<path d="M334 62C460 62 520 126 646 126" fill="none" stroke="var(--steel)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="334" cy="62" r="8" fill="var(--ink)"/>
+<circle cx="646" cy="126" r="8" fill="var(--ink)"/>
+<text x="236" y="68" font-weight="600" font-size="17" fill="var(--ink)" text-anchor="end">LightGBM alone</text>
+<text x="316" y="69" class="serif" font-weight="700" font-size="20" fill="var(--ink)" text-anchor="end">14.52</text>
+<text x="664" y="133" class="serif" font-weight="700" font-size="20" fill="var(--ink)" text-anchor="start">198.42 €</text>
+<text x="764" y="132" font-weight="600" font-size="17" fill="var(--ink)" text-anchor="start">LightGBM alone</text>
+<path d="M334 190C460 190 520 254 646 254" fill="none" stroke="var(--steel)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="334" cy="190" r="8" fill="var(--ink)"/>
+<circle cx="646" cy="254" r="8" fill="var(--ink)"/>
+<text x="236" y="196" font-weight="600" font-size="17" fill="var(--ink)" text-anchor="end">Yesterday's prices</text>
+<text x="316" y="197" class="serif" font-weight="700" font-size="20" fill="var(--ink)" text-anchor="end">22.93</text>
+<text x="664" y="261" class="serif" font-weight="700" font-size="20" fill="var(--ink)" text-anchor="start">186.41 €</text>
+<text x="764" y="260" font-weight="600" font-size="17" fill="var(--ink)" text-anchor="start">Yesterday's prices</text>
+<path d="M334 254C460 254 520 190 646 190" fill="none" stroke="var(--steel)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="334" cy="254" r="8" fill="var(--ink)"/>
+<circle cx="646" cy="190" r="8" fill="var(--ink)"/>
+<text x="236" y="260" font-weight="600" font-size="17" fill="var(--ink)" text-anchor="end">Average of 7 days</text>
+<text x="316" y="261" class="serif" font-weight="700" font-size="20" fill="var(--ink)" text-anchor="end">26.07</text>
+<text x="664" y="197" class="serif" font-weight="700" font-size="20" fill="var(--ink)" text-anchor="start">195.04 €</text>
+<text x="764" y="196" font-weight="600" font-size="17" fill="var(--ink)" text-anchor="start">Average of 7 days</text>
+<path d="M334 126C460 126 520 62 646 62" fill="none" stroke="var(--blue)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="334" cy="126" r="8" fill="var(--ink)"/>
+<circle cx="646" cy="62" r="8" fill="var(--ink)"/>
+<text x="236" y="132" font-weight="600" font-size="17" fill="var(--blue)" text-anchor="end">This system</text>
+<text x="316" y="133" class="serif" font-weight="700" font-size="20" fill="var(--blue)" text-anchor="end">15.14</text>
+<text x="664" y="69" class="serif" font-weight="700" font-size="20" fill="var(--blue)" text-anchor="start">203.60 €</text>
+<text x="764" y="68" font-weight="600" font-size="17" fill="var(--blue)" text-anchor="start">This system</text></g>
+<rect x="76" y="4" width="266" height="68" rx="12" fill="var(--ink)"/>
+<rect x="638" y="4" width="266" height="68" rx="12" fill="var(--yellow)"/>
+<g transform="translate(110 38)">
+<circle r="17" fill="none" stroke="#fff" stroke-width="3.5"/>
+<circle r="7" fill="none" stroke="#fff" stroke-width="3.5"/>
+<path d="M4 -4L22 -20" fill="none" stroke="var(--yellow)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="144" y="35" class="serif" font-weight="600" font-size="24" fill="#fff" text-anchor="start">The error</text>
+<text x="144" y="57" font-weight="400" font-size="14.5" fill="#fff" text-anchor="start">€/MWh, smallest first</text>
+<g transform="translate(672 38)">
+<circle r="18" fill="#fff" stroke="var(--ink)" stroke-width="3.5"/>
+<text x="0" y="8" font-weight="700" font-size="22" fill="var(--ink)" text-anchor="middle">€</text></g>
+<text x="706" y="35" class="serif" font-weight="600" font-size="24" fill="var(--ink)" text-anchor="start">The money</text>
+<text x="706" y="57" font-weight="400" font-size="14.5" fill="var(--ink)" text-anchor="start">€ a day, most first</text></svg>

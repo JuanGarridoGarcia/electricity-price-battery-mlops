@@ -1,0 +1,8 @@
+<svg aria-hidden="true" viewBox="0 0 200 110">
+<rect x="89" y="13" width="22" height="9" rx="2" fill="var(--ink)"/>
+<rect x="67" y="22" width="66" height="80" rx="11" fill="#fff" stroke="var(--ink)" stroke-width="4.5"/>
+<rect x="75" y="48" width="50" height="46" rx="5" fill="var(--yellow)"/>
+<path d="M84 26L94 44L86 56L98 74" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M118 32L110 46L120 58" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M44 36C36 50 36 66 46 78M36 70L46 80L54 68" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M156 80C164 66 164 50 154 38M146 48L154 36L164 46" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>

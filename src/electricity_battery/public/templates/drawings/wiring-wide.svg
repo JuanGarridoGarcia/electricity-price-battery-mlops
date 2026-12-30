@@ -1,0 +1,76 @@
+<svg role="img" aria-label="Wiring diagram: five kinds of data pass the checks, feed three models, their average goes to an optimiser that plans the battery, and the real prices come back to train the models again" viewBox="0 0 1104 384">
+<path d="M196 52C236 52 236 176 268 176" fill="none" stroke="var(--pale)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="4" y="29" width="192" height="46" rx="10" fill="var(--ink)" stroke="#fff" stroke-width="2.5"/>
+<text x="100" y="58" font-weight="600" font-size="15.5" fill="#fff" text-anchor="middle">Past prices</text>
+<path d="M196 114C236 114 236 176 268 176" fill="none" stroke="var(--pale)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="4" y="91" width="192" height="46" rx="10" fill="var(--ink)" stroke="#fff" stroke-width="2.5"/>
+<text x="100" y="120" font-weight="600" font-size="15.5" fill="#fff" text-anchor="middle">Demand forecast</text>
+<path d="M196 176C236 176 236 176 268 176" fill="none" stroke="var(--pale)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="4" y="153" width="192" height="46" rx="10" fill="var(--ink)" stroke="#fff" stroke-width="2.5"/>
+<text x="100" y="182" font-weight="600" font-size="15.5" fill="#fff" text-anchor="middle">Wind and sun forecasts</text>
+<path d="M196 238C236 238 236 176 268 176" fill="none" stroke="var(--pale)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="4" y="215" width="192" height="46" rx="10" fill="var(--ink)" stroke="#fff" stroke-width="2.5"/>
+<text x="100" y="244" font-weight="600" font-size="15.5" fill="#fff" text-anchor="middle">Gas price</text>
+<path d="M196 300C236 300 236 176 268 176" fill="none" stroke="var(--pale)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="4" y="277" width="192" height="46" rx="10" fill="var(--ink)" stroke="#fff" stroke-width="2.5"/>
+<text x="100" y="306" font-weight="600" font-size="15.5" fill="#fff" text-anchor="middle">Calendar</text>
+<rect x="408" y="20" width="224" height="310" rx="16" fill="none" stroke="var(--pale)" stroke-width="2" stroke-dasharray="6 7"/>
+<path d="M352 176H384" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M384 176C404 176 398 72 424 72" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M384 176C404 176 398 176 424 176" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M384 176C404 176 398 280 424 280" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="268" y="110" width="84" height="132" rx="10" fill="#fff" stroke="#fff" stroke-width="2.5"/>
+<path d="M292 168L306 184L330 150" fill="none" stroke="var(--good)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="310" y="220" font-weight="600" font-size="16" fill="var(--ink)" text-anchor="middle">checks</text>
+<path d="M616 72C652 72 640 176 672 176" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="424" y="35" width="192" height="74" rx="10" fill="#fff" stroke="#fff" stroke-width="2.5"/>
+<g transform="translate(462 72) scale(1.35)">
+<circle cx="-14" cy="8" r="2.6" fill="var(--ink)"/>
+<circle cx="-8" cy="3" r="2.6" fill="var(--ink)"/>
+<circle cx="-2" cy="6" r="2.6" fill="var(--ink)"/>
+<circle cx="5" cy="-5" r="2.6" fill="var(--ink)"/>
+<circle cx="14" cy="-7" r="2.6" fill="var(--ink)"/>
+<path d="M-17 11L17 -11" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="500" y="69" font-weight="700" font-size="18" fill="var(--ink)" text-anchor="start">LEAR</text>
+<text x="500" y="89" font-weight="400" font-size="14" fill="var(--muted)" text-anchor="start">a linear model</text>
+<path d="M616 176C652 176 640 176 672 176" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="424" y="139" width="192" height="74" rx="10" fill="#fff" stroke="#fff" stroke-width="2.5"/>
+<g transform="translate(462 176) scale(1.35)">
+<path d="M0 -9V-3L-11 3V8M0 -3L11 3V8" fill="none" stroke="var(--blue)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="0" cy="-10" r="3.8" fill="var(--ink)"/>
+<circle cx="-11" cy="9" r="3.8" fill="var(--ink)"/>
+<circle cx="11" cy="9" r="3.8" fill="var(--ink)"/></g>
+<text x="500" y="173" font-weight="700" font-size="18" fill="var(--ink)" text-anchor="start">LightGBM</text>
+<text x="500" y="193" font-weight="400" font-size="14" fill="var(--muted)" text-anchor="start">decision trees</text>
+<path d="M616 280C652 280 640 176 672 176" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="424" y="243" width="192" height="74" rx="10" fill="#fff" stroke="#fff" stroke-width="2.5"/>
+<g transform="translate(462 280) scale(1.35)">
+<path d="M-14 -9L0 -13L14 0M-14 -9L0 0H14M-14 -9L0 13M-14 9L0 -13M-14 9L0 0M-14 9L0 13L14 0" fill="none" stroke="var(--blue)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-14" cy="-9" r="3.2" fill="var(--ink)"/>
+<circle cx="-14" cy="9" r="3.2" fill="var(--ink)"/>
+<circle cx="0" cy="-13" r="3.2" fill="var(--ink)"/>
+<circle cx="0" cy="0" r="3.2" fill="var(--ink)"/>
+<circle cx="0" cy="13" r="3.2" fill="var(--ink)"/>
+<circle cx="14" cy="0" r="3.2" fill="var(--ink)"/></g>
+<text x="500" y="277" font-weight="700" font-size="18" fill="var(--ink)" text-anchor="start">Network</text>
+<text x="500" y="297" font-weight="400" font-size="14" fill="var(--muted)" text-anchor="start">in PyTorch</text>
+<path d="M752 176H792" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="712" cy="176" r="41" fill="var(--yellow)" stroke="#fff" stroke-width="2.5"/>
+<text x="712" y="173" font-weight="600" font-size="15" fill="var(--ink)" text-anchor="middle">their</text>
+<text x="712" y="191" font-weight="600" font-size="15" fill="var(--ink)" text-anchor="middle">average</text>
+<path d="M938 176H984" fill="none" stroke="var(--yellow)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="792" y="112" width="146" height="128" rx="10" fill="#fff" stroke="#fff" stroke-width="2.5"/>
+<g transform="translate(865 148) scale(1.25)">
+<path d="M-24 -3C-17 -3 -17 11 -9 11S0 -11 9 -11S17 3 24 3" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-9" cy="11" r="5" fill="#fff" stroke="var(--ink)" stroke-width="2.6"/>
+<circle cx="9" cy="-11" r="5" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.6"/></g>
+<text x="865" y="196" font-weight="700" font-size="19" fill="var(--ink)" text-anchor="middle">Optimiser</text>
+<text x="865" y="217" font-weight="400" font-size="14" fill="var(--muted)" text-anchor="middle">picks the hours</text>
+<rect x="1026" y="100" width="34" height="12" rx="3" fill="#fff"/>
+<rect x="986" y="112" width="114" height="132" rx="14" fill="var(--night)" stroke="#fff" stroke-width="4"/>
+<rect x="995" y="158" width="96" height="77" rx="8" fill="var(--yellow)"/>
+<path d="M1050 140L1022 188H1040L1034 222L1064 174H1046Z" fill="var(--ink)"/>
+<path d="M1043 246V326C1043 352 1030 358 1010 358H540C528 358 520 350 520 340V338" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>
+<path d="M510 344L520 332L530 344" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="574" y="338" width="424" height="40" fill="var(--night)"/>
+<text x="786" y="367" class="hand" font-size="25" fill="var(--yellow)" text-anchor="middle">the real prices come back: the models learn again</text></svg>

@@ -1,96 +1,56 @@
 {% extends "base.html.j2" %}
-{% macro verdict(state) -%}
-{% if not state.judged %}
-<strong>Not enough days yet.</strong> At least {{ days_needed }} of the last 7 days need an official forecast paid at real prices before anything is said.
-{% elif state.active %}
-<strong>Warning: outside what is normal since {{ long_day(state.since) }}</strong> ({{ state.streak }} days in a row).
-{% elif state.streak %}
-Outside what is normal for {{ state.streak }} day{{ "s" if state.streak > 1 }}. A warning needs {{ in_a_row }} in a row.
-{% else %}
-Within what is normal.
-{% endif %}
-{% if state.judged %}<span class="muted">Last day judged: {{ state.last.delivery_day.isoformat() }}.</span>{% endif %}
+{% from "macros.html.j2" import title as heading, next_card, empty %}
+{% macro lamp(state) %}
+{% set colour = {"good": "var(--good)", "warning": "var(--yellow)", "unknown": "var(--steel)"}[state] %}
+<svg aria-hidden="true" viewBox="0 0 120 120"><circle cx="60" cy="68" r="44" fill="{{ colour }}" opacity=".28"/><path d="M60 0V26" stroke="var(--pale)" stroke-width="4"/><rect x="46" y="24" width="28" height="13" rx="4" fill="#fff"/><circle cx="60" cy="68" r="31" fill="{{ colour }}" stroke="#fff" stroke-width="4.5"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M43 62A19 19 0 0 1 58 49"/>
+{%- if state == "good" %}<path d="M50 69L58 77L72 60" stroke-width="5"/></g>{% elif state == "warning" %}</g><path d="M60 58V70" stroke="var(--ink)" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="80" r="3.6" fill="var(--ink)"/>{% else %}<path d="M50 70H70" stroke-width="5"/></g>{% endif %}</svg>
 {%- endmacro %}
-{% macro answer(value, yes, no) -%}
-{{ "not judged" if value is none else (yes if value else no) }}
-{%- endmacro %}
+{% block hero %}
+<h1>Always <span>under watch</span></h1>
+{% if site.latest %}<p class="now-day">Now predicting <strong class="serif">{{ week_day(site.latest.delivery_day) }}</strong></p>{% endif %}
+<p class="intro">A forecast that worked last year can stop working this year. The system checks itself every evening, and four lights show its state today.</p>
+<ul class="lights">{% for light in lights %}<li>{{ lamp(light.state) }}<strong class="serif">{{ light.name }}</strong><b>{{ light.when }}</b><span>{{ light.says }}</span></li>{% endfor %}</ul>
+{% endblock %}
 {% block main %}
-<h1>Monitoring: is the system working as it should?</h1>
-<p class="lead">Every evening the last 7 and 28 days are compared with two years of the model's own past. A warning is raised when the 7-day mean is outside what was normal {{ in_a_row }} days in a row, and it ends the first day back inside. No model is replaced because of a warning, and the battery's plan stays the same.</p>
-{% if watch.behind %}
-<section class="card warned"><p><strong>The last day paid, {{ watch.last_paid.isoformat() }}, has not been measured yet.</strong> What follows stops before it.</p></section>
+{% if not site.days %}{{ empty("Nothing to watch until the first plan is made") }}{% endif %}
+{% if site.watch.behind %}<p class="card box">The last day paid, {{ day_month(site.watch.last_paid) }}, has not been measured yet: what follows stops before it.</p>{% endif %}
+{% if measures %}
+<section class="tint">{{ heading("The three needles,", "evening after evening") }}
+<p class="lead">Each point is the average of the last 7 days. The yellow zone is the normal one: where the model was about 95 days out of 100 in the two years before going live.</p>
+<p class="keys" style="margin-top:14px"><span><i class="k-dot"></i>judged</span><span><i class="k-dot hollow"></i>not judged yet: under {{ days_needed }} days of data</span><span><i class="k-range"></i>normal</span></p>
+<ul class="trends">{% for m in measures %}<li class="card"><div><h3>{{ m.name }}</h3><strong class="big">{{ m.value }}</strong>{{ m.of }}<br><strong class="aim">{{ m.aim }}</strong></div><figure>{{ m.trend|safe }}</figure></li>{% endfor %}</ul></section>
 {% endif %}
 
-{% for state in watch.states %}
-{% set heading, judgement = warnings[state.key] %}
-<section class="card{{ " warned" if state.active }}">
-<h2>{{ heading }}</h2>
-<p>{{ verdict(state) }}</p>
-{% if state.judged %}
-{% if judgement == "outside" %}
-<p class="muted">Error of the official forecast as a share of the error of a simple one, the average of the last 7 days. Lower is better: 60 % means it is wrong by a little over half as much.</p>
-<div class="chart-box">{{ charts.watched("relative_error", "watch-error") }}</div>
-<p class="muted">Euros a day the official plan earns over that same simple one. Higher is better.</p>
-<div class="chart-box">{{ charts.watched("gain", "watch-gain") }}</div>
-{% else %}
-<p class="muted">How often the real price fell inside the band that should hold it 80 % of the time. Too low means the band is too narrow, too high that it is too wide.</p>
-<div class="chart-box">{{ charts.watched("held_80", "watch-band") }}</div>
-{% endif %}
-{% endif %}
-</section>
-{% endfor %}
+<section class="dark">{{ heading("When does it raise a warning?", "On the third day outside", True) }}
+<ol class="cols wide-gap topped" style="--min:230px">
+<li>{{ drawing("warning-1") }}<strong class="serif">One day outside</strong>Nothing happens. Any model has a bad day.</li>
+<li>{{ drawing("warning-2") }}<strong class="serif">Three in a row</strong>It raises a warning, and says what is out, by how much and since when.</li>
+<li>{{ drawing("warning-3") }}<strong class="serif">Back inside</strong>The first day back in the zone, the warning ends.</li>
+</ol>
+{% for w in warnings_now %}<p class="bar-note yellow">{{ w }}</p>{% endfor %}
+<div class="bar-note yellow"><strong class="serif">Does it notice a broken model?</strong><p>I swapped the model for one that just repeats yesterday, over two years of history. The warning took {{ facts.WARNING_DAYS }} days to come. With nothing broken, it came {{ facts.WARNINGS_IN_TWO_YEARS }} times in those two years.</p></div></section>
 
-{% if watch.latest %}
-<section>
-<h2>The last means, {{ watch.latest[0].delivery_day.isoformat() }}</h2>
-<div class="scroll">
-<table>
-<thead><tr><th>Plan</th><th>Window</th><th>Days counted</th><th>Error vs 7-day mean</th><th>Gain, € a day</th><th>Inside the band</th><th>Model</th><th>Band</th></tr></thead>
-<tbody>
-{% for r in watch.latest %}
-<tr><td>{{ names[r.subject] }}<td>{{ r.window }} days<td>{{ r.days }}<td>{{ percent(r.relative_error) }}<td>{{ signed(r.gain) }}<td>{{ percent(r.held_80) }}<td>{{ answer(r.outside, "outside", "normal") }}<td>{{ "not judged" if r.interval is none else ("normal" if r.interval == "ok" else r.interval) }}
-{% endfor %}
-</tbody>
-</table>
-</div>
-<p class="muted">Only the official plan raises warnings, by its 7-day mean. The rest is shown for context.</p>
-</section>
+{% if families %}
+{% set odd = unusual.values()|select|list|length %}
+<section class="card box">{{ heading("Do the data look normal?", "All of them" if not odd else "Almost all of them" if odd <= 4 else "Not all of them") }}
+<p class="says"><strong>These are the data the model reads to make its forecast. The colour says if their last days look like the past.</strong></p>
+<ul class="legend"><li><i class="seen"></i><span><strong>Seen before.</strong> There were days like these since 2023.</span></li><li><i></i><span><strong>Unusual.</strong> Nothing since 2023 looks like its last 7 or 28 days.</span></li></ul>
+<p class="note">Days up to {{ day_month(site.watch.inputs_day) }}.</p>
+<ul class="families">{% for f in families %}<li>{{ drawing(f.drawing, "icon") }}<strong class="serif">{{ f.name }}</strong><ul>{% for words, windows in f.inputs %}<li{% if windows %} class="unusual"{% endif %}>{{ words }}{% if windows %}<strong>: unusual, last {{ windows|join(" and ") }} days</strong>{% endif %}</li>{% endfor %}</ul></li>{% endfor %}</ul>
+<p class="clue"><strong>Unusual does not mean wrong.</strong> <span class="muted">It is a clue: when a needle goes out, this is the first place to look.</span></p></section>
 {% endif %}
 
-{% if watch.inputs.get("official") %}
-<section>
-<h2>Inputs of the model, {{ watch.inputs_day.isoformat() }}</h2>
-<p>Whether the last days of each input look like any other days since 2023. An unusual input is not a fault, and it warns of nothing by itself: it helps to explain a bad week. Only the names are shown, never the data.</p>
-<div class="scroll">
-<table>
-<thead><tr><th>Input</th><th>Last 7 days</th><th>Last 28 days</th></tr></thead>
-<tbody>
-{% for r in watch.inputs.official %}
-<tr><td><code>{{ r.input }}</code><td>{{ answer(r.unusual_7, "unusual", "seen before") }}<td>{{ answer(r.unusual_28, "unusual", "seen before") }}
-{% endfor %}
-</tbody>
-</table>
-</div>
-</section>
+{% if runs %}
+<section class="card box">{{ heading("Did every run do its job?", "The last ten plans" if runs|length == 10 else "Every plan so far") }}
+<p class="lead">The auction closes at 12:00, so the plan has to be ready before. If something fails, it is written here, it is tried again in the next run, and an open issue on GitHub stays there until it is fixed.</p>
+<ol class="runs">{% for r in runs %}<li><svg aria-hidden="true" viewBox="0 0 26 26"><circle cx="13" cy="13" r="11" fill="var(--{{ "good" if r.good else "yellow" }})" stroke="var(--ink)" stroke-width="2.5"/>{% if r.good %}<path d="M8 13.5L12 17L18 9.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>{% else %}<path d="M13 7V14" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="13" cy="18.5" r="1.9" fill="var(--ink)"/>{% endif %}</svg><strong>{{ r.day.strftime("%a") }} {{ short_day(r.day) }}</strong><span class="which {{ r.used }}">{{ r.plan }}</span><span class="said"><span>{{ r.says }}</span>{% if r.ready %}<span class="muted">ready at {{ r.ready }}</span>{% endif %}</span></li>
+{% endfor %}</ol></section>
 {% endif %}
 
-{% if watch.health %}
-<section>
-<h2>Health of the daily flow</h2>
-<div class="scroll">
-<table>
-<thead><tr><th>Delivery day</th><th>Runs the day before</th><th>Plan used</th><th>Official plan made at</th><th>Problems</th></tr></thead>
-<tbody>
-{% for r in watch.health|reverse %}
-<tr><td>{{ r.delivery_day.isoformat() }}<td>{{ "no run" if r.status == "no run" else r.morning_runs + r.evening_runs }}<td>{{ names[r.used] if r.used else "none recorded" }}<td>{{ r.official_made_at or "not made" }}<td>{{ r.problems or ("no run" if r.status == "no run" else "none") }}
-{% endfor %}
-</tbody>
-</table>
-</div>
-<p class="muted">Times are in Madrid time. A problem opens an issue in the <a href="{{ repository }}/issues">repository</a>, which closes on its own when it is fixed.</p>
-</section>
-{% else %}
-<section class="card"><h2>No live day yet</h2><p>The daily flow has not planned a day yet, so there is nothing to watch.</p></section>
+{% if versus %}
+<section class="card box">{{ heading("And plan B?", "It is watched as well") }}
+<p class="lead">The same three numbers for the plan with the official forecasts, for the one made without them, and for what the battery really used. Only plan A raises warnings.</p>
+<div class="versus">{% for t in versus %}<div><h3>{{ t.title }}</h3><span class="muted">{{ t.note }}</span><table><thead><tr><td></td><th scope="col">Error</th><th scope="col">Range</th><th scope="col">Lead</th></tr></thead><tbody>{% for r in t.rows %}<tr><th scope="row" class="serif">{{ r.name }}</th><td>{{ r.error }}</td><td>{{ r.range }}</td><td>{{ r.lead }}</td></tr>{% endfor %}</tbody></table></div>{% endfor %}</div></section>
 {% endif %}
-<p class="muted">The same values as JSON: <a href="api/v1/monitoring.json">monitoring.json</a>.</p>
+{{ next_card("beat-the-model.html", "beat the model", "You have the same forecast. Can you earn more than the system?") }}
 {% endblock %}

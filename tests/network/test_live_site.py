@@ -74,9 +74,11 @@ def test_t360_the_link_of_the_demo_works_is_fresh_and_light() -> None:
     assert f'<meta property="og:url" content="{build.ADDRESS}">' in html
     assert '<meta property="og:title" content="' in html
     assert '<meta property="og:description" content="' in html
-    weight = 0
+    assert f'<meta property="og:image" content="{build.ADDRESS}assets/card.png">' in html
+    assert published("assets/card.png").startswith(b"\x89PNG")
+    weight = sum(len(published(f"assets/fonts/{name}.woff2")) for name in build.FONTS)
     for name in ("", "assets/site.css", "assets/site.js"):
         sent = UrllibHttp().get(f"{SITE}/{name}", {"Accept-Encoding": "gzip"}).body
         assert gzip.decompress(sent)
         weight += len(sent)
-    assert weight < 60_000
+    assert weight < 120_000

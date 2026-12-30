@@ -1,0 +1,8 @@
+<svg aria-hidden="true" viewBox="0 0 44 44">
+<g transform="translate(16 24) scale(.62)">
+<g transform="translate(0 0) scale(1.2)">
+<path d="M0 0V38" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 0L3 -20M0 0L16 13M0 0L-18 9" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle r="3.5" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2"/></g></g>
+<circle cx="33" cy="15" r="6" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2.5"/>
+<path d="M33 3V5M33 25V27M43 15H42M24 6L25 7" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>

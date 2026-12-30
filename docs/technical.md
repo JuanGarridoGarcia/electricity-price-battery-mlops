@@ -59,7 +59,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 7.2 Infrastructure as code | In progress | #58, #59 | D-101. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-101) |
 | 7.3 Live public demo | In progress | #60 | D-102. The public page is the demo: what a pasted link shows, and a maximum cost of 0 € by design. [public_page.md](public_page.md#5-if-the-link-goes-viral-step-73-d-102) |
 | 8.1 End to end and reproducibility | Pending | | |
-| 8.2 Final documentation | In progress | | Every document revised in wording and links; the public page and the README are next |
+| 8.2 Final documentation | In progress | #61, #64 | D-103; T-365 to T-373. Every document revised in wording and links (#61); the public site with its five pages; the README is next |
 | 8.3 Video, CV and profile | Pending | | |
 
 ---
@@ -358,6 +358,7 @@ Phase F5 puts the system to work every day on its own (5.1), shows it through an
 
 ### Step 5.2 API and public dashboard
 
+- As built in this step; the site has been five pages since step 8.2 (D-103, [section 10](#step-82-final-documentation)).
 - Code: `public/` (`content.py` reads the live state and OMIE's prices into days and totals, and gives the API's JSON; `charts.py` draws the SVG charts; `build.py` writes the pages, the JSON, the assets and refuses an unsafe site; `test_year.py` the test year's euros kept in the package; `commands.py` the `site` commands; `templates/` and `assets/`).
 - What it shows ([public_page.md](public_page.md)): tomorrow's forecast with its 80 % band and the battery's plan, the last evaluated day against the base strategies and the maximum, the euros added up since the first live day, one page per day, and apart, marked as a simulation, the test year (D-080). The API is the same values as JSON files under `api/v1/` (D-079); the charts are SVG with a small purpose-written script for the values on hover (D-081).
 - Publication: each slot job of the daily workflow builds the site after its run and the job `publish` deploys it to GitHub Pages; nothing is committed, and a failed publication loses nothing. The build refuses secrets, AWS identifiers, unknown fields, outside resources and pages over their size (T-277, T-283). I set Pages' source to GitHub Actions on 22 December 2026.
@@ -421,7 +422,7 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 ### Step 7.3 Live public demo
 
 - The demo is the page of step 5.2 on GitHub Pages (D-102): [public_page.md](public_page.md#5-if-the-link-goes-viral-step-73-d-102).
-- Added: the tags that LinkedIn and others read when a link is pasted, without an image until the final design; the visits, the weight and the workflows checked by tests.
+- Added: the tags that LinkedIn and others read when a link is pasted, without an image until the final design (D-103); the visits, the weight and the workflows checked by tests.
 - Decision D-102; tests T-356 to T-360 (approved on 29 December 2026).
 
 ## 10. F8 Closing
@@ -430,3 +431,5 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 
 - Every document of the repository was revised on 30 December 2026: one formal voice, in the first person where I explain a choice of mine, and every link to a document, decision, error or test read against its destination. No decision, date or figure of the two logs changed; test T-38 compares each decision with the version merged before the revision.
 - Statements that later steps had left out of date were corrected in [problem.md](problem.md) (the decision times of D-031 and the questions already closed), [registry.md](registry.md) and [data_validation.md](data_validation.md) (where the state lives, D-070, and the plans of D-074) and [model_card.md](model_card.md) (the champion and its result on the test period, D-069).
+- The public site was written again (D-103): five pages (Home, How it works, Day by day, Monitoring, Beat the model) and one for each day, on the same content and API. Code in `public/`: `pages.py` (what each page says, from the content of the site), `facts.py` (the figures that do not change, each with its document), `charts.py` (the charts), `build.py` (writes, checks and refuses the site), `templates/` with its drawings and `assets/` (style sheet, `site.js`, `game.js`, fonts and the image of a shared link). What it shows and how it is checked: [public_page.md](public_page.md).
+- Tests T-365 to T-373 (approved on 30 December 2026), with T-277, T-279, T-356, T-357 and T-358 changed. T-369 to T-372 open the site in a real browser (`tests/browser/`).

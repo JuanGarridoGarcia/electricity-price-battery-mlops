@@ -2,7 +2,7 @@
 
 Every evening, after the plans are safe, the daily flow asks three questions: is the model still as good as it was, do its inputs look like anything it has seen, and did the flow itself work. This page says how each is answered and how to read the answers. Decisions D-086 (what the model is compared with), D-087 (windows), D-088 (drift), D-089 and D-090 (what warns) and D-091 (the page); tests T-292 to T-317.
 
-Nothing here changes a plan or a champion. The results are on the public page [monitoring.html](https://juangarridogarcia.github.io/electricity-price-battery-mlops/monitoring.html). When the models are calibrated and trained again, and why a warning does not do it, is in [retraining.md](retraining.md).
+Nothing here changes a plan or a champion. The results are on the page Monitoring of the public site ([monitoring.html](https://juangarridogarcia.github.io/electricity-price-battery-mlops/monitoring.html)). When the models are calibrated and trained again, and why a warning does not do it, is in [retraining.md](retraining.md).
 
 ## 1. Is the model still good?
 

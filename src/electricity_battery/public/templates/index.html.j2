@@ -1,89 +1,72 @@
 {% extends "base.html.j2" %}
-{% from "macros.html.j2" import euros_table, day_charts %}
+{% from "macros.html.j2" import title as heading, next_card, battery, empty %}
+{% macro level(name, how, euros_a_day, css="") %}
+<li{% if css %} class="{{ css }}"{% endif %}><div><strong class="serif">{{ name }}</strong>{{ how }}</div>
+<div class="cell-battery">{{ battery(euros_a_day / year.euros_per_day.perfect_foresight, euros(euros_a_day) ~ " €") }}<strong class="serif">{{ share(euros_a_day / year.euros_per_day.perfect_foresight) }}</strong></div></li>
+{% endmacro %}
+{% block hero %}
+<h1>A battery that trades electricity on its own. <span>Every morning it bets on tomorrow's 96 prices.</span></h1>
+<div class="presents"><p class="intro">In Spain electricity changes price every quarter of an hour. This system downloads the data, forecasts the 96 prices of the next day and decides when a battery should buy and when it should sell. In its test, a full year it had never seen, it earned <strong>{{ euros(year.euros_per_day[champion]) }}&nbsp;€ a day</strong>, against {{ euros(year.euros_per_day.mean7) }}&nbsp;€ for the best simple rule.</p>
+<div class="author"><span class="photo serif" aria-hidden="true">JG</span><span><strong class="serif">Juan Garrido García</strong>Data Scientist, PhD. Designed the system, made every decision and orchestrated the AI agents that wrote the code.</span></div></div>
+{% if example %}
+<figure class="day-bars">{{ charts.columns(example) }}
+<figcaption>A real day, {{ day_month(example.delivery_day) }}: one column for each of its {{ example.periods|length }} prices, in €/MWh. The plan was made the morning before, without knowing any of them. It earned {{ euros(example.euros.used) }}&nbsp;€, {{ share(example.capture_rate) }} of the most possible.</figcaption></figure>
+{% endif %}
+{% endblock %}
 {% block main %}
-<h1>Forecasting Spain's electricity price, and a battery that trades on it</h1>
-<p class="lead">Every morning a model forecasts the 96 quarter-hour prices of tomorrow's day-ahead market and plans a 2 MWh battery: charge when it should be cheap, discharge when it should be dear. Every evening the plan is paid at the real prices and compared with simpler strategies and with the most anyone could have earned.</p>
-
-{% set latest = site.latest %}
-{% if latest %}
-<section class="card">
-<h2>{{ "Day" if latest.evaluated else "Plan for" }} {{ long_day(latest.delivery_day) }}</h2>
-<p><span class="badge">{{ names[latest.used] }}</span>
-{% if latest.made_at %} made at {{ when(latest.made_at) }}.{% endif %}
-{% if latest.planned_euros is not none %} The plan expects to earn <strong>{{ money(latest.planned_euros) }} €</strong>.{% endif %}</p>
-{{ day_charts(latest, charts, "latest") }}
-{% if latest.evaluated %}
-<h3>Euros of the day</h3>
-{{ euros_table(latest, names, strategies) }}
-{% endif %}
-<p><a href="days/{{ latest.delivery_day.isoformat() }}.html">Every period of this day, as a table</a></p>
-</section>
-{% else %}
-<section class="card"><h2>No live day yet</h2><p>The daily flow has not planned a day yet. The test year below shows what the same system earned on a past year.</p></section>
-{% endif %}
-
-<section>
-<h2>Live results</h2>
-{% if cumulative %}
-{% set total = euros.totals %}
-<div class="stats">
-<div class="stat"><b>{{ euros.evaluated_days }}</b><span>days paid at real prices</span></div>
-<div class="stat"><b>{{ money(total.used) }} €</b><span>earned by our plans</span></div>
-<div class="stat"><b>{{ share(total.used, total.perfect_foresight) }}</b><span>of the maximum</span></div>
-<div class="stat"><b>{{ signed(total.used - total.mean7) }} €</b><span>versus the 7-day mean</span></div>
-</div>
-<div class="legend">{% for s in strategies %}<span><i class="key {{ 'kref' if s == 'perfect_foresight' else 'k' ~ loop.index }}"></i>{{ names[s] }}</span>{% endfor %}</div>
-<div class="chart-box">{{ charts.euros(cumulative, "live-euros", "Euros added up since " ~ long_day(site.evaluated[0].delivery_day)) }}</div>
-<p class="muted">A few days of euros are mostly noise: telling two strategies apart by 2 € a day takes about 51 days (step 4.5).</p>
-{% else %}
-<p>No live day has been paid yet.</p>
-{% endif %}
-{% if pending %}<p class="muted">Waiting for real prices: {{ pending|join(", ") }}.</p>{% endif %}
-</section>
-
-<section class="card simulated">
-<h2>The test year: a simulation of the past</h2>
-<p>Before going live, the champion was measured once on a year it had never seen, {{ long_day(test.first) }} to {{ long_day(test.last) }}, with the same battery and the prices of each day (step 4.5). Nothing was chosen with this year.</p>
-<div class="stats">
-<div class="stat"><b>{{ money(test.euros_per_day[champion]) }} €</b><span>per day, our plan</span></div>
-<div class="stat"><b>{{ percent(test.capture_rate) }}</b><span>of the maximum</span></div>
-<div class="stat"><b>{{ signed(test.gain_over_mean7) }} €</b><span>per day versus the 7-day mean</span></div>
-</div>
-<div class="legend">{% for s in test_strategies %}<span><i class="key {{ 'kref' if s == 'perfect_foresight' else 'k' ~ loop.index }}"></i>{{ names[s] }}</span>{% endfor %}</div>
-<div class="chart-box">{{ charts.test_year("test-euros") }}</div>
-</section>
-
-{% if site.days %}
-<section>
-<h2>Every live day</h2>
-<div class="scroll">
-<table>
-<thead><tr><th>Delivery day</th><th>Plan used</th><th>Euros</th><th>Share of the maximum</th></tr></thead>
-<tbody>
-{# One short row per day (closing tags left out, as HTML allows): the page stays small. #}
-{% for day in site.days|reverse %}
-<tr><td><a href="days/{{ day.delivery_day.isoformat() }}.html">{{ day.delivery_day.isoformat() }}</a><td>{{ names[day.used] }}<td>{{ money(day.euros.used) if day.evaluated else "pending" }}<td>{{ share(day.euros.used, day.max_euros) if day.evaluated else "pending" }}
+<section class="dark">{{ heading("I made the decisions. I orchestrated the AI agents that wrote the code.", "Nothing taken on trust.", True) }}
+<p class="lead">I designed this system and made every call, from what to forecast to which test proves it, and wrote each one down with its reason. AI agents wrote the code under my rules: no test without my approval, no change without my review. Every error was written down with its cause and its fix.</p>
+<ul class="circuit">
+{% for picture, name, words in (
+  ("switch", "I decide", "Every design choice, every test and every merge. Nothing moves until I say so."),
+  ("coil", "AI agents build", "They do the work: they write the code, under review at every step."),
+  ("resistor", "Tests guard", "They hold back the current. If a single one fails, nothing gets through.")) %}
+<li><div class="wire">{{ drawing(picture) }}<i></i></div><span class="hand">{{ name }}</span><p>{{ words }}</p></li>
 {% endfor %}
-</tbody>
-</table>
-</div>
-</section>
+</ul></section>
+
+<section class="tint line-of-day">{{ heading("From the data to the money,", "every day, on its own") }}
+<ol class="scenes">
+{% for picture, time, name, words in (
+  ("scene-data", "09:35", "The data arrive", "Market prices, gas, and the forecasts of demand, wind and sun. What fails a check is set aside."),
+  ("scene-models", "11:00", "Three models forecast", "A linear model, decision trees and a neural network. Their average gives the 96 prices."),
+  ("scene-battery", "before 12:00", "The battery gets its plan", "An optimiser picks when to buy and when to sell before the auction closes."),
+  ("scene-paid", "16:05", "The plan is paid", "The real prices are out. The plan is scored in euros and compared with simpler rules."),
+  ("scene-compete", "right after", "Challengers compete", "The models train again. A new one replaces the champion only if it passes every check.")) %}
+<li class="card">{{ drawing(picture) }}<div><span class="hand">{{ time }}</span><strong class="serif">{{ name }}</strong>{{ words }}</div></li>
+{% endfor %}
+</ol></section>
+
+<section class="stack"><div class="card box">{{ heading("It earned " ~ share(year.capture_rate), "of all there was to earn") }}
+<p class="lead">Each battery is filled to what it earned, in euros a day. The full one is the ceiling: it knew every price in advance, so no forecast can beat it.</p>
+<ul class="earned">
+{{ level("The maximum", "knowing every price in advance: nobody can", year.euros_per_day.perfect_foresight, "most") }}
+{{ level("This system", "its forecast and its plan, made the day before", year.euros_per_day[champion], "us") }}
+{{ level("Best simple rule", "plans with the average prices of the last 7 days", year.euros_per_day.mean7) }}
+{{ level("Same hours every day", "always buys and sells at the same times", year.euros_per_day.fixed_rule) }}
+</ul>
+<p class="more hand">{{ euros(year.gain_over_mean7) }}&nbsp;€ a day more than the best simple rule: about {{ euros(facts.LEAD_A_YEAR, 0) }}&nbsp;€ a year!</p>
+<p class="note">The same battery (1 MW, 2 MWh) and the same days for all, {{ year.from.strftime("%B %Y") }} to {{ year.to.strftime("%B %Y") }}. The lead of {{ euros(year.gain_over_mean7) }}&nbsp;€ has a 95% interval of {{ euros(facts.LEAD_FROM) }} to {{ euros(facts.LEAD_TO) }}.</p></div>
+<div class="cols">
+{% for name, words in (
+  ("Why test it only once?", "Every rule was frozen before looking. Measuring twice is how people fool themselves."),
+  ("Why these rivals?", "They are what a careful owner would do without any model. Beating them is the honest test."),
+  ("Is it real money?", "No. The prices are real, the battery is simulated. Nothing is bought or sold.")) %}
+<div class="card qa"><span class="hand">{{ name }}</span><p>{{ words }}</p></div>
+{% endfor %}
+</div></section>
+
+{% if strip %}
+<section class="sheet strip">{{ heading("Live since", day_month(site.first_live_day), True) }}
+<p class="lead">One battery a day, filled to the share of the maximum it earned: {{ euros(live.totals.used) }}&nbsp;€ so far.{% if live.evaluated_days < 51 %} A few days prove nothing yet; the full year above is the evidence, and this is the diary.{% elif live.evaluated_days > strip|length %} These are the last {{ strip|length }} days.{% endif %}</p>
+<ul class="live">
+{% for d in strip %}
+<li><a href="days/{{ d.delivery_day.isoformat() }}.html"><span class="cap"></span><span class="body"><span style="height:{{ (full(d.capture_rate) * 100)|round(1) }}%"></span></span><strong class="serif">{{ share(d.capture_rate) }}</strong><small>{{ euros(d.euros.used, 0) }}&nbsp;€</small><small>{{ short_day(d.delivery_day) }}</small></a></li>
+{% endfor %}
+</ul></section>
+{% elif not site.days %}{{ empty() }}
 {% endif %}
 
-<section>
-<h2>How it works</h2>
-<ol>
-<li>Every morning the flow downloads prices, REE's forecasts, gas and France's data, and checks them.</li>
-<li>At 10:00 a fallback forecast is made, and at 11:00 the official one: an average of LEAR, LightGBM and a neural network, calibrated so its 80 % band holds the price 80 % of the time.</li>
-<li>An optimiser plans the battery on the forecast; if no forecast is ready by noon, a safety plan from the last 7 days' prices is used.</li>
-<li>Every evening the day is paid at OMIE's real prices and compared with the base strategies and the maximum.</li>
-<li>New model versions are trained every evening and only replace the champion if they pass automatic checks.</li>
-<li>Every evening the last days are compared with two years of the model's own past, to warn when it does worse than usual: see <a href="monitoring.html">the monitoring</a>.</li>
-</ol>
-</section>
-
-<section>
-<h2>API</h2>
-<p>Read-only JSON files, rebuilt with the page: <a href="api/v1/index.json">index.json</a> (every day), <a href="api/v1/latest.json">latest.json</a>, <a href="api/v1/euros.json">euros.json</a>, <a href="api/v1/test_year.json">test_year.json</a>, <a href="api/v1/monitoring.json">monitoring.json</a> and <code>api/v1/days/&lt;delivery day&gt;.json</code>. Prices in €/MWh, power in MW, energy in MWh, times in Madrid time.</p>
-</section>
+<section class="card box open">{{ drawing("github") }}<div><strong class="serif">Everything is written down, and open</strong><p>Every decision with the alternatives I turned down, every error with its cause and its fix, and all the code.</p></div><a class="button" href="{{ repository }}">See it on GitHub</a></section>
+{{ next_card("how-it-works.html", "how it works", "How a battery earns money, what the models see, and why the comparison is fair.") }}
 {% endblock %}

@@ -1,0 +1,8 @@
+<svg aria-hidden="true" viewBox="0 0 200 110">
+<rect x="62" y="13" width="22" height="9" rx="2" fill="var(--ink)"/>
+<rect x="40" y="22" width="66" height="80" rx="11" fill="#fff" stroke="var(--ink)" stroke-width="4.5"/>
+<rect x="48" y="46" width="50" height="48" rx="5" fill="var(--yellow)"/>
+<path d="M108 56H128" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M142 40C151 53 152 60 142 62C132 60 133 53 142 40Z" fill="var(--sky)" stroke="var(--blue)" stroke-width="3" stroke-linejoin="round"/>
+<path d="M164 58C173 71 174 78 164 80C154 78 155 71 164 58Z" fill="var(--sky)" stroke="var(--blue)" stroke-width="3" stroke-linejoin="round"/>
+<path d="M144 76C153 89 154 96 144 98C134 96 135 89 144 76Z" fill="var(--sky)" stroke="var(--blue)" stroke-width="3" stroke-linejoin="round"/></svg>

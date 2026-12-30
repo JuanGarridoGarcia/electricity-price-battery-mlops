@@ -1,0 +1,79 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import title as heading, next_card, fact, keys, day_panel, empty %}
+{% block hero %}
+<div class="split"><div><h1>Day <span>by day</span></h1><p class="intro">What the system expected each day, what really happened and what it earned. This page updates itself every day.</p></div>
+{% if live.evaluated_days %}
+<div class="meter"><div class="digits serif" role="img" aria-label="{{ euros(live.totals.used) }} euros earned">{% if live.totals.used < 0 %}<span>−</span>{% endif %}{% for digit in digits[0] %}<b>{{ digit }}</b>{% endfor %}<i></i>{% for digit in digits[1] %}<b class="cents">{{ digit }}</b>{% endfor %}<span>€</span></div>
+{{ drawing("dial") }}earned since {{ day_month(site.first_live_day) }}, in {{ live.evaluated_days }} day{{ "" if live.evaluated_days == 1 else "s" }}: <strong>{{ share(live.capture_rate) }} of the most possible</strong></div>
+{% endif %}
+</div>
+{% if latest_days %}
+<figure class="bets"><div class="title"><h2>The forecast <span>against the real price</span></h2><div class="keys">{{ keys(day=True) }}</div></div>
+<ol>{% for d in latest_days %}
+<li{% if not d.evaluated %} class="pending"{% endif %} style="flex-grow:{{ d.periods|length }}"><strong class="serif"><span class="long">{{ week_day(d.delivery_day) }}</span><span class="short">{{ short_day(d.delivery_day) }}</span></strong>
+{%- if d.evaluated %}<span class="long">It earned </span><strong>{{ euros(d.euros.used) }}&nbsp;€</strong><span class="long">, {{ share(d.capture_rate) }} of the most possible</span>
+{%- else %}<span class="long">The next bet: it expects </span><span class="short">expects </span><strong>{{ euros(d.planned_euros) }}&nbsp;€</strong>{% endif %}</li>
+{% endfor %}</ol>
+{{ charts.latest(latest_days) }}
+<figcaption>€/MWh, for each quarter of an hour. Every day the window moves on: the bet meets its real price, and a new one starts.</figcaption></figure>
+{% endif %}
+{% endblock %}
+{% block main %}
+{% if site.days %}
+<section class="card box">{{ heading("Pick a day", "and open its battery") }}
+<div class="diary"><div class="calendar">
+{% for m in months %}
+<section class="month" id="m-{{ m.key }}"><div class="head">
+{%- if not loop.last %}<a class="arrow" href="#m-{{ months[loop.index0 + 1].key }}"><span aria-hidden="true">‹</span><span class="vh">{{ months[loop.index0 + 1].name }}</span></a>{% else %}<span class="arrow" aria-hidden="true">‹</span>{% endif %}
+<h3>{{ m.name }}</h3>
+{%- if not loop.first %}<a class="arrow" href="#m-{{ months[loop.index0 - 1].key }}"><span aria-hidden="true">›</span><span class="vh">{{ months[loop.index0 - 1].name }}</span></a>{% else %}<span class="arrow" aria-hidden="true">›</span>{% endif %}</div>
+<div class="week" aria-hidden="true">{% for d in "MTWTFSS" %}<span>{{ d }}</span>{% endfor %}</div>
+<ol class="days">
+{% for k, d in m.days %}
+{% if d %}<li{% if loop.first and m.blanks %} style="grid-column:{{ m.blanks + 1 }}"{% endif %}><a href="days/{{ d.delivery_day.isoformat() }}.html"{% if not d.evaluated %} class="pending"{% endif %}{% if d is sameas shown %} aria-current="true"{% endif %}><span{% if d.evaluated %} style="--full:{{ full(d.capture_rate) }}"{% endif %}><span>{{ k }}<span class="vh"> {{ m.name }}</span></span><strong>{{ share(d.capture_rate) if d.evaluated else "next" }}</strong></span></a></li>
+{% else %}<li class="none" aria-hidden="true"{% if loop.first and m.blanks %} style="grid-column:{{ m.blanks + 1 }}"{% endif %}>{{ k }}</li>
+{% endif %}
+{% endfor %}
+</ol></section>
+{% endfor %}
+<p class="note">Each battery is a day, filled to the share it earned of the most possible.</p></div>
+{{ day_panel(shown, charts) }}
+</div></section>
+{% else %}
+{{ empty() }}
+{% endif %}
+
+{% if rivals %}
+{% set ahead_of_all = rivals|selectattr("lead", "le", 0)|list|length == 0 %}
+<section class="dark">{{ heading("Ahead of the three simple rules," if ahead_of_all else "Against the three simple rules,", "and the best one changes every day", True) }}
+<p class="lead">Anyone could run a battery with a simple rule. There are three here, with the same battery on the same days. This is how far ahead of each one the system is since {{ day_month(site.first_live_day) }}:</p>
+<ul class="ahead">{% for r in rivals %}<li><span class="serif">{{ r.name }}</span><strong class="big">{{ lead(r.lead) }}&nbsp;€</strong>{{ r.won }} won{% if r.tied %}, {{ r.tied }} tied{% endif %}, {{ r.lost }} lost</li>{% endfor %}</ul>
+<div class="each"><strong class="serif">Euros earned each day</strong><span class="keys"><span><i class="k-best"></i>the best rule of that day</span><span><i class="k-won"></i>the system matched it or beat it</span></span></div>
+{% macro cell(row, key) %}{% set v = row.euros[key] %}<td class="{{ "us" if key == "used" }}{{ " won" if key == "used" and row.won }}{{ "best" if key in row.best }}"><span>{{ euros(v, 0) }}</span></td>{% endmacro %}
+<table class="each-day only-wide"><thead><tr><td></td>{% for row in last_days %}<th scope="col">{{ short_day(row.day) }}</th>{% endfor %}</tr></thead><tbody>
+<tr><th scope="row" class="ours">This system</th>{% for row in last_days %}{{ cell(row, "used") }}{% endfor %}</tr>
+{% for r in rivals %}<tr><th scope="row">{{ r.name }}</th>{% for row in last_days %}{{ cell(row, r.key) }}{% endfor %}</tr>
+{% endfor %}</tbody></table>
+<table class="each-day only-narrow"><thead><tr><td></td><th scope="col">System</th>{% for r in rivals %}<th scope="col">{{ r.short }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in last_days %}<tr><th scope="row">{{ short_day(row.day) }}</th>{{ cell(row, "used") }}{% for r in rivals %}{{ cell(row, r.key) }}{% endfor %}</tr>
+{% endfor %}</tbody></table>
+<div class="bar-note yellow"><strong class="serif">And if someone guessed the best rule every morning?</strong><p>Nobody can know it beforehand. But over the {{ year.days }} days of the test the system beat even that: <strong>{{ euros(year.euros_per_day[champion]) }}&nbsp;€ a day against {{ euros(year.best_rule_each_day) }}&nbsp;€</strong>. In {{ "these first " if live.evaluated_days < 51 else "the " }}{{ live.evaluated_days }} live day{{ "" if live.evaluated_days == 1 else "s" }} it is {{ euros(against_the_best|abs) }}&nbsp;€ {{ "ahead" if against_the_best >= 0 else "behind" }}.</p></div></section>
+{% endif %}
+
+<section class="card box year">{{ heading("The " ~ year.days ~ " days of the test,", "one square each") }}
+<p class="lead">The darker the square, the more it earned that day. The euros follow the market: when prices swing more within the day, there is more to earn.</p>
+<svg class="squares" role="img" aria-label="Euros earned on each of the {{ year.days }} days of the test year, in columns of weeks" viewBox="0 0 {{ year.weeks }} 7" preserveAspectRatio="none">{% for q in year.squares %}<rect{% if q.mark %} class="mark"{% endif %} x="{{ q.x }}.08" y="{{ q.y }}.08" width=".84" height=".84" rx=".14" fill="{{ q.shade }}"><title>{{ q.says }}</title></rect>{% endfor %}</svg>
+<div class="scale"><span>0 €<i></i>500 € or more</span><span class="keys"><span><i style="--shade:{{ shade(year.best[1]) }}"></i>its best day</span><span><i style="--shade:{{ shade(year.worst[1]) }}"></i>its worst day</span></span></div>
+<p class="note">{{ year.from.strftime("%B %Y") }} to {{ year.to.strftime("%B %Y") }}, a simulation with the real prices</p>
+<strong class="of-month">What it earned on an average day of each month</strong>
+<ol class="by-month">{% for name, mean in year.months %}<li>{{ name }}<strong class="serif">{{ euros(mean, 0) }}&nbsp;€</strong></li>{% endfor %}</ol>
+<ul class="facts">{{ fact("Its best day", euros(year.best[1]) ~ " €", full_day(year.best[0]), True) }}{{ fact("Its worst day", euros(year.worst[1]) ~ " €", full_day(year.worst[0])) }}{{ fact("Days it lost money", year.negative ~ " of " ~ year.days, "and it kept " ~ share(year.capture_rate) ~ " of the most possible") }}</ul></section>
+
+{% if measures %}
+<section class="tint">{% if lights[0].state == "unknown" %}{{ heading("Is it still working well?", "Too early to say") }}{% elif "warning" in (lights[0].state, lights[1].state) %}{{ heading("Is it still working well?", "A warning is on") }}{% else %}{{ heading("Is it still working well?", "Everything normal") }}{% endif %}
+<p class="lead">A model can get worse with time, as the market changes. So every evening three needles are read, each with the average of the last 7 days.</p>
+<ul class="legend"><li><i></i><span><strong>Normal.</strong> Where the needle was about 95 days out of 100 in the two years before going live.</span></li><li><i class="off"></i><span><strong>Not normal.</strong> Three days in a row here and it raises a warning.</span></li></ul>
+<ul class="cols dials" style="--min:250px">{% for m in measures %}<li class="card">{{ m.dial|safe }}<strong class="big">{{ m.value }}</strong><b>{{ m.name }}</b>{{ m.of }}<br><strong class="aim">{{ m.aim }}</strong></li>{% endfor %}</ul></section>
+{% endif %}
+{{ next_card("monitoring.html", "monitoring", "The three needles day after day, the data that come in and every run.") }}
+{% endblock %}

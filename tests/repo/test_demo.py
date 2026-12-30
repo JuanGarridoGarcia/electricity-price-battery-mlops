@@ -25,10 +25,13 @@ from tests.unit import site_samples
 ROOT = Path(__file__).resolve().parents[2]
 VISITS = 5_000
 AT_ONCE = 50
-ASSETS = ("assets/site.css", "assets/site.js")
+FONTS = tuple(f"assets/fonts/{name}.woff2" for name in build.FONTS)
+ASSETS = ("assets/site.css", "assets/site.js", *FONTS)
+GAME = ("beat-the-model.html", "assets/game.js", *ASSETS)
 PAGES_TRAFFIC = 100 * 10**9  # bytes a month, GitHub Pages' soft limit
-VISIT_BUDGET = 60 * 10**3  # bytes of a visit to the first page, as they travel (compressed)
-CALLS = ("fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "import(")
+VISIT_BUDGET = 120 * 10**3  # bytes of a visit to the first page, as they travel (compressed)
+CALLS = ("XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon", "import(")
+READS = re.compile(r"fetch\((.*?)\)[.;\n]")
 
 
 @pytest.fixture(scope="module")
@@ -108,12 +111,17 @@ def test_t357_thousands_of_visits_only_copy_files(site: Path, port: int) -> None
     api = sorted(name for name in before if name.startswith("api/"))
     assert len(days) == 365
     # Most open the first page, as from a link that many share; the rest look around.
+    # A day of the calendar and a day of the game are read from their files.
     kinds: list[tuple[str, ...]] = []
     for k in range(VISITS):
         if k % 10 == 7:
             kinds.append((days[k % len(days)], *ASSETS))
         elif k % 10 == 8:
-            kinds.append(("monitoring.html", *ASSETS))
+            opened = days[k % len(days)]
+            kinds.append(
+                [("monitoring.html", *ASSETS), ("how-it-works.html", *ASSETS),
+                 ("day-by-day.html", *ASSETS, opened), (*GAME, f"api/v1/{opened[:-5]}.json")][k % 4]
+            )  # fmt: skip
         elif k % 10 == 9:
             kinds.append((api[k % len(api)],))
         else:
@@ -133,16 +141,31 @@ def test_t357_no_page_sends_or_asks_for_anything(site: Path) -> None:
         html = page.read_text()
         assert Active(html).found == [], page.name
         assert build.external_resources(html) == [], page.name
+    # The scripts only read files already written of this same site: the page of a day that
+    # the calendar links to, and the file of a day of the game.
     assert calls_of((site / "assets" / "site.js").read_text()) == []
-    assert "url(" not in (site / "assets" / "site.css").read_text()
+    assert calls_of((site / "assets" / "game.js").read_text()) == []
+    assert READS.findall((site / "assets" / "site.js").read_text()) == ["link.href"]
+    assert READS.findall((site / "assets" / "game.js").read_text()) == [
+        '"api/v1/days/" + next + ".json"'
+    ]
+    linked = re.findall(r'<a href="([^"]+)"', (site / "day-by-day.html").read_text())
+    days = [name for name in linked if name.startswith("days/")]
+    assert len(days) == 365
+    assert all((site / name).exists() for name in days)
+    assert build.style_resources((site / "assets" / "site.css").read_text()) == []
     # The rules can fail.
     assert Active('<form action="/x"><p onclick="go()">').found == ["form", "onclick"]
-    assert calls_of('navigator.sendBeacon("/x"); fetch("/y")') == ["fetch(", "sendBeacon"]
+    assert calls_of('navigator.sendBeacon("/x"); new WebSocket(a)') == ["WebSocket", "sendBeacon"]
 
 
 def visit_weight(site: Path) -> int:
-    """The bytes of a first visit as they travel: each file compressed, as Pages sends it."""
-    return sum(len(gzip.compress((site / n).read_bytes(), 6)) for n in ("index.html", *ASSETS))
+    """The bytes of a first visit as they travel: the texts compressed, as Pages sends them,
+    and the fonts as they are, since they are compressed already."""
+    texts = ("index.html", "assets/site.css", "assets/site.js")
+    return sum(len(gzip.compress((site / name).read_bytes(), 6)) for name in texts) + sum(
+        (site / name).stat().st_size for name in FONTS
+    )
 
 
 # T-358
@@ -150,12 +173,12 @@ def test_t358_a_visit_is_light_and_the_document_says_what_the_limit_allows(site:
     weight = visit_weight(site)
     assert weight < VISIT_BUDGET, weight
     allowed = PAGES_TRAFFIC / VISIT_BUDGET
-    assert allowed > 1.5e6
+    assert allowed > 800_000
     text = (ROOT / "docs" / "public_page.md").read_text()
     section = text.split("## 5. If the link goes viral")[1].split("\n## ")[0]
     assert f"under {VISIT_BUDGET // 1000} KB" in section
     assert f"{PAGES_TRAFFIC // 10**9} GB a month" in section
-    assert f"{int(allowed / 1e5) / 10} million visits a month" in section
+    assert f"{int(allowed / 1e4) * 10_000:,} visits a month" in section
     measured = re.search(r"weighs (\d+) KB with a year of live days", section)
     assert measured
     assert int(measured.group(1)) == pytest.approx(weight / 1000, abs=3)

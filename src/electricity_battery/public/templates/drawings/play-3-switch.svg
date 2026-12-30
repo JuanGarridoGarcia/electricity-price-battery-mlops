@@ -1,0 +1,9 @@
+<svg aria-hidden="true" viewBox="0 0 250 120">
+<path d="M94 62C120 62 128 88 150 88S172 74 176 74" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="var(--ink)" stroke-width="4"/>
+<rect x="12" y="40" width="82" height="44" rx="22" fill="var(--good)" stroke="var(--ink)" stroke-width="4"/>
+<circle cx="72" cy="62" r="14" fill="var(--ink)"/>
+<circle cx="198" cy="46" r="26" fill="var(--yellow)" stroke="var(--ink)" stroke-width="4"/>
+<path d="M186 76H210V88H186Z" fill="var(--ink)"/>
+<path d="M198 4V12M160 46H168M228 46H236M171 19L177 25M225 19L219 25" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="var(--ink)" stroke-width="4"/>
+<text x="198" y="55" class="serif" font-size="25" fill="var(--ink)" text-anchor="middle">€</text>
+<text x="53" y="28" class="hand" font-size="26" fill="var(--blue)" text-anchor="middle">on!</text></svg>

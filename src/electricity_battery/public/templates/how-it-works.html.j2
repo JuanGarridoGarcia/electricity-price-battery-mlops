@@ -1,0 +1,109 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import title as heading, next_card, keys %}
+{% macro without(picture, name, words, more=0) %}
+{% set most = facts.USUAL_ERROR + facts.WITHOUT["past prices"] %}
+<li>{{ drawing(picture, "icon") }}<div><strong class="serif">{{ name }}</strong>{{ words }}</div>
+<div class="bars"><i style="width:calc((100% - 128px)*{{ (facts.USUAL_ERROR / most)|round(4) }})"></i>{% if more %}<i style="width:calc((100% - 128px)*{{ (more / most)|round(4) }})"></i>{% endif %}<strong class="serif">{{ euros(facts.USUAL_ERROR + more, 1) }}</strong>{% if more %}<span class="plus">+{{ euros(more, 1) }}</span>{% else %}<span class="muted">€/MWh</span>{% endif %}</div></li>
+{% endmacro %}
+{% macro model(picture, name, words, m, best) %}
+<li class="card"><div class="name serif">{{ drawing(picture) }}{{ name }}</div><p>{{ words }}</p><dl>
+{% for key, term, value, unit in (("error", "Error", euros(m.error), "€/MWh"), ("range", "Its range", m.held ~ "%", "held"), ("money", "Money", euros(m.euros), "€ a day"), ("worst", "Worst day", euros(m.worst), "€")) %}
+<div><dt>{{ term }}</dt><dd><strong class="serif">{{ value }}</strong> {{ unit }}</dd>{% if key in best %}<span class="pill">best</span>{% endif %}</div>
+{% endfor %}
+</dl></li>
+{% endmacro %}
+{% set all = facts.SYSTEM %}
+{% set inside_goal = all.held|round|int %}
+{% block hero %}
+<h1>How it <span>works</span></h1>
+<p class="intro">This is the whole machine on one sheet. Below, the questions a careful reader asks, answered with the numbers of the system.</p>
+<div class="wiring"><div class="only-wide">{{ drawing("wiring-wide") }}</div><div class="only-narrow">{{ drawing("wiring-tall") }}</div></div>
+{% endblock %}
+{% block main %}
+<section class="card box">{{ heading("How does a battery earn money?", "By waiting") }}
+<p class="lead">It buys when electricity is cheap and sells when it is dear. This is one full charge, bought at {{ euros(charge.buy, 0) }}&nbsp;€/MWh and sold at {{ euros(charge.sell, 0) }}:</p>
+<ul class="cols steps" style="--min:220px">
+<li class="card">{{ drawing("sell-1-buy") }}<strong class="serif">{{ euros(-charge.paid, 1) }}&nbsp;€</strong>It buys {{ euros(charge.bought) }} MWh at {{ euros(charge.buy, 0) }}&nbsp;€.</li>
+<li class="card">{{ drawing("sell-2-leak") }}<strong class="serif">{{ share(1 - charge.battery.round_trip) }} lost</strong>That energy leaks on the way in and out: {{ euros(charge.sold) }} MWh are left to sell.</li>
+<li class="card">{{ drawing("sell-3-wear") }}<strong class="serif">{{ euros(-charge.wear, 1) }}&nbsp;€</strong>Every use wears the battery out: {{ euros(charge.battery.degradation_eur_per_mwh, 0) }}&nbsp;€ of its life for each MWh sold.</li>
+<li class="card">{{ drawing("sell-4-sell") }}<strong class="serif">+{{ euros(charge.income, 1) }}&nbsp;€</strong>It sells those {{ euros(charge.sold) }} MWh at {{ euros(charge.sell, 0) }}&nbsp;€.</li>
+</ul>
+<div class="bar-note"><strong class="serif">{{ euros(charge.earned) }}&nbsp;€ earned</strong><p>Losses and wear set the bar: what it buys at {{ euros(charge.buy, 0) }}&nbsp;€, it must sell above {{ euros(charge.worth_it_from, 1) }}&nbsp;€ or lose money. If the day never gives that gap, the best plan is to do nothing.</p></div></section>
+
+<section class="card box">{{ heading("What do the models look at?", "Mostly the last few days") }}
+<p class="lead">To find out what matters, I scrambled one kind of data at a time and forecast again. The number is the error: <strong>how far the forecast lands from the real price, on average, in €/MWh</strong>. The more it grows without a kind of data, the more the models rely on it.</p>
+<div class="keys" style="margin:18px 0 12px"><span><i class="k-best"></i>its usual error</span><span><i class="k-buy"></i>the extra error without that data</span></div>
+<ul class="errors">
+{{ without("data-all", "With all the data", "its usual error") }}
+{{ without("data-prices", "Without past prices", "of the days before", facts.WITHOUT["past prices"]) }}
+{{ without("data-renewables", "Without wind and sun", "how much both will produce tomorrow", facts.WITHOUT["wind and solar"]) }}
+{{ without("data-residual", "Without the rest of the demand", "what wind and sun will not cover", facts.WITHOUT["residual demand"]) }}
+{{ without("data-demand", "Without demand", "how much Spain will use tomorrow", facts.WITHOUT["demand"]) }}
+{{ without("data-calendar", "Without the calendar", "the day of the week and the holidays", facts.WITHOUT["calendar"]) }}
+{{ without("data-gas", "Without gas", "the price of the fuel", facts.WITHOUT["gas"]) }}
+</ul>
+<p class="note">Measured on eight weeks of the year used to choose the model.</p>
+<div class="bar-note">{{ drawing("clock", "icon") }}<strong class="serif">It never peeks at the future</strong><p>Tomorrow's prices are forecast at 11:00, using only what was already public at that time.</p></div></section>
+
+<section class="dark">{{ heading("Why three models?", "No single one is good at everything", True) }}
+<p class="lead">Each one wins at something else. LEAR earns the most, but it also misses by the most. LightGBM has the smallest error, but its range fails almost half of the time. The network is the one that best knows how wrong it can be.</p>
+<ul class="cols models" style="--min:270px">
+{{ model("model-lear", "LEAR", "A linear model that picks its own inputs. The reference in electricity price research.", facts.LEAR, ("money",)) }}
+{{ model("model-lightgbm", "LightGBM", "Decision trees. They catch the jumps and combinations a straight line cannot.", facts.LIGHTGBM, ("error", "worst")) }}
+{{ model("model-network", "Neural network", "Written in PyTorch. It learns the 24 hours of the day together, each one with its range.", facts.NETWORK, ("range",)) }}
+</ul>
+<p class="note">Its range: how often the real price fell inside the range each model gives. The goal is 80%.</p>
+<div class="average"><strong class="serif">Their average: the most money, with a small error</strong><ul>
+<li><b>Error</b><strong class="serif">{{ euros(all.error) }} <small>€/MWh</small></strong>close to the best of the three</li>
+<li><b>Its range</b><strong class="serif">{{ all.held }}% <small>held</small></strong>the closest to the goal of 80%</li>
+<li><b>Money</b><strong class="serif">{{ euros(all.euros) }} <small>€ a day</small></strong>more than any of the three</li>
+<li><b>Worst day</b><strong class="serif">{{ euros(all.worst) }} <small>€</small></strong>milder than any of the three</li>
+</ul><p>Their mistakes are different, so part of them cancel out.</p></div>
+<p class="note">All on the test year, December 2025 to November 2026.</p></section>
+
+<section class="card box">{{ heading("How sure is it?", "It says so, hour by hour") }}
+<div class="sure"><div><p>Around the forecast goes a range that should hold the real price 8 times out of 10. Too narrow, it lies. Too wide, it is useless.</p>
+<strong class="of-hundred">Out of every 100 real prices of the test year</strong>
+<div class="hundred"><svg role="img" aria-label="100 squares: {{ inside_goal }} inside the range and the rest outside, against a goal of 80" viewBox="0 0 169 169">{% for k in range(100) %}<rect{% if k >= 80 %} class="out"{% elif k >= inside_goal %} class="miss"{% endif %} x="{{ (k % 10) * 17 + 1.5 }}" y="{{ (k // 10) * 17 + 1.5 }}" width="13" height="13" rx="3"/>{% endfor %}</svg>
+<div><strong class="serif">{{ all.held }}%</strong><span>fell inside</span><strong class="serif">80%</strong><span>was the goal</span></div></div>
+<div class="keys" style="margin:0"><span><i class="k-in"></i>inside</span><span><i class="k-out"></i>outside</span><span><i class="k-miss"></i>the one missing to reach 80</span></div></div>
+{% if example and example.periods[0].low is not none %}
+<figure><div class="keys">{{ keys() }}</div>{{ charts.day(example, "example-range", plan=False) }}
+<figcaption>€/MWh on {{ day_month(example.delivery_day) }}, the day of the first page: {{ inside(example) }} of its {{ example.periods|length }} prices fell inside the range.</figcaption></figure>
+{% endif %}
+</div></section>
+
+<section class="card box">{{ heading("Does the smallest error win?", "Not for a battery") }}
+<p class="lead">A battery only needs to know which hours are cheap and which are dear. A forecast can miss every price by a little and still get the order right. So the model was chosen by the euros it earns, not by its error, and the wires cross:</p>
+<div class="only-wide crossing">{{ drawing("crossing") }}</div>
+<div class="only-narrow"><table class="crossed"><thead><tr><th scope="col"><span class="vh">Forecast</span></th><th scope="col"><span class="pill" style="background:var(--ink);color:#fff">error</span></th><th scope="col"><span class="pill">€ a day</span></th></tr></thead><tbody>
+{% for name, m in (("LightGBM alone", facts.LIGHTGBM), ("This system", facts.SYSTEM), ("Yesterday's prices", facts.NAIVE), ("Average of 7 days", facts.MEAN7)) %}
+<tr{% if m == facts.SYSTEM %} class="us"{% endif %}><th scope="row">{{ name }}</th><td>{{ euros(m.error) }}</td><td>{{ euros(m.euros) }}&nbsp;€</td></tr>
+{% endfor %}
+</tbody></table></div>
+<div class="bar-note"><strong class="serif">A better prediction does not always mean a better outcome</strong><p>LightGBM alone misses by less than this system, and earns {{ euros(facts.SYSTEM.euros - facts.LIGHTGBM.euros) }}&nbsp;€ a day less.</p></div></section>
+
+<section class="tint">{{ heading("Why trust the " ~ share(year.capture_rate) ~ "?", "The test year was under lock") }}
+<ol class="years">
+<li style="--part:5.2"><span><strong class="serif">Learn</strong>prices since 2019</span></li>
+<li class="choose" style="--part:2.7"><span><strong class="serif">Choose</strong>Dec 2024 to Nov 2025</span></li>
+<li class="test" style="--part:3"><span><strong class="serif">Test, once</strong>Dec 2025 to Nov 2026</span>{{ drawing("lock") }}</li>
+<li class="now" style="--part:2.1"><span><strong class="serif">Live</strong>since 22 Dec 2026</span></li>
+</ol>
+<p class="lead" style="color:inherit">The model was chosen on one year and tested on the next, which stayed locked until everything was decided. It was opened a single time, and nothing was changed afterwards. And every rival played with:</p>
+<ul class="same">{% for words in ("the same battery", "the same 365 days", "the same real prices", "the same losses and wear") %}<li>{{ drawing("tick") }}{{ words }}</li>{% endfor %}</ul></section>
+
+<section class="card box">{{ heading("What if something fails?", "Plan B, then plan C") }}
+<ol class="plans">
+<li class="plan a"><span class="serif">Plan A <span class="hand">at 11:00</span></span>The three models, with the official forecasts for tomorrow.</li>
+<li class="then" aria-hidden="true">{{ drawing("arrow") }}</li>
+<li class="plan b"><span class="serif">Plan B <span class="hand">at 10:00</span></span>If those are late: the models without them.</li>
+<li class="then" aria-hidden="true">{{ drawing("arrow") }}</li>
+<li class="plan c"><span class="serif">Plan C <span class="hand">the evening before</span></span>If the morning fails: the average of the last 7 days.</li>
+</ol>
+{% if rescued %}<p class="lead">It was needed on {% if rescued.delivery_day == site.first_live_day %}the very first live day{% else %}{{ day_month(rescued.delivery_day) }}{% endif %}: plan C played, and earned {{ share(rescued.capture_rate) }} of the maximum.</p>{% endif %}</section>
+
+<section class="card box open">{{ drawing("database") }}<div><strong class="serif">The data of this site are open too</strong><p>Every forecast, plan and result is a JSON file anyone can download, rebuilt after each run.</p></div>
+<div class="buttons"><a class="button" href="{{ repository }}/blob/main/docs/public_page.md#2-the-api-v1">How to use the API</a><a class="button-line" href="api/v1/index.json">{{ drawing("json-file") }}See the raw data</a></div></section>
+{{ next_card("day-by-day.html", "day by day", "Every live day, with its forecast, its real price and its euros.") }}
+{% endblock %}
