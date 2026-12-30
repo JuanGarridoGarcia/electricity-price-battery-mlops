@@ -1,0 +1,133 @@
+# Continuous delivery (step 5.3, D-082, D-083): when the CI ends well on main, publish the
+# application image to GHCR as `sha-<7>`, check the published image (pulled by its digest)
+# with Trivy and the smoke test, and only then name it `<YYYY-MM-DD>-<7>` and move `main` to
+# it: the daily flow runs the image `main` names. It was the last job of ci.yml; a workflow of
+# its own has its badge in the README (D-104).
+#
+# `workflow_run` runs with the permissions of main whoever started the CI, a pull request of a
+# stranger whose branch is called main included. So the job asks for the four things that only
+# a merge has: the CI passed, it was a push, to main, and of this repository (T-381).
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.15"
+  FORCE_COLOR: "1"
+  # The commit the CI checked. GITHUB_SHA is another thing here: the last commit of main.
+  CHECKED: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  publish:
+    # The only way an image reaches GHCR (T-284), and the only job that may write `packages`
+    # (T-32, approved on 22 Dec 2026).
+    name: publish (image)
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # One publication at a time and none cancelled: `main` never goes back to an older
+    # commit (a newer merge waits; the last step checks that this commit is still main's).
+    concurrency:
+      group: publish-image
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      # The commit the CI checked, not the last one of main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.CHECKED }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # sha-<7>, <YYYY-MM-DD>-<7> (the commit's date in Madrid) and the image's name (T-285).
+      - name: Names of this version
+        id: names
+        run: >
+          uv run --frozen electricity-battery release tags --commit "$CHECKED"
+          --committed "$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push the image as sha-<7>
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          push: true
+          tags: ${{ steps.names.outputs.image }}:${{ steps.names.outputs.sha_tag }}
+          build-args: |
+            REVISION=${{ env.CHECKED }}
+            VERSION=${{ steps.names.outputs.version }}
+            CREATED=${{ steps.names.outputs.created }}
+          cache-from: type=gha,scope=runtime
+      - name: Pull the published image by its digest
+        env:
+          PUBLISHED: ${{ steps.names.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: docker pull "$PUBLISHED"
+      # T-289: Trivy stops the delivery only for HIGH or CRITICAL vulnerabilities that
+      # already have a fix (and are not excepted, with reason and expiry, in .trivyignore.yaml).
+      - name: Trivy, vulnerabilities with a fix (stops the delivery)
+        env:
+          PUBLISHED: ${{ steps.names.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: >
+          docker run --rm
+          -v /var/run/docker.sock:/var/run/docker.sock
+          -v trivy-cache:/root/.cache/trivy
+          -v "$PWD/.trivyignore.yaml:/work/.trivyignore.yaml:ro"
+          "$TRIVY" image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          --ignorefile /work/.trivyignore.yaml "$PUBLISHED"
+      # T-289: but nothing is hidden: every HIGH or CRITICAL finding, with a fix or not, in
+      # the job's summary. The weekly scan (security.yml) still fails on any not excepted.
+      - name: Trivy, every vulnerability (report)
+        if: ${{ !cancelled() && steps.build.outputs.digest != '' }}
+        env:
+          PUBLISHED: ${{ steps.names.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### Trivy: HIGH and CRITICAL findings, with a fix or not"
+            echo '```'
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v trivy-cache:/root/.cache/trivy "$TRIVY" image --severity HIGH,CRITICAL \
+              --exit-code 0 --format table "$PUBLISHED"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # T-286 on the published image itself, and the runner's AWS CLI inside it (T-287).
+      - name: Smoke test of the published image
+        env:
+          APP_IMAGE: ${{ steps.names.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: uv run --frozen pytest tests/integration/test_smoke.py -m integration -p no:cacheprovider
+      - name: Name the version and move main to it
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          DATED: ${{ steps.names.outputs.dated_tag }}
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:$DATED" "$IMAGE@$DIGEST"
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" = "$CHECKED" ]; then
+            docker buildx imagetools create --tag "$IMAGE:main" "$IMAGE@$DIGEST"
+            echo "Published $IMAGE:$DATED and moved main to it ($DIGEST)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Published $IMAGE:$DATED; main has moved on to $head, whose own publication moves main." >> "$GITHUB_STEP_SUMMARY"
+          fi

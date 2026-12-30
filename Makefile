@@ -20,7 +20,7 @@ TEST_IMAGE ?= electricity-battery:test
 DOCKER_BUILD_FLAGS ?=
 
 .PHONY: help install lint format test check clean audit build test-image up down test-integration \
-	test-network ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
+	test-network test-site readme-images ingest backfill validate clean-data inputs features exploration raw data-pull data-push \
 	results-push results-pull france daily daily-report monitor-report profiles infra-test \
 	backtest baselines euros uncertainty promotion compare combine calibrate model-check registry track mlflow-ui
 
@@ -55,6 +55,12 @@ coverage-new: ## At least 90 % of the lines changed against origin/main are cove
 
 test-network: ## Download one real day from each source and read it (T-55); not run in the CI
 	$(UV) pytest -m network -p no:cacheprovider
+
+test-site: ## Check the published website and its API (T-317, T-360); site.yml runs it every day
+	$(UV) pytest tests/network/test_live_site.py -m network -p no:cacheprovider
+
+readme-images: ## Draw the pictures of the README again (docs/images; needs Chrome or Chromium)
+	$(UV) python docs/images/source/readme_images.py
 
 build: ## Build the application image
 	docker build $(DOCKER_BUILD_FLAGS) --target runtime -t $(APP_IMAGE) .

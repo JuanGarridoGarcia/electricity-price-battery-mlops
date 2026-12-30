@@ -22,7 +22,7 @@
 # that may write `pages` and `id-token` for that (T-32, approved on 22 Dec 2026).
 # The state is already in S3 when the site is built: a failed publication loses nothing.
 # Continuous delivery (step 5.3, D-082): the slot jobs run the commands inside the image the
-# CI published and checked (`main` in GHCR, or the variable DAILY_IMAGE), with the runner's
+# CD published and checked (`main` in GHCR, or the variable DAILY_IMAGE), with the runner's
 # AWS CLI lent read-only; they may read `packages` for that (T-32, approved on
 # 22 Dec 2026). If the image cannot be pulled, they run the code of the commit with uv and
 # raise the problem `image-pull` (T-287, T-288).
@@ -77,7 +77,7 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Step 5.3 (D-082): the run uses the image the CI published and verified (`main`, or
+      # Step 5.3 (D-082): the run uses the image the CD published and verified (`main`, or
       # the tag in the variable DAILY_IMAGE to go back to a version), pulled by its digest.
       - name: Pull the published image
         id: image
@@ -146,7 +146,7 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Step 5.3 (D-082): the run uses the image the CI published and verified (`main`, or
+      # Step 5.3 (D-082): the run uses the image the CD published and verified (`main`, or
       # the tag in the variable DAILY_IMAGE to go back to a version), pulled by its digest.
       - name: Pull the published image
         id: image
@@ -219,9 +219,9 @@ jobs:
 
   keepalive:
     # GitHub turns off the crons of a public repository after 60 days without activity.
-    # Enabling the workflow through the API each week restarts that count; it cannot be
-    # tested before 60 days pass (docs/daily.md).
-    name: keepalive (enable this workflow)
+    # Enabling a workflow through the API each week restarts that count; it cannot be
+    # tested before 60 days pass (docs/daily.md). For the three that have crons (T-249).
+    name: keepalive (enable the scheduled workflows)
     if: github.event.schedule == '17 4 * * 1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -230,4 +230,7 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/daily.yml/enable"
+        run: |
+          for file in daily.yml security.yml site.yml; do
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/$file/enable"
+          done

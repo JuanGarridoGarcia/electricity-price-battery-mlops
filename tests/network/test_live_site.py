@@ -7,14 +7,14 @@ private state. Not run in the CI; run with
 import gzip
 import json
 import urllib.request
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
 
 from electricity_battery.ingest.sources import UrllibHttp
 from electricity_battery.monitoring import notices
-from electricity_battery.public import build
+from electricity_battery.public import build, pages, today
 
 pytestmark = pytest.mark.network
 SITE = build.ADDRESS.rstrip("/")
@@ -76,6 +76,12 @@ def test_t360_the_link_of_the_demo_works_is_fresh_and_light() -> None:
     assert '<meta property="og:description" content="' in html
     assert f'<meta property="og:image" content="{build.ADDRESS}assets/card.png">' in html
     assert published("assets/card.png").startswith(b"\x89PNG")
+    # The two pictures of the README (D-104), drawn from the last plan.
+    latest = date.fromisoformat(read_api("latest.json")["delivery_day"])
+    for name in today.FILES:
+        drawn = published(name).decode()
+        assert drawn.startswith("<svg")
+        assert pages.week_day(latest) in drawn, name
     weight = sum(len(published(f"assets/fonts/{name}.woff2")) for name in build.FONTS)
     for name in ("", "assets/site.css", "assets/site.js"):
         sent = UrllibHttp().get(f"{SITE}/{name}", {"Accept-Encoding": "gzip"}).body

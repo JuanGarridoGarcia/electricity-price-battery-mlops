@@ -45,8 +45,9 @@ WRITE_EXCEPTIONS = {
     (DAILY, "evening"): {"id-token", "issues"},
     (DAILY, "keepalive"): {"actions"},
     (DAILY, "publish"): {"pages", "id-token"},
-    # Step 5.3 (D-082), approved on 22 Dec 2026: the CI's job that publishes the image.
-    ("CI", "publish"): {"packages"},
+    # Step 5.3 (D-082), approved on 22 Dec 2026: the job that publishes the image. In its own
+    # workflow since D-104 (30 Dec 2026).
+    ("CD", "publish"): {"packages"},
 }
 TIMEOUT_EXCEPTIONS = {(DAILY, "morning"): 150, (DAILY, "evening"): 60}
 
@@ -144,7 +145,12 @@ def dependabot_problems(config: dict[str, Any]) -> list[str]:
 
 
 CRON_IN_IF = re.compile(r"github\.event\.schedule == '([^']+)'")
-KEEPALIVE_CALL = "actions/workflows/daily.yml/enable"
+KEEPALIVE_CALL = "actions/workflows/$file/enable"
+
+
+def with_crons() -> list[str]:
+    """The workflows GitHub would turn off after 60 days without activity."""
+    return sorted(path.name for path in WORKFLOWS if "schedule" in triggers(load(path)))
 
 
 def crons_of(job: dict[str, Any]) -> list[str]:
@@ -186,8 +192,13 @@ def daily_problems(workflow: dict[str, Any]) -> list[str]:
     if None in groups or len(set(groups)) != 1:
         problems.append("morning and evening do not share one concurrency group")
     keepalive = jobs.get("keepalive", {})
-    if not any(KEEPALIVE_CALL in str(step.get("run", "")) for step in keepalive.get("steps", [])):
+    calls = [str(step.get("run", "")) for step in keepalive.get("steps", [])]
+    loop = next((c for c in calls if KEEPALIVE_CALL in c), "")
+    kept = re.search(r"for file in (.+?); do", loop)
+    if kept is None:
         problems.append("no weekly keepalive")
+    elif sorted(kept[1].split()) != with_crons():
+        problems.append(f"the keepalive does not cover the workflows with crons {with_crons()}")
     if any(cron.split()[4] == "*" for cron in crons_of(keepalive)):
         problems.append("the keepalive is not weekly")
     for name, job in jobs.items():
@@ -288,12 +299,13 @@ def test_only_the_daily_jobs_may_write_and_only_what_was_approved() -> None:
     # Only the job that publishes the page may write pages (step 5.2).
     sample["jobs"]["morning"]["permissions"]["pages"] = "write"
     assert privilege_problems(sample)[0] == "job morning asks for write permissions"
-    # Only the CI's job that publishes the image may write packages (step 5.3).
-    ci = {"name": "CI", "permissions": {"contents": "read"}, "jobs": {
+    # Only the CD's job that publishes the image may write packages (step 5.3, D-104).
+    cd = {"name": "CD", "permissions": {"contents": "read"}, "jobs": {
         "publish": {"permissions": {"contents": "read", "packages": "write"}},
         "docker": {"permissions": {"packages": "write"}},
     }}  # fmt: skip
-    assert privilege_problems(ci) == ["job docker asks for write permissions"]
+    assert privilege_problems(cd) == ["job docker asks for write permissions"]
+    assert "job publish asks for write permissions" in privilege_problems({**cd, "name": "CI"})
     sample["jobs"]["morning"]["permissions"] = {"packages": "write"}
     assert privilege_problems(sample)[0] == "job morning asks for write permissions"
 
@@ -580,10 +592,19 @@ def test_publish_problems_are_detected() -> None:
 # ---------------------------------------------------------------- step 5.3 (D-082, D-083)
 
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+CD_WORKFLOW = ROOT / ".github" / "workflows" / "cd.yml"
 SECURITY_WORKFLOW = ROOT / ".github" / "workflows" / "security.yml"
 DAILY_COMMAND = ROOT / ".github" / "scripts" / "daily-command.sh"
-CI_JOBS = {"quality", "tests", "secrets", "infra", "docker"}
-ON_MAIN = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+# What only a merge has, when the CI ends (T-381, D-104): GitHub gives the CD the permissions of
+# main whoever started the CI, a stranger's pull request from a branch called main included.
+AFTER_THE_CI = {"workflows": ["CI"], "types": ["completed"], "branches": ["main"]}
+ONLY_WHAT_THE_CI_PASSED = (
+    "github.event.workflow_run.conclusion == 'success' && "
+    "github.event.workflow_run.event == 'push' && "
+    "github.event.workflow_run.head_branch == 'main' && "
+    "github.event.workflow_run.head_repository.full_name == github.repository"
+)
+CHECKED = "${{ github.event.workflow_run.head_sha }}"
 PUSHES = ("docker push", "push: true", "imagetools create")
 
 
@@ -595,18 +616,22 @@ def _index(steps: list[dict[str, Any]], *words: str) -> int | None:
     return None
 
 
-def image_publish_problems(ci: dict[str, Any], others: dict[str, str]) -> list[str]:
+def _condition(job: dict[str, Any]) -> str:
+    return " ".join(str(job.get("if", "")).split())
+
+
+def image_publish_problems(cd: dict[Any, Any], others: dict[str, str]) -> list[str]:
     """T-284: after a merge, once the whole CI passed, the job `publish` pushes `sha-<7>`,
     checks the published image (pulled by its digest) and only then names the version and
     moves `main`, never to an older commit; no other place pushes an image."""
     problems = []
-    job = ci.get("jobs", {}).get("publish")
+    job = cd.get("jobs", {}).get("publish")
     if job is None:
         return ["no job publish"]
-    if str(job.get("if", "")).strip() != ON_MAIN:
-        problems.append("publish does not run only after a merge into main")
-    if set(job.get("needs", [])) != CI_JOBS:
-        problems.append("publish does not wait for every job of the CI")
+    if _condition(job) != ONLY_WHAT_THE_CI_PASSED:
+        problems.append("publish does not run only after a merge into main that passed the CI")
+    if triggers(cd) != {"workflow_run": AFTER_THE_CI}:
+        problems.append("publish does not wait for the whole CI")
     if job.get("permissions") != {"contents": "read", "packages": "write"}:
         problems.append("publish has other permissions than reading and writing packages")
     if (job.get("concurrency") or {}).get("cancel-in-progress") is not False:
@@ -628,7 +653,7 @@ def image_publish_problems(ci: dict[str, Any], others: dict[str, str]) -> list[s
         steps[move].get("run", "")
     ):
         problems.append("publish may move main back to an older commit")
-    for name, other in ci.get("jobs", {}).items():
+    for name, other in cd.get("jobs", {}).items():
         if name != "publish" and any(p in str(other) for p in PUSHES):
             problems.append(f"job {name} pushes an image")
     for where, text in others.items():
@@ -638,22 +663,22 @@ def image_publish_problems(ci: dict[str, Any], others: dict[str, str]) -> list[s
 
 
 def _others() -> dict[str, str]:
-    found = {p.name: p.read_text() for p in WORKFLOWS if p != CI_WORKFLOW}
+    found = {p.name: p.read_text() for p in WORKFLOWS if p != CD_WORKFLOW}
     found["Makefile"] = (ROOT / "Makefile").read_text()
     return found
 
 
 # T-284
 def test_each_merge_publishes_a_checked_image() -> None:
-    assert image_publish_problems(load(CI_WORKFLOW), _others()) == []
+    assert image_publish_problems(load(CD_WORKFLOW), _others()) == []
 
 
 # T-284
 def test_image_publish_problems_are_detected() -> None:
-    ci = load(CI_WORKFLOW)
-    job = ci["jobs"]["publish"]
-    job["if"] = "github.ref == 'refs/heads/main'"
-    job["needs"] = ["quality", "tests"]
+    cd = load(CD_WORKFLOW)
+    job = cd["jobs"]["publish"]
+    job["if"] = "github.event.workflow_run.head_branch == 'main'"
+    triggers(cd)["workflow_run"]["types"] = ["requested"]
     job["concurrency"]["cancel-in-progress"] = True
     steps = job["steps"]
     smoke = next(i for i, s in enumerate(steps) if "test_smoke.py" in str(s.get("run", "")))
@@ -662,15 +687,15 @@ def test_image_publish_problems_are_detected() -> None:
     steps[smoke]["run"] = steps[smoke]["run"].replace("git ls-remote origin refs/heads/main", "")
     build = next(i for i, s in enumerate(steps) if "build-push-action" in str(s.get("uses", "")))
     steps[build]["with"]["tags"] += ",x:main"
-    ci["jobs"]["docker"]["steps"].append({"run": "docker push electricity-battery:latest"})
-    assert image_publish_problems(ci, {"Makefile": "push:\n\tdocker push x"}) == [
-        "publish does not run only after a merge into main",
-        "publish does not wait for every job of the CI",
+    cd["jobs"]["other"] = {"steps": [{"run": "docker push electricity-battery:latest"}]}
+    assert image_publish_problems(cd, {"Makefile": "push:\n\tdocker push x"}) == [
+        "publish does not run only after a merge into main that passed the CI",
+        "publish does not wait for the whole CI",
         "publish may be cancelled halfway or run twice at once",
         "publish does not push, pull, scan, smoke-test and then move main",
         "publish names the version before checking it",
         "publish may move main back to an older commit",
-        "job docker pushes an image",
+        "job other pushes an image",
         "Makefile pushes an image",
     ]
 
@@ -678,12 +703,12 @@ def test_image_publish_problems_are_detected() -> None:
 TRIVY_IMAGE = "aquasec/trivy:"
 
 
-def trivy_cd_problems(ci: dict[str, Any], security: dict[str, Any]) -> list[str]:
+def trivy_cd_problems(cd: dict[str, Any], security: dict[str, Any]) -> list[str]:
     """T-289 (22 Dec 2026): Trivy stops the delivery only for HIGH or CRITICAL
     findings that have a fix (and no dated exception); every finding is still reported, and
     the weekly scan still fails on any that is not excepted."""
     problems = []
-    job = ci.get("jobs", {}).get("publish", {})
+    job = cd.get("jobs", {}).get("publish", {})
     steps = job.get("steps", [])
     runs = [" ".join(str(s.get("run", "")).split()) for s in steps]
     stops = [
@@ -715,13 +740,13 @@ def trivy_cd_problems(ci: dict[str, Any], security: dict[str, Any]) -> list[str]
 
 # T-289
 def test_trivy_stops_the_delivery_only_for_findings_with_a_fix() -> None:
-    assert trivy_cd_problems(load(CI_WORKFLOW), load(SECURITY_WORKFLOW)) == []
+    assert trivy_cd_problems(load(CD_WORKFLOW), load(SECURITY_WORKFLOW)) == []
 
 
 # T-289
 def test_trivy_cd_problems_are_detected() -> None:
-    ci, security = load(CI_WORKFLOW), load(SECURITY_WORKFLOW)
-    steps = ci["jobs"]["publish"]["steps"]
+    cd, security = load(CD_WORKFLOW), load(SECURITY_WORKFLOW)
+    steps = cd["jobs"]["publish"]["steps"]
     for step in steps:
         run = str(step.get("run", ""))
         if "--exit-code 1" in run:
@@ -732,7 +757,7 @@ def test_trivy_cd_problems_are_detected() -> None:
     for step in security["jobs"]["image"]["steps"]:
         if "trivy" in str(step.get("run", "")):
             step["run"] += " --ignore-unfixed"
-    assert trivy_cd_problems(ci, security) == [
+    assert trivy_cd_problems(cd, security) == [
         "the delivery is not stopped only by findings that have a fix",
         "the report hides the findings without a fix",
         "the report is skipped when the delivery stops",
@@ -741,7 +766,7 @@ def test_trivy_cd_problems_are_detected() -> None:
     for step in steps:
         if "--exit-code 0" in str(step.get("run", "")):
             step["run"] = ""
-    assert "the findings without a fix are not reported" in trivy_cd_problems(ci, security)
+    assert "the findings without a fix are not reported" in trivy_cd_problems(cd, security)
 
 
 WANTED_IMAGE = "${{ vars.DAILY_IMAGE || 'main' }}"
@@ -942,16 +967,20 @@ def stranger_problems(workflow: dict[Any, Any]) -> list[str]:
     owners = set(events) <= OWNERS_EVENTS | {"push"} and (
         "push" not in events or events["push"] == {"branches": ["main"]}
     )
-    problems = [
-        f"{event} starts it" for event in set(events) - OWNERS_EVENTS - {"push", "pull_request"}
-    ]
+    jobs = workflow.get("jobs", {})
+    # D-104: the end of another workflow, only with the conditions of T-381 in every job.
+    after_ci = events.get("workflow_run") == AFTER_THE_CI and all(
+        _condition(job) == ONLY_WHAT_THE_CI_PASSED for job in jobs.values()
+    )
+    known = OWNERS_EVENTS | {"push", "pull_request"} | ({"workflow_run"} if after_ci else set())
+    problems = [f"{event} starts it" for event in set(events) - known]
     everywhere = {key: value for key, value in workflow.items() if key not in ("jobs", "on", True)}
-    for name, job in workflow.get("jobs", {}).items():
+    for name, job in jobs.items():
         permissions = job.get("permissions", {})
         writes = permissions == "write-all" or "write" in dict(permissions or {}).values()
         text = yaml.safe_dump([everywhere, job])
         keys = re.search(r"\bsecrets(\.|\[|: inherit)|\bvars\.AWS_|configure-aws-credentials", text)
-        guarded = str(job.get("if", "")).strip() == ONLY_AFTER_A_MERGE
+        guarded = after_ci or _condition(job) == ONLY_AFTER_A_MERGE
         if (writes or keys) and not owners and not guarded:
             problems.append(f"job {name} has keys or write access and a stranger can start it")
     return problems
@@ -980,6 +1009,154 @@ def test_t359_a_job_that_a_stranger_could_start_is_detected() -> None:
         assert stranger_problems({"on": both, "jobs": {"a": job}})
         merged = {**job, "if": ONLY_AFTER_A_MERGE}
         assert stranger_problems({"on": both, "jobs": {"a": merged}}) == []
+        # When the CI ends, only with the four conditions of the CD (T-381).
+        ended = {"workflow_run": AFTER_THE_CI}
+        assert stranger_problems({"on": ended, "jobs": {"a": job}})
+        assert stranger_problems({"on": ended, "jobs": {"a": merged}})
+        passed = {**job, "if": ONLY_WHAT_THE_CI_PASSED}
+        assert stranger_problems({"on": ended, "jobs": {"a": passed}}) == []
+        assert stranger_problems({"on": ended, "jobs": {"a": passed, "b": job}})
     # A key given to the whole workflow reaches the jobs of a pull request too.
     shared = {"on": {"pull_request": None}, "env": key["steps"][0]["env"], "jobs": {"a": {}}}
     assert stranger_problems(shared)
+
+
+# ---------------------------------------------------------------- T-381 (D-104)
+
+
+def starts(condition: str, event: dict[str, Any], repository: str) -> bool:
+    """Whether a job whose `if` joins comparisons with && starts for this event."""
+
+    def value(word: str) -> Any:
+        if word.startswith("'"):
+            return word.strip("'")
+        if word == "github.repository":
+            return repository
+        found: Any = {"github": {"event": event}}
+        for key in word.split("."):
+            found = found[key]
+        return found
+
+    parts = [part.split(" == ") for part in condition.split(" && ")]
+    return all(value(left) == value(right) for left, right in parts)
+
+
+# T-381
+def test_t381_the_cd_delivers_only_what_the_ci_passed_on_main() -> None:
+    condition = _condition(load(CD_WORKFLOW)["jobs"]["publish"])
+    ours = "JuanGarridoGarcia/electricity-price-battery-mlops"
+    merged = {
+        "conclusion": "success", "event": "push", "head_branch": "main",
+        "head_repository": {"full_name": ours},
+    }  # fmt: skip
+    assert starts(condition, {"workflow_run": merged}, ours)
+    not_delivered: dict[str, dict[str, Any]] = {
+        "the CI failed": {"conclusion": "failure"},
+        "the CI was cancelled": {"conclusion": "cancelled"},
+        "a pull request": {"event": "pull_request", "head_branch": "main"},
+        "another branch": {"head_branch": "claude/x"},
+        "run by hand": {"event": "workflow_dispatch"},
+        "a stranger whose branch is also called main": {
+            "event": "pull_request", "head_repository": {"full_name": "stranger/fork"},
+        },
+        "a push to the main of a fork": {"head_repository": {"full_name": "stranger/fork"}},
+    }  # fmt: skip
+    for why, change in not_delivered.items():
+        assert not starts(condition, {"workflow_run": {**merged, **change}}, ours), why
+
+
+def commit_problems(cd: dict[str, Any], text: str) -> list[str]:
+    """The CD builds and names the commit the CI checked: in a workflow started by another
+    one, GITHUB_SHA and a plain checkout are the last commit of main."""
+    problems = []
+    if cd.get("env", {}).get("CHECKED") != CHECKED:
+        problems.append("CHECKED is not the commit the CI checked")
+    steps = cd["jobs"]["publish"]["steps"]
+    checkouts = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout")]
+    if not checkouts or any(
+        s.get("with", {}).get("ref") != "${{ env.CHECKED }}" for s in checkouts
+    ):
+        problems.append("it builds another commit")
+    if re.search(r"\$\{?GITHUB_SHA|github\.sha", text):
+        problems.append("it names another commit")
+    return problems
+
+
+# T-381
+def test_t381_the_cd_builds_exactly_the_commit_that_was_checked() -> None:
+    text = CD_WORKFLOW.read_text()
+    assert commit_problems(load(CD_WORKFLOW), text) == []
+    wrong = load(CD_WORKFLOW)
+    wrong["env"]["CHECKED"] = "${{ github.event.workflow_run.head_branch }}"
+    del wrong["jobs"]["publish"]["steps"][0]["with"]
+    assert commit_problems(wrong, text.replace('"$CHECKED"', '"$GITHUB_SHA"')) == [
+        "CHECKED is not the commit the CI checked",
+        "it builds another commit",
+        "it names another commit",
+    ]
+
+
+# T-381
+def test_t381_the_workflow_the_cd_waits_for_is_the_ci() -> None:
+    # `workflow_run` finds the other workflow by its name, and says nothing if there is none.
+    ci = load(CI_WORKFLOW)
+    assert [ci["name"]] == AFTER_THE_CI["workflows"]
+    assert triggers(ci)["push"] == {"branches": ["main"]}
+    assert {job["name"] for job in ci["jobs"].values()} == REQUIRED_JOBS
+
+
+# ---------------------------------------------------------------- T-382 (D-104)
+
+SITE_WORKFLOW = ROOT / ".github" / "workflows" / "site.yml"
+# Minutes of the day in Madrid with a publication near: the morning run and its relief, and
+# the evening run, which GitHub's spare cron may start two hours late (docs/daily.md).
+BUSY = [(9 * 60, 12 * 60), (16 * 60, 18 * 60)]
+
+
+def site_workflow_problems(workflow: dict[str, Any], makefile: str) -> list[str]:
+    problems = []
+    on = triggers(workflow)
+    if set(on) != {"schedule", "workflow_dispatch"}:
+        problems.append("it does not run only by the clock or by hand")
+    crons = [entry["cron"] for entry in on.get("schedule", [])]
+    if len(crons) != 1 or not re.fullmatch(r"\d+ \d+ \* \* \*", crons[0]):
+        return [*problems, "it does not run once a day"]
+    if crons[0].startswith("0 "):
+        problems.append("it runs at minute 0")
+    for day in (date(2027, 1, 15), date(2027, 7, 15)):
+        moment = slots.madrid(fires(crons[0], day)[0])
+        minute = moment.hour * 60 + moment.minute
+        if any(start <= minute <= end for start, end in BUSY):
+            problems.append(f"it runs at {moment:%H:%M}, near a publication")
+    text = yaml.safe_dump(workflow)
+    if "write" in text or "secrets" in text or "vars." in text:
+        problems.append("it has keys or can write")
+    runs = [str(s.get("run", "")) for s in workflow["jobs"]["website"]["steps"]]
+    retry = r"make test-site \|\| \{ sleep (\d+); make test-site; \}"
+    found = next((m for r in runs if (m := re.fullmatch(retry, r.strip()))), None)
+    if found is None or not 300 <= int(found[1]) <= 720:
+        problems.append("it does not look twice before the warning")
+    if "tests/network/test_live_site.py -m network" not in makefile:
+        problems.append("make test-site does not check the published site")
+    return problems
+
+
+# T-382
+def test_t382_the_website_workflow_looks_at_the_site_once_a_day() -> None:
+    makefile = (ROOT / "Makefile").read_text()
+    assert site_workflow_problems(load(SITE_WORKFLOW), makefile) == []
+    wrong = load(SITE_WORKFLOW)
+    triggers(wrong).update({"schedule": [{"cron": "0 15 * * *"}], "push": None})
+    wrong["jobs"]["website"]["permissions"] = {"issues": "write"}
+    wrong["jobs"]["website"]["steps"][-1]["run"] = "make test-site"
+    assert site_workflow_problems(wrong, "") == [
+        "it does not run only by the clock or by hand",
+        "it runs at minute 0",
+        "it runs at 16:00, near a publication",
+        "it runs at 17:00, near a publication",
+        "it has keys or can write",
+        "it does not look twice before the warning",
+        "make test-site does not check the published site",
+    ]
+    triggers(wrong)["schedule"] = [{"cron": "40 17 * * 1"}]
+    assert "it does not run once a day" in site_workflow_problems(wrong, makefile)

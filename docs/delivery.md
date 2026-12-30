@@ -1,15 +1,15 @@
 # Continuous delivery (step 5.3)
 
-Every merge into main publishes a checked image of the system, and the daily flow runs inside it: nothing is deployed by hand. Decisions D-082 (what is delivered) and D-083 (the names of a version); tests T-284 to T-289.
+Every merge into main publishes a checked image of the system, and the daily flow runs inside it: nothing is deployed by hand. Decisions D-082 (what is delivered), D-083 (the names of a version) and D-104 (a workflow of its own); tests T-284 to T-289 and T-381.
 
 ## 1. CI and CD
 
-- **CI** (continuous integration, step 1.3) answers "is this change right?": on every pull request, lint, types, the tests, gitleaks, the Terraform plan and the image built and tested, the smoke test included (T-286).
-- **CD** (continuous delivery) answers "what runs now?": after a merge, the job `publish (image)` of the same workflow turns the merged commit into the version the daily flow runs.
+- **CI** (continuous integration, step 1.3) answers "is this change right?": on every pull request, lint, types, the tests, gitleaks and the image built and tested, the smoke test included (T-286). The recipe of AWS is checked beside it, in `infra.yml`.
+- **CD** (continuous delivery) answers "what runs now?": after a merge, the workflow `cd.yml` turns the merged commit into the version the daily flow runs.
 
 ## 2. What happens after a merge
 
-The job `publish (image)` (`.github/workflows/ci.yml`) runs once the five other jobs have passed on main, one publication at a time:
+The job `publish (image)` (`.github/workflows/cd.yml`) starts when the CI ends, one publication at a time. GitHub gives a workflow that another one starts the permissions of `main`, whoever started the first, so the job goes on only if the CI passed, for a push, to `main`, of this repository; a stranger's pull request from a branch also called `main` delivers nothing (T-381). It checks out the commit the CI checked, not the last one of `main`. Then it:
 
 1. Names the version (`electricity-battery release tags`): `sha-b2b4df2` and `2026-12-22-b2b4df2`, the commit's date in Madrid and its first seven characters.
 2. Builds the image from the CI's cache and pushes it to GHCR as `ghcr.io/juangarridogarcia/electricity-price-battery-mlops:sha-<7>`, with the version, the commit and the commit's moment as labels and in its environment.

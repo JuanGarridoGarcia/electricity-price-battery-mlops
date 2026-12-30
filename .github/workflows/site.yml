@@ -1,0 +1,33 @@
+# The published website, looked at from outside once a day (D-104): its address, its age, its
+# weight and its numbers (T-360), and what its monitoring says (T-317). The daily flow writes
+# the site; this one only reads it, so it needs no key and can write nothing.
+
+name: Website
+
+on:
+  schedule:
+    # 18:40 in Madrid in winter and 19:40 in summer: long after both publications of the day
+    # (about 11:10 and 16:30), and not at minute 0, when GitHub delays runs most.
+    - cron: "40 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.15"
+
+jobs:
+  website:
+    name: website (the published pages)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      # A second look ten minutes later, before the warning: a short cut is not a broken site.
+      - run: make test-site || { sleep 600; make test-site; }

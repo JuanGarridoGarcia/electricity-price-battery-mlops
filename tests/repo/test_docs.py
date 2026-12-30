@@ -54,7 +54,7 @@ ERROR_FIELDS = ("Symptom", "Cause", "Fix", "Prevention")
 CORRECTION = re.compile(r"^- \*\*Correction \(\d{4}-\d{2}-\d{2}\)\*\*: \S")
 # Sources of D-012; each needs a line in the README's data section with a link.
 SOURCES = ("OMIE", "REE", "ESIOS", "MIBGAS", "ENTSO-E")
-CREDIT_RISK = "https://github.com/JuanGarridoGarcia/credit-risk-mlops"
+AUTHOR = "Juan Garrido García"
 
 HEADING = re.compile(r"^## ([DE]-\d{3})\. (.+)$", flags=re.MULTILINE)
 CARD = re.compile(
@@ -304,7 +304,10 @@ def link_problems(files: dict[str, str], exists: set[str]) -> list[str]:
     found: list[str] = []
     for path, text in files.items():
         folder = Path(path).parent
-        for target in re.findall(r"\]\(([^)\s]+)\)", _without_code(text)):
+        written = _without_code(text)
+        # Also the links and pictures written in HTML: almost all of the README's (D-104).
+        html = re.findall(r'<(?:a|img|source)\b[^>]*?\b(?:href|src|srcset)="([^"]+)"', written)
+        for target in re.findall(r"\]\(([^)\s]+)\)", written) + html:
             if re.match(r"^[a-z]+:", target):
                 continue
             file_part, _, anchor = target.partition("#")
@@ -329,25 +332,19 @@ def link_problems(files: dict[str, str], exists: set[str]) -> list[str]:
 
 
 def readme_problems(readme: str) -> list[str]:
+    """T-42: the first section says who made it, and the last one names every source with a
+    link. The words are in the text of the pictures (D-104)."""
     found: list[str] = []
-    sections = {
-        m[1].strip(): m[2]
-        for m in re.finditer(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", readme, re.M | re.S)
-    }
-    if not sections.get("Authorship", "").strip():
-        found.append("no Authorship section")
-    data = next((body for title, body in sections.items() if title.startswith("Data")), None)
-    if data is None:
-        found.append("no Data section")
-    else:
-        for source in SOURCES:
-            if not any(
-                re.search(rf"\b{re.escape(source)}\b", line) and "](http" in line
-                for line in data.splitlines()
-            ):
-                found.append(f"the Data section has no line with {source} and a link")
-    if CREDIT_RISK not in readme:
-        found.append("no link to credit-risk-mlops")
+    first = re.search(r'<a id="([^"]+)"></a>(.*?)(?=<a id=|\Z)', readme, re.S)
+    if first is None or first[1] != "author" or AUTHOR not in first[2]:
+        found.append("the first section does not say who made it")
+    data = readme.partition("docs/images/data.png")[2]
+    if not data:
+        found.append("no section with the data")
+    linked = re.findall(r'<a href="https://[^"]+"><img [^>]*alt="([^"]+)"', data)
+    for source in SOURCES if data else ():
+        if not any(re.search(rf"(?<![\w-]){re.escape(source)}(?![\w-])", alt) for alt in linked):
+            found.append(f"no picture with {source} and a link")
     return found
 
 
@@ -585,22 +582,37 @@ def test_link_check_finds_broken_links() -> None:
         "docs/decisions.md": GOOD_LOG + "\nBack to the [README](../README.md#start).\n",
     }
     assert link_problems(fixed, exists) == []
+    # Written in HTML: a link, a picture and its phone version.
+    html = (
+        '<a id="top"></a><a href="#top"><picture><source media="x" srcset="docs/b-phone.png">'
+        '<img alt="B" src="docs/b.png"></picture></a><a href="docs/c.md">C</a>'
+        '<img src="https://example.org/badge.svg">'
+    )
+    assert len(link_problems({"README.md": html}, exists)) == 3
+    pictures = {"docs/b.png", "docs/b-phone.png", "docs/c.md"}
+    assert link_problems({"README.md": html}, exists | pictures) == []
+    assert len(link_problems({"README.md": '<a href="#end">x</a>'}, exists)) == 1
 
 
 # T-42
-def test_readme_has_authorship_sources_and_the_earlier_project() -> None:
+def test_readme_has_its_author_and_its_sources() -> None:
     assert readme_problems(README.read_text()) == []
 
 
 def test_readme_check_finds_missing_parts() -> None:
     good = (
-        "## Authorship\n\nJuan.\n\n## Data sources\n\n"
-        + "".join(f"- {s}: [terms](https://example.org/{s})\n" for s in SOURCES)
-        + f"\nEarlier project: [credit-risk-mlops]({CREDIT_RISK}).\n"
+        f'<a id="author"></a>\n<img alt="{AUTHOR}">\n<a id="more"></a>\n'
+        '<img src="docs/images/data.png">\n'
+        + "".join(
+            f'<a href="https://example.org/{s}"><img src="{s}.png" alt="{s}, prices"></a>\n'
+            for s in SOURCES
+        )
     )
     assert readme_problems(good) == []
-    assert readme_problems(good.replace("## Authorship\n\nJuan.\n\n", ""))
-    assert readme_problems(
-        good.replace("- MIBGAS: [terms](https://example.org/MIBGAS)\n", "- MIBGAS\n")
-    )
-    assert readme_problems(good.replace(CREDIT_RISK, "https://example.org"))
+    assert readme_problems(good.replace(AUTHOR, "Someone"))
+    assert readme_problems(good.replace('<a id="author"></a>', '<a id="day"></a>'))
+    assert readme_problems(good.replace("data.png", "other.png")) == ["no section with the data"]
+    unlinked = good.replace('<a href="https://example.org/MIBGAS">', "<a>")
+    assert readme_problems(unlinked) == ["no picture with MIBGAS and a link"]
+    # ENTSO-E does not count as a line about another source.
+    assert readme_problems(good.replace('alt="REE, prices"', 'alt="FREE, prices"'))

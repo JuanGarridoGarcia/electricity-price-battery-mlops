@@ -1,106 +1,134 @@
-# electricity-price-battery-mlops
+<a href="https://juangarridogarcia.github.io/electricity-price-battery-mlops/"><picture><source media="(max-width: 600px)" srcset="docs/images/cover-phone.png"><img src="docs/images/cover.png" alt="Electricity Price and Battery, by Juan Garrido García. A battery that trades electricity on its own. Every morning it bets on tomorrow's 96 prices. In Spain electricity changes price every quarter of an hour. This system downloads the data, forecasts the 96 prices of the next day and decides when a battery should buy and when it should sell. It is judged by the euros it earns, not by the size of its error. Built with Python, PyTorch, LightGBM, MLflow, Docker, GitHub Actions, Terraform and AWS."></picture></a>
 
-[![CI](https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/ci.yml)
+<p align="center">
+<a href="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/ci.yml"><img src="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<a href="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/cd.yml"><img src="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/cd.yml/badge.svg?branch=main" alt="CD"></a>
+<a href="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/infra.yml"><img src="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/infra.yml/badge.svg?branch=main" alt="Infrastructure"></a>
+<a href="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/daily.yml"><img src="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/daily.yml/badge.svg?branch=main" alt="Daily flow"></a>
+<a href="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/site.yml"><img src="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/site.yml/badge.svg?branch=main" alt="Website"></a>
+<a href="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/security.yml"><img src="https://github.com/JuanGarridoGarcia/electricity-price-battery-mlops/actions/workflows/security.yml/badge.svg?branch=main" alt="Security"></a>
+</p>
 
-Forecast the Spanish day-ahead electricity price and decide with a battery, measuring the result in euros.
+<p align="center">
+<a href="https://juangarridogarcia.github.io/electricity-price-battery-mlops/"><img src="docs/images/button-site.png" height="46" alt="Open the website"></a>&nbsp;
+<a href="https://juangarridogarcia.github.io/electricity-price-battery-mlops/beat-the-model.html"><img src="docs/images/button-game.png" height="46" alt="Beat the model"></a>&nbsp;
+<a href="https://www.linkedin.com/in/juan-garrido-garc%C3%ADa-phd/"><img src="docs/images/button-contact.png" height="46" alt="Contact me"></a>
+</p>
 
-Every day, before the day-ahead auction, the system forecasts the 96 fifteen-minute prices of the next day with their uncertainty and, with that forecast, decides when a battery charges and discharges. Value is not measured by forecast error but by the euros the battery earns against simple strategies and against the maximum possible with perfect foresight.
+<p align="center">
+<a href="#today"><img src="docs/images/button-today.png" height="40" alt="Live today"></a>&nbsp;
+<a href="#system"><img src="docs/images/button-system.png" height="40" alt="Architecture"></a>&nbsp;
+<a href="#result"><img src="docs/images/button-result.png" height="40" alt="Results"></a>&nbsp;
+<a href="#try"><img src="docs/images/button-try.png" height="40" alt="Try it"></a>&nbsp;
+<a href="#more"><img src="docs/images/button-more.png" height="40" alt="Documents"></a>
+</p>
 
+<a id="author"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/author-phone.png"><img src="docs/images/author.png" alt="1. I made the decisions. I orchestrated the AI agents that wrote the code. Nothing taken on trust. I decide: every design choice, every test and every merge. AI agents build: they write the code, under review at every step. Tests guard: if a single one fails, nothing gets through. Juan Garrido García, Data Scientist, PhD."></picture>
+
+<a id="today"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/today-phone.png"><img src="docs/images/today.png" alt="2. What it is doing today, live. Every morning it makes its bet, and every afternoon it finds out what it earned. This panel draws itself again after every run."></picture>
+
+<a href="https://juangarridogarcia.github.io/electricity-price-battery-mlops/day-by-day.html"><picture><source media="(max-width: 600px)" srcset="https://juangarridogarcia.github.io/electricity-price-battery-mlops/assets/today-phone.svg"><img src="https://juangarridogarcia.github.io/electricity-price-battery-mlops/assets/today.svg" alt="What it is doing today: the battery's plan for tomorrow, over the forecast prices, and the last five days, with what each one earned and its share of the maximum."></picture></a>
+<a href="https://juangarridogarcia.github.io/electricity-price-battery-mlops/day-by-day.html"><picture><source media="(max-width: 600px)" srcset="docs/images/row-diary-phone.png"><img src="docs/images/row-diary.png" alt="Every day since the first one, good or bad, stays in the diary."></picture></a>
+
+<a id="day"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/day-phone.png"><img src="docs/images/day.png" alt="3. From the data to the money, every day, on its own. 09:35, the data arrive. 11:00, three models forecast. Before 12:00, the battery gets its plan. 16:05, the plan is paid. Right after, challengers compete."></picture>
+
+<a href="https://juangarridogarcia.github.io/electricity-price-battery-mlops/how-it-works.html"><picture><source media="(max-width: 600px)" srcset="docs/images/row-steps-phone.png"><img src="docs/images/row-steps.png" alt="See every step, without a line of code."></picture></a>
+
+<a id="system"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/system-phone.png"><img src="docs/images/system.png" alt="4. What is behind it, piece by piece. Public data from OMIE, REE and MIBGAS enter the morning run on GitHub Actions: check, prepare, forecast, measure the doubt and decide. GitHub Pages shows the result. AWS, written in Terraform, starts each run and keeps the data. Every evening the system pays the plan, watches itself and trains again. Every change is tested and published as an image."></picture>
+
+<a id="result"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/result-phone.png"><img src="docs/images/result.png" alt="5. It earned 94% of all there was to earn. Euros a day on the test year. The maximum, knowing every price: 216.59. This system: 203.60, 94%. The best simple rule: 195.04, 90%. The same hours every day: 188.35, 87%. 8.56 € a day more than the best simple rule, with a 95% interval of 5.85 to 11.28."></picture>
+
+<picture><source media="(max-width: 600px)" srcset="docs/images/models-phone.png"><img src="docs/images/models.png" alt="Does the smallest error win? Not for a battery. LightGBM alone misses by less than this system, 14.52 against 15.14 €/MWh, and earns 5.18 € a day less."></picture>
+
+<details>
+<summary>The exact numbers, model by model</summary>
+<br>
+
+| Forecast | Average error (€/MWh) | Euros a day | Worst day | Prices inside its 80% range |
+|---|---|---|---|---|
+| Linear model (LEAR) | 17.08 | 202.93 € | -55.12 € | 73.5% |
+| Decision trees (LightGBM) | **14.52** | 198.42 € | -46.26 € | 58.0% |
+| Neural network (PyTorch) | 16.99 | 199.76 € | -48.99 € | 76.6% |
+| **Their mean, the one it uses** | 15.14 | **203.60 €** | **-39.90 €** | **78.8%** |
+
+December 2025 to November 2026, a year that no model had seen. The rules were frozen before looking and the test was run once ([promotion.md](docs/promotion.md)).
+
+</details>
+
+<a id="alone"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/alone-phone.png"><img src="docs/images/alone.png" alt="6. It runs without me, every day of the year. Models get old, sources fail and servers cost money. The system deals with the three on its own, and tells me when something needs a look."></picture>
+
+<a href="docs/daily.md"><picture><source media="(max-width: 600px)" srcset="docs/images/row-plans-phone.png"><img src="docs/images/row-plans.png" alt="If something fails, there is a plan B, and a plan C."></picture></a>
+<a href="docs/monitoring.md"><picture><source media="(max-width: 600px)" srcset="docs/images/row-watch-phone.png"><img src="docs/images/row-watch.png" alt="It watches itself: every evening it measures its error, its range and its inputs."></picture></a>
+<a href="docs/retraining.md"><picture><source media="(max-width: 600px)" srcset="docs/images/row-train-phone.png"><img src="docs/images/row-train.png" alt="It trains itself: a new model replaces the old one only if it passes every check."></picture></a>
+<a href="docs/delivery.md"><picture><source media="(max-width: 600px)" srcset="docs/images/row-deliver-phone.png"><img src="docs/images/row-deliver.png" alt="It delivers itself: what passes the tests is published as a Docker image."></picture></a>
+<a href="docs/aws.md"><picture><source media="(max-width: 600px)" srcset="docs/images/row-cost-phone.png"><img src="docs/images/row-cost.png" alt="It costs next to nothing: no server is ever left on."></picture></a>
+
+<a id="limits"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/limits-phone.png"><img src="docs/images/limits.png" alt="7. What it does not prove, to be fair. No real money: the prices are real, the battery is simulated. Few days live: the evidence is the test year. The network improves the error and the range, but its gain in euros cannot be told from chance."></picture>
+
+<a id="try"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/try-phone.png"><img src="docs/images/try.png" alt="8. Try it yourself, with nothing to install. Ask it for tomorrow's plan: the numbers of the website are open, as JSON."></picture>
+
+```bash
+curl https://juangarridogarcia.github.io/electricity-price-battery-mlops/api/v1/latest.json
 ```
- public data  --->  forecast of tomorrow's       --->  battery plan  --->  euros with the
- (before            96 prices, with uncertainty        for tomorrow        actual prices
-  11:00)
-```
 
-## Status
+### <picture><source media="(max-width: 600px)" srcset="docs/images/run-phone.png"><img src="docs/images/run.png" alt="Run the code on your own computer. You need uv and make."></picture>
 
-Work in progress. Phases F0 (framing), F1 (foundations), F2 (data), F3 (forecasting: backtest, classical models, a neural network, calibration, model tests and the [registry](docs/registry.md)) and F4 (decision: the battery optimiser, baseline strategies, every forecast in euros and the promotion rules, with the first champion measured once on the test period at 94.0 % of perfect foresight) are done. Phase F5 (production) is done: the [daily flow](docs/daily.md) runs on GitHub Actions with its state in a private S3 bucket, started by a clock in AWS, and passed its week of acceptance live (23 to 29 December 2026, an official plan in time every day and no run by hand). Step 5.2 publishes what it does on a [public page](https://juangarridogarcia.github.io/electricity-price-battery-mlops/) with a read-only JSON API ([docs/public_page.md](docs/public_page.md)); with step 5.3 every merge publishes a checked image that the daily flow runs ([docs/delivery.md](docs/delivery.md)). Phase F6 (monitoring) is done: each evening the live days are scored against the simple strategies and the model's inputs are watched for drift, an issue warns when the model or its band stops being as good as usual, and a [public page](https://juangarridogarcia.github.io/electricity-price-battery-mlops/monitoring.html) shows it ([docs/monitoring.md](docs/monitoring.md)). The models train again every week on their own, and a new version enters only if it passes its gates ([docs/retraining.md](docs/retraining.md)). Phase F7 (AWS at minimum cost) is in progress: what AWS keeps and costs, a closed list of services, and one command that creates everything and another that destroys it ([docs/aws.md](docs/aws.md)). Step by step status in the [tracking sheet](docs/technical.md#1-tracking-sheet).
-
-| Document | Content |
-|---|---|
-| [docs/technical.md](docs/technical.md) | The manual: tracking sheet and what was built in each step |
-| [docs/problem.md](docs/problem.md) | The problem, assumptions, metrics and baselines |
-| [docs/battery.md](docs/battery.md) | The reference battery, how euros are computed, the daily optimiser and cases calculated by hand |
-| [docs/strategies.md](docs/strategies.md) | The decision strategies (fixed rule, naive, 7-day mean, perfect foresight) and their euros |
-| [docs/euros.md](docs/euros.md) | Every forecast in euros: capture of the ceiling, paired comparisons, segments, MAE against euros (step 4.3) |
-| [docs/uncertainty.md](docs/uncertainty.md) | Deciding with the scenarios: the mean and the CVaR against the point forecast, in euros (step 4.4) |
-| [docs/promotion.md](docs/promotion.md) | The promotion rule in euros, the first champion and its one run on the test period (step 4.5) |
-| [docs/daily.md](docs/daily.md) | The daily flow: schedule, state, failures, alerts and how to start it (step 5.1) |
-| [docs/public_page.md](docs/public_page.md) | The public page and its JSON API: content, fields, how it is built and published (step 5.2) |
-| [docs/delivery.md](docs/delivery.md) | Continuous delivery: the published image, its versions, Trivy and the smoke test, and how to go back (step 5.3) |
-| [docs/monitoring.md](docs/monitoring.md) | Monitoring: the scores of the live days, what is normal, the drift of the inputs, the health of the flow and what warns (steps 6.1 and 6.2) |
-| [docs/retraining.md](docs/retraining.md) | Calibrating and training again: the calendar, the cycle of a version, why a warning trains nothing, and what was measured (step 6.3) |
-| [docs/france.md](docs/france.md) | France as an input: what is known before the plans, how it was measured in euros inside the champion, and why it stays out (D-097) |
-| [docs/aws.md](docs/aws.md) | AWS: what runs where, every resource, the money leaks and what stops them, the cost a month (step 7.1) |
-| [docs/data_audit.md](docs/data_audit.md) | Data sources, terms of use, when each value is known, quality checks and market regimes |
-| [docs/decisions.md](docs/decisions.md) | Every design decision and why |
-| [docs/errors.md](docs/errors.md) | Every error found and how it was resolved |
-| [docs/tests.md](docs/tests.md) | Test catalogue |
-| [analysis/f0/](analysis/f0/) | Exploration with real prices backing the first decisions; the data audit scripts and notebook are in `analysis/f0/audit/` |
-
-## Getting started
-
-You need [uv](https://docs.astral.sh/uv/) and `make`; uv installs Python 3.14 by itself.
-
-```
-make install   # environment from uv.lock (PyTorch CPU), git hooks, and .env from .env.example
-make check     # lint (ruff, formatting, mypy, lock in sync), tests and both coverage floors (D-049)
+```bash
+make install   # Python 3.14 and every library
+make check     # every check a change must pass
 make help      # every command
 ```
 
-Data (needs `ESIOS_API_TOKEN` for ESIOS; the data stays in `data/`, outside git):
+<details>
+<summary>With real data, from the download to a backtest</summary>
+<br>
 
-```
-make backfill FROM=2014-01-01 TO=2026-12-06   # the whole history, about an hour the first time
-make ingest DATE=2026-12-06                   # one day, every source (same code as the backfill)
-make validate FROM=2014-01-01 TO=2026-12-06   # check a range against the rules (seconds)
-make clean-data                               # clean table with knowledge times and data version
-make inputs DATE=2026-12-07                   # what the 11:00 plan may use, as known at 11:00
-make features FROM=2019-01-01 TO=2026-12-06   # feature table, both plans (step 2.4)
-make exploration                              # run the step 2.5 notebook on DATA_DIR
-make backtest RECIPE=naive_daily PERIOD=validation   # replay a recipe day by day (step 3.1)
-make mlflow-ui                                       # compare the logged runs (step 3.2)
-make compare RECIPE=lear_1092                        # better than the naive by more than noise? (step 3.3)
-make combine NAME=combination_classics MEMBERS="lear_ensemble lightgbm_from_2023" PLAN=official  # mean of runs (step 3.4)
-make calibrate RECIPE=combination_with_mlp PLAN=official   # honest ranges and 100 scenarios a day (step 3.5)
-make model-check PLAN=official   # model tests by segment of the candidate (step 3.6)
-make registry ARGS="status"      # champion, challenger and last moves of each plan (step 3.7)
-make raw                                      # rebuild the tables from the downloaded files
+It needs a free token of REE's API in `.env` (`ESIOS_API_TOKEN`).
+
+```bash
+make backfill FROM=2014-01-01 TO=2026-12-06          # the whole history, about an hour
+make clean-data                                      # the clean table
+make features FROM=2019-01-01 TO=2026-12-06          # what each plan could know
+make backtest RECIPE=lear_1092 PERIOD=validation     # replay a model day by day
+make mlflow-ui                                       # compare the runs
 ```
 
-With Docker: `make up` builds the image and checks the data store in a container, `make test-integration` runs the tests that need Docker, `make down` stops everything. Behind a TLS-inspecting proxy, pass its certificate to the build through `DOCKER_BUILD_FLAGS` (see the `Makefile`).
+</details>
 
-| Folder | Content |
-|---|---|
-| `src/electricity_battery/` | The package (system code) |
-| `tests/` | Tests, catalogued in [docs/tests.md](docs/tests.md) |
-| `config/` | Configuration, never secrets |
-| `data/` | The data store (Parquet files), never committed |
-| `docs/` | Decisions, errors, tests and the design documents |
-| `infra/` | The recipe of AWS (Terraform) and the scripts that create, check and destroy it ([docs/aws.md](docs/aws.md)) |
-| `analysis/` | The evidence behind the decisions, by phase, notebooks included: the [data audit](analysis/f0/audit/data_audit.ipynb) and the [exploration of prices](analysis/f2/exploration.ipynb). `analysis/f0/` is kept as it was run (outside lint and type checks) |
+<a id="more"></a>
 
-Tokens (ESIOS, ENTSO-E) go in `.env`, which git ignores, or in the secrets of the environment; never in the repository.
+### <picture><source media="(max-width: 600px)" srcset="docs/images/more-phone.png"><img src="docs/images/more.png" alt="9. Read more, everything is written down."></picture>
 
-## Authorship
+<a href="docs/decisions.md"><img src="docs/images/tile-decisions.png" width="410" alt="Decisions, each with the options I turned down"></a>
+<a href="docs/errors.md"><img src="docs/images/tile-errors.png" width="410" alt="Errors, their cause and what stops them now"></a>
+<a href="docs/tests.md"><img src="docs/images/tile-tests.png" width="410" alt="Tests, what each one proves"></a>
+<a href="docs/technical.md"><img src="docs/images/tile-manual.png" width="410" alt="The manual, what was built, step by step"></a>
+<a href="docs/battery.md"><img src="docs/images/tile-battery.png" width="410" alt="The battery, its rules and how euros are counted"></a>
+<a href="docs/backtest.md"><img src="docs/images/tile-models.png" width="410" alt="The models, how they were chosen and compared"></a>
+<a href="docs/promotion.md"><img src="docs/images/tile-year.png" width="410" alt="The test year, the only time the result was measured"></a>
+<a href="docs/data_audit.md"><img src="docs/images/tile-data.png" width="410" alt="The data, where they come from and when they are known"></a>
 
-I am Juan Garrido García, and the design and the decisions of this project are mine; each decision is recorded with its alternatives in [docs/decisions.md](docs/decisions.md). The implementation was done with AI agents, which propose and write the code and documents for my review.
+### <picture><source media="(max-width: 600px)" srcset="docs/images/data-phone.png"><img src="docs/images/data.png" alt="Where the data come from, all public. No data is kept in the repository."></picture>
 
-This is the second project of a pair. The first, [credit-risk-mlops](https://github.com/JuanGarridoGarcia/credit-risk-mlops), predicts credit risk and decides which loans to buy; its foundations (tooling, Docker, CI) were reused here after a line-by-line review ([D-017](docs/decisions.md#d-017)).
+<a href="https://www.omie.es/es/aviso-legal"><img src="docs/images/source-omie.png" width="410" alt="OMIE, market prices: free use citing it"></a>
+<a href="https://www.ree.es/es/aviso-legal"><img src="docs/images/source-ree.png" width="410" alt="REE (ESIOS), demand, wind and sun: non-commercial use citing it, without redistribution"></a>
+<a href="https://www.mibgas.es/"><img src="docs/images/source-mibgas.png" width="410" alt="MIBGAS, gas price: free use citing it"></a>
+<a href="https://transparency.entsoe.eu/"><img src="docs/images/source-entsoe.png" width="410" alt="ENTSO-E, prices of France, measured but not used: open data"></a>
 
-## Data
-
-Sources chosen in [D-012](docs/decisions.md#d-012); terms checked on 4 December 2026 ([data audit](docs/data_audit.md#1-inventory-of-sources)).
-
-| Source | What | Terms of use |
-|---|---|---|
-| OMIE (Operador del Mercado Ibérico de Energía) | Day-ahead prices, public daily files | [Legal notice](https://www.omie.es/es/aviso-legal): free use citing OMIE, content unaltered |
-| REE (Red Eléctrica), ESIOS API | Day-ahead forecasts of demand, wind and solar, and a copy of the prices | [Legal notice](https://www.ree.es/es/aviso-legal): non-commercial and academic use citing REE and the date of the last update; no redistribution |
-| MIBGAS | Iberian gas price, public yearly files | [Website](https://www.mibgas.es/): the disclaimer sheet of its yearly files says public and free information may be used freely if its original content is respected; cited as the source |
-| ENTSO-E Transparency Platform | France: price, demand, generation and the capacity of the border with Spain ([D-076](docs/decisions.md#d-076)) | [Website](https://transparency.entsoe.eu/): ENTSO-E announced in 2019 that TSOs publish there under an open-data licence; cited as the source, no data in the repository |
-
-Source: OMIE, REE (ESIOS), MIBGAS and ENTSO-E; every derived figure states the date of the data it uses. Data is not included in the repository: REE does not allow redistributing it, and the code downloads it again (test T-14).
-
-## License
-
-Code under the MIT license. Data from each source has its own terms of use.
+<p align="center"><sub>Sources: OMIE, REE (ESIOS), MIBGAS and ENTSO-E. Code under the MIT license. A personal project, not investment advice.</sub></p>
