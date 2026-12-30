@@ -119,6 +119,7 @@ Rules (tests T-36 to T-38):
 | [D-103](#d-103) | 2026-12-30 | 8.2 | The public site has five pages, its own fonts and image, and reads a day only when asked | Active |
 | [D-104](#d-104) | 2026-12-30 | 8.2 | The README is made of pictures drawn from the site, and each part of the delivery has its own workflow | Active |
 | [D-105](#d-105) | 2026-12-30 | 8.2 | Each page of the public site tells the browser to run and ask for only its own files | Active |
+| [D-106](#d-106) | 2026-12-30 | 8.1 | The project takes any later uv; the CI, the image and the scripts keep one pinned version | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1293,3 +1294,14 @@ Date: 2026-12-30 · Step: 8.2 · Status: Active
 - **Alternatives**: leave it as it was (nothing to maintain, and the risk is low, but a single barrier), or send the rule as a header of the server, which can also forbid other sites from showing the page inside theirs (GitHub Pages does not let a project send its own headers, and changing the host would undo D-102).
 - **Why**: I chose the second barrier because it costs nothing and changes nothing for the visitor: before writing it, it was tried on the published site, where the pages, the diary and the game worked the same and a script added on purpose was blocked.
 - **Consequences**: a video, a counter of visits or anything else from another site will need a change of the rule, which is then a decision and not an accident. Styles written inside the page are allowed, because the drawings carry their positions there; a style cannot run anything. The rule does not stop another site from showing a page inside its own, which here has nothing to gain: there is no session to use and no button that does anything outside the page.
+
+<a id="d-106"></a>
+## D-106. The project takes any later uv; the CI, the image and the scripts keep one pinned version
+
+Date: 2026-12-30 · Step: 8.1 · Status: Active
+
+- **Context**: D-023 closed the range of uv that the project takes (`>=0.13.12,<0.14`), so that the image, the CI and my machine used the same series. When uv 0.14 came out, nobody from outside could install the project any more (E-106).
+- **Decision**: `required-version` has no upper limit. The version that builds the image and runs the CI and the scripts of `infra/` is still one, pinned, the same everywhere. This corrects D-023 only in what is asked of the machines of others.
+- **Alternatives**: move everything to 0.14 and keep the limit (everyone has exactly the version that is checked, but it breaks again with 0.15 and asks for care after the project is closed).
+- **Why**: I chose the one that needs no maintenance. What is delivered is still built and checked with one known version, and what is installed is fixed by `uv.lock`, not by uv. It was tried with uv 0.14.0: it installs the project and accepts the lock file as it is.
+- **Consequences**: a future uv may bring a change that the project does not support; whoever finds it can install the pinned version. Dependabot, which uses the latest uv, can read the project again.

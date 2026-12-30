@@ -91,7 +91,7 @@ curl https://juangarridogarcia.github.io/electricity-price-battery-mlops/api/v1/
 
 ```bash
 make install   # Python 3.14 and every library
-make check     # every check a change must pass
+make check     # every check a change must pass, about 15 minutes (Chrome needed)
 make help      # every command
 ```
 
@@ -99,10 +99,11 @@ make help      # every command
 <summary>With real data, from the download to a backtest</summary>
 <br>
 
-It needs a free token of REE's API in `.env` (`ESIOS_API_TOKEN`).
+It needs a free token of REE's API (`ESIOS_API_TOKEN`), written in the file `.env` that `make install` creates. REE sends it by email: ask for it at `consultasios@ree.es`.
 
 ```bash
-make backfill FROM=2014-01-01 TO=2026-12-06          # the whole history, about an hour
+# the whole history, about an hour
+make backfill FROM=2014-01-01 TO=2026-12-06 SOURCE="omie esios mibgas"
 make clean-data                                      # the clean table
 make features FROM=2019-01-01 TO=2026-12-06          # what each plan could know
 make backtest RECIPE=lear_1092 PERIOD=validation     # replay a model day by day
