@@ -430,8 +430,8 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 ### Step 8.1 End to end and reproducibility
 
 - On 30 December 2026 the README was followed on an empty folder, with an empty cache and nothing but what it says: installation, every check, the download of the history and the backtest of its example.
-- **The result is the published one.** From the original files that the project keeps, the clean table gets the same version label (`data-2026-12-07-c6a90843`), and `lear_1092` on validation the figures of [backtest.md](backtest.md): MAE 14.13 and RMSE 18.76 €/MWh with the official plan, 16.98 and 22.93 with the fallback plan. The prices of OMIE, downloaded again from 2018, are the same ones to the last decimal.
-- **It took** 15 minutes for every check, about an hour for the download and half an hour for the backtest, on 4 processors.
+- **The result is the published one.** From the original files that the project keeps, the clean table gets the same version label (`data-2026-12-07-c6a90843`), and `lear_1092` on validation the figures of [backtest.md](backtest.md): MAE 14.13 and RMSE 18.76 €/MWh with the official plan, 16.98 and 22.93 with the fallback plan. Built from a new download instead of those files, the clean table has the same 645,343 rows up to 6 December 2026, with the same values and the same times.
+- **It took** 15 minutes for every check, about an hour for the download, with two years of REE asked for again because its website had refused them, and half an hour for the backtest, on 4 processors.
 - Errors: E-106 (with the latest uv nobody could install the project; D-106 lifts the limit) and E-107 (the commands asked for keys in a way the README did not say).
 - The playbook also asked for a test from the download to the euros with recorded data and for a guide of reproduction. The first is T-239 (a whole day of the flow, from the download to the euros), with T-272 up to the page; the second is section 8 of the README.
 - Tests T-387 and T-388 (approved on 30 December 2026), with T-43 changed.

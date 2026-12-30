@@ -110,6 +110,8 @@ make backtest RECIPE=lear_1092 PERIOD=validation     # replay a model day by day
 make mlflow-ui                                       # compare the runs
 ```
 
+REE's website refuses some requests, more often from a cloud machine. The download tries again on its own and names at the end the years that are missing; the same command with those dates and `SOURCE=esios` completes them.
+
 </details>
 
 <a id="more"></a>

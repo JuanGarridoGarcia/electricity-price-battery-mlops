@@ -37,7 +37,8 @@ def test_t387_the_key_written_in_the_env_file_reaches_the_command(tmp_path: Path
     )
     program.chmod(0o755)
     # VIRTUAL_ENV would put the real program before the stand-in.
-    leave = {"MAKEFLAGS", "VIRTUAL_ENV"}
+    # MAKELEVEL, set inside `make check`, would add lines of make to the output.
+    leave = {"MAKEFLAGS", "MAKELEVEL", "VIRTUAL_ENV"}
     clean = {k: v for k, v in os.environ.items() if not KEY.fullmatch(k) and k not in leave}
     clean["PATH"] = f"{program.parent}:{clean['PATH']}"
 
