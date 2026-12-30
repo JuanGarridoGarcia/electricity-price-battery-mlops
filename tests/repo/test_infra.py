@@ -145,7 +145,7 @@ def test_t270_the_clock_fires_inside_the_slots_of_the_flow() -> None:
 # T-270
 def test_t270_the_token_never_passes_through_terraform() -> None:
     text = "\n".join(path.read_text() for path in sorted(BOOTSTRAP.glob("*.tf")))
-    assert "aws_ssm_parameter" not in text  # the parameter and its value are Juan's
+    assert "aws_ssm_parameter" not in text  # the parameter and its value are set by hand
     assert "github_pat_" not in text
     assert not re.search(r"variable\s+\"[^\"]*token", text)
     test = (BOOTSTRAP / "tests" / "clock.tftest.hcl").read_text()

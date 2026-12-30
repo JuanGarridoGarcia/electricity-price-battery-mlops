@@ -29,7 +29,7 @@ import polars as pl
 from electricity_battery.backtest import probabilistic
 
 PAIRS: tuple[tuple[float, float], ...] = ((0.05, 0.95), (0.10, 0.90), (0.25, 0.75))
-WINDOWS = (56, 182)  # D-054 and D-055, with Juan's reservation: both are measured
+WINDOWS = (56, 182)  # D-054 and D-055, with a reservation: both are measured
 MIN_DAYS = 28
 METHOD = (
     "split conformal recalibration of each central interval (5-95, 10-90, 25-75), one "

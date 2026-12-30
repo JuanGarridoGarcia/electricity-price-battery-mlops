@@ -4,7 +4,7 @@
 # time, starts a small Lambda function at the hours of the slots; the function asks GitHub to
 # run the daily workflow (`workflow_dispatch`, which starts within seconds) and, each Monday,
 # keeps the workflow enabled. The function reads a fine-grained GitHub token (Actions only,
-# this repository only) from SSM Parameter Store. Juan puts the token there by hand
+# this repository only) from SSM Parameter Store. The token is put there by hand
 # (docs/daily.md): its value never passes through Terraform, so it is not in the state.
 
 locals {
@@ -98,7 +98,7 @@ resource "aws_lambda_function" "clock" {
 }
 
 # The scheduler starts the function without waiting for it: Lambda tries a failed run again
-# (twice, within the same 20 minutes) and the alarm below tells Juan.
+# (twice, within the same 20 minutes) and the alarm below sends an email.
 resource "aws_lambda_function_event_invoke_config" "clock" {
   function_name                = aws_lambda_function.clock.function_name
   maximum_retry_attempts       = 2

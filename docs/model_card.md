@@ -1,6 +1,6 @@
 # Model card: day-ahead price forecast of Spain
 
-Playbook step 3.6, 9 December 2026. The candidate forecast before phase 4: the mean of three models, calibrated, with scenarios of whole days. It is a candidate, not the chosen model: the choice is made in euros in phase 4 (step 4.5), with the test period used once at the end. Decisions (D-xxx) are in [decisions.md](decisions.md), results in [backtest.md](backtest.md).
+Playbook step 3.6, 9 December 2026; choice and euros updated on 30 December 2026. The candidate forecast of phase 3, champion since step 4.5: the mean of three models, calibrated, with scenarios of whole days. It was chosen in euros on validation ([D-069](decisions.md#d-069)), and the test period was used once, at the end ([promotion.md](promotion.md)). Decisions (D-xxx) are in [decisions.md](decisions.md), results in [backtest.md](backtest.md).
 
 ## Intended use
 
@@ -16,7 +16,7 @@ Playbook step 3.6, 9 December 2026. The candidate forecast before phase 4: the m
 - **Members of the official plan** (D-053): `lear_ensemble` (LEAR, 4 windows), `lightgbm_from_2023` (quantile LightGBM, from 2023) and `mlp_lear_inputs_from_2019` (the network with LEAR's inputs, from 2019).
 - **Members of the fallback plan**: `lear_from_2023`, `lightgbm_from_2019_weighted` and `mlp_extended_from_2019`.
 - **Combination and calibration**: the plain mean of the members' quantiles (`combination_with_mlp`), then conformal recalibration on the last 56 or 182 days (D-054), then the empirical-copula scenarios (D-055).
-- **Periods** (D-039): chosen on validation (1 December 2024 to 30 November 2025); the test period (1 December 2025 to 30 November 2026) is locked and has not been used.
+- **Periods** (D-039): chosen on validation (1 December 2024 to 30 November 2025); the test period (1 December 2025 to 30 November 2026) was locked while the model was chosen and was used once, in step 4.5.
 
 ## Metrics by segment
 
@@ -33,7 +33,7 @@ For reference, the naive daily forecast has an MAE of 20.29 over the whole perio
 
 ## Euros
 
-Pending phase 4: the battery's euros with this forecast, against the naive strategies and perfect foresight, are what will choose the model (step 4.5). A forecast that is better in EUR/MWh is not always better in euros: what matters is getting the order of the cheap and dear hours right.
+Euros choose the model (D-005). On the test period, with the official plan and the reference battery, this forecast earns 203.60 EUR/day, 94.0 % of perfect foresight and 8.56 EUR/day more than the 7-day mean; with the fallback plan, 198.40 EUR/day, 91.6 % ([promotion.md](promotion.md#3-the-champion-on-the-test-period)). A forecast that is better in EUR/MWh is not always better in euros: what matters is getting the order of the cheap and dear hours right.
 
 ## Explanations
 
@@ -55,10 +55,10 @@ What makes the model acceptable, run automatically (`make model-check` and the n
 ## Limits
 
 - **Spikes**: a spike the day's inputs do not announce is missed (the example above: 60 EUR/MWh below, outside the 90 % interval), and no scenario goes beyond 1.5 gaps past the 5 % and 95 % quantiles.
-- **Honest on average, not every month**: the calibration learns from the weeks before, so when a month turns rougher (June 2025: 61 %) the ranges are short until it catches up. The windows of 56 or 182 days do not know the season (Juan's reservation in D-055, for phase 6).
+- **Honest on average, not every month**: the calibration learns from the weeks before, so when a month turns rougher (June 2025: 61 %) the ranges are short until it catches up. The windows of 56 or 182 days do not know the season (my reservation in D-055, for phase 6).
 - **Gas**: only LightGBM sees it, and its trees are not monotonic: a higher gas price does not raise the forecast every day.
 - **Quarter-hours**: forecast as hours plus a fixed profile of the last 8 weeks (D-044); validation has only 61 quarter-hour days.
-- **Chosen on validation**: the members and settings were picked there, so their validation figures are slightly optimistic; the test period will tell.
+- **Chosen on validation**: the members and settings were picked there, so their validation figures are slightly optimistic; those of the test period are in [promotion.md](promotion.md#4-what-the-test-says).
 
 ## Risks
 

@@ -1,8 +1,8 @@
 """Record when France's next-day data appears on the ENTSO-E API.
 
 ENTSO-E does not say when each value was published: `createdDateTime` in a
-response is the time of the response itself. So, as with REE in step 0.2, we
-ask several times a day and log what is already there.
+response is the time of the response itself. So, as with REE in step 0.2,
+it is asked several times a day and what is already there is logged.
 
 Each run asks, for delivery days D+2, D+1 and D (Madrid calendar, D = today),
 for every series in SERIES and appends one row per (series, day) to

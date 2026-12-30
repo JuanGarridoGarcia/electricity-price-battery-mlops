@@ -1,6 +1,6 @@
 """T-111: guard of D-016. The system works in polars; pandas is only a dependency of other
-libraries (MLflow, scikit-learn), never imported by our code, except the one future function
-that hands data to a model (listed here when it exists)."""
+libraries (MLflow, scikit-learn), never imported by the project's code, except the one
+future function that hands data to a model (listed here when it exists)."""
 
 import ast
 from pathlib import Path

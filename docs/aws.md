@@ -1,8 +1,8 @@
 # AWS: design, money leaks and cost (step 7.1)
 
-What the project keeps in AWS, what could make it cost money, what stops each leak and what it costs a month. Decisions D-070, D-071, D-075, D-078 (phase F5) and D-098 to D-101 (phase F7). How to start it is in [daily.md](daily.md#4-starting-it-once-juan).
+What the project keeps in AWS, what could make it cost money, what stops each leak and what it costs a month. Decisions D-070, D-071, D-075, D-078 (phase F5) and D-098 to D-101 (phase F7). How to start it is in [daily.md](daily.md#4-starting-it-once).
 
-Status on 29 December 2026: everything here is applied. The week of acceptance of the daily flow (T-256) and the first weekly refit in the live flow (T-327) had passed, and that evening Juan ran the bootstrap again, set the closed list and passed the rehearsal (T-352). The snapshot (T-345), the list with a real run (T-348) and the cost (T-354) are still to be accepted (section 7).
+Status on 29 December 2026: everything here is applied. The week of acceptance of the daily flow (T-256) and the first weekly refit in the live flow (T-327) had passed, and that evening I ran the bootstrap again, set the closed list and completed the rehearsal (T-352). The snapshot (T-345), the list with a real run (T-348) and the cost (T-354) are still to be accepted (section 7).
 
 ## 1. What runs where (D-098)
 
@@ -23,7 +23,7 @@ Written in Terraform in `infra/bootstrap`; the last column says what it costs wi
 |---|---|---|
 | `aws_s3_bucket.state` | The state of the flow | See section 4 |
 | `aws_s3_bucket_public_access_block.state`, `aws_s3_bucket_ownership_controls.state`, `aws_s3_bucket_policy.state` | Nobody outside, encrypted transport only | 0 |
-| `aws_s3_bucket_server_side_encryption_configuration.state` | Encrypted at rest with SSE-S3 (a KMS key of our own would cost 1 $ a month) | 0 |
+| `aws_s3_bucket_server_side_encryption_configuration.state` | Encrypted at rest with SSE-S3 (a customer-managed KMS key would cost 1 $ a month) | 0 |
 | `aws_s3_bucket_versioning.state` | Off: every run rewrites files and old copies would be billed | 0 |
 | `aws_s3_bucket_lifecycle_configuration.state` | Drops uploads cut half-way after a day | 0 |
 | `aws_iam_openid_connect_provider.github` (an account holds only one: a rehearsal copy reads it), `aws_iam_role.daily`, `aws_iam_role_policy.daily` | GitHub's login without keys, only for `main` of this repository and only to the flow's areas | 0 |
@@ -51,7 +51,7 @@ One thing is put by hand on purpose: the clock's GitHub token, in SSM Parameter 
 | Things always on (NAT, load balancers, databases, servers) | None exists | The closed list forbids them |
 | Something left behind after destroying | Possible | **New**: a sweep by tag and by name after destroying (D-101) |
 
-What is left: the closed list has to allow S3, so a fault of our own flow could still store or read too much there. The limits on size and on number of files, and the budget, are what warn of it.
+What is left: the closed list has to allow S3, so a fault of the flow itself could still store or read too much there. The limits on size and on number of files, and the budget, are what warn of it.
 
 ## 4. Cost a month
 

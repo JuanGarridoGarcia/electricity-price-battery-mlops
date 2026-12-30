@@ -45,7 +45,7 @@ else
   use_local_state -reconfigure
 fi
 
-# The clock (D-078) reads a GitHub token that Juan stores by hand: without it, it would fail
+# The clock (D-078) reads a GitHub token that is stored by hand: without it, it would fail
 # at its first hour. Only the parameter's name is read here, never its value. The clock of a
 # copy is off and has no token.
 token="/${name}/github-token"
@@ -71,7 +71,7 @@ if [[ -n "$copy" ]]; then
 fi
 echo "Done. In GitHub (Settings > Secrets and variables > Actions) add:"
 echo "  - the variable AWS_ACCOUNT_ID = $(terraform output -raw account_id)"
-echo "  - the secret ESIOS_API_TOKEN (your ESIOS token; never paste it in a chat)"
-echo "  - the secret ENTSOE_API_TOKEN (your ENTSO-E token; never paste it in a chat)"
+echo "  - the secret ESIOS_API_TOKEN (your ESIOS token; never paste it anywhere else)"
+echo "  - the secret ENTSOE_API_TOKEN (your ENTSO-E token; never paste it anywhere else)"
 echo "Then seed the bucket and start the flow as docs/daily.md says."
 echo "AWS sends a message to ${email} to confirm the clock's alarm (D-078): open it and confirm."

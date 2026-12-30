@@ -5,7 +5,7 @@ API (`workflow_dispatch`) starts within seconds. So EventBridge Scheduler, in th
 AWS account and in Madrid time, starts an AWS Lambda function made of this one file at the
 hours of the slots (09:35, 10:20 and 16:05) and once a week (to keep the workflow enabled,
 in place of the keepalive cron). The function reads a fine-grained GitHub token, limited to
-this repository and to Actions, from SSM Parameter Store, where Juan put it; the token is
+this repository and to Actions, from SSM Parameter Store, where it is stored by hand; the token is
 never written anywhere else, never logged and never part of an error (test T-269).
 
 Only the standard library: the Lambda gets this file alone. boto3, to read the parameter,
