@@ -1,6 +1,6 @@
 # The public page and its API (step 5.2)
 
-Anyone can see what the system does at **https://juangarridogarcia.github.io/electricity-price-battery-mlops/**: tomorrow's forecast with its range, the battery's plan, and the euros earned day after day against simpler strategies. The same values are a read-only API of JSON files. Decisions D-079 (static files on GitHub Pages), D-080 (live days and the test year), D-081 (SVG charts drawn by the project's code), D-091 (the monitoring), D-102 (it is the public demo) and D-103 (its five pages and their look); tests T-272 to T-283, T-313 to T-315, T-356 to T-360 and T-365 to T-373.
+Anyone can see what the system does at **https://juangarridogarcia.github.io/electricity-price-battery-mlops/**: tomorrow's forecast with its range, the battery's plan, and the euros earned day after day against simpler strategies. The same values are a read-only API of JSON files. Decisions D-079 (static files on GitHub Pages), D-080 (live days and the test year), D-081 (SVG charts drawn by the project's code), D-091 (the monitoring), D-102 (it is the public demo), D-103 (its five pages and their look) and D-104 (the picture of the day of the README); tests T-272 to T-283, T-313 to T-315, T-356 to T-360, T-365 to T-373 and T-379, T-380.
 
 ## 1. What a visitor sees
 
@@ -19,6 +19,10 @@ Five pages, the same menu on all of them, and one more page for each live day.
 - **What changes and what does not.** The live figures come from the saved results and are those of the API, to the cent (T-367). The fixed ones (the models on the test year, what each kind of data is worth, the example of the battery) are kept in `public/facts.py`, and T-368 compares each of them with the document it comes from.
 - **Reading a chart.** The pointer, or the arrow keys once the chart has the focus, shows the values of each quarter-hour. Times are Madrid times; on clock-change days the labels carry the offset (02:00 (UTC+2) and 02:00 (UTC+1) in October).
 - **Without JavaScript** the pages say the same: every month is shown and each battery is a link to the page of its day. Only the game needs it.
+
+### The picture of the day
+
+`assets/today.svg` and `assets/today-phone.svg` are what the README shows as live: the next bet, what it expects to earn, when it buys and sells, and the last five days paid. The code is `public/today.py`. Each file carries its fonts inside, asks for nothing, weighs about 92 KB (budget 150 KB) and says the same as the API (T-379, T-380).
 
 ### The game
 
@@ -43,11 +47,12 @@ The strategies: `used` (the plan the battery used), `mean7`, `fixed_rule`, `naiv
 
 ## 3. How it is built and published
 
-- `electricity-battery site build --out _site` reads `DATA_DIR/live/` (forecasts, plans, the plan used, evaluations, run records), OMIE's prices from the clean table and the test year kept in the package (`src/electricity_battery/public/test_year.json`), and writes the pages, the JSON files and what they need: a style sheet, two scripts (`site.js` for every page and `game.js` for the game), three fonts with their licences and the image of a shared link. It downloads nothing and computes no forecast. Two builds of the same results give the same bytes.
-- Before anything is published, a check refuses the site if it holds a secret of the environment, an AWS account number, an ARN, the bucket, an AWS key or a GitHub token, a field not on the list, a file other than HTML, JSON, CSS or JS, except the three fonts and the image, which must be those of the repository byte for byte; a resource loaded from another site, or a page or script over its size; the folder is then removed (T-277, T-279, T-283).
+- `electricity-battery site build --out _site` reads `DATA_DIR/live/` (forecasts, plans, the plan used, evaluations, run records), OMIE's prices from the clean table and the test year kept in the package (`src/electricity_battery/public/test_year.json`), and writes the pages, the JSON files and what they need: a style sheet, two scripts (`site.js` for every page and `game.js` for the game), three fonts with their licences, the image of a shared link and the two pictures of the day. It downloads nothing and computes no forecast. Two builds of the same results give the same bytes.
+- Before anything is published, a check refuses the site if it holds a secret of the environment, an AWS account number, an ARN, the bucket, an AWS key or a GitHub token, a field not on the list, a file other than HTML, JSON, CSS or JS, except the three fonts and the image, which must be those of the repository byte for byte, and the two pictures of the day, which must be only a drawing; a resource loaded from another site, or a page or script over its size; the folder is then removed (T-277, T-279, T-283).
 - It refuses a state without any run of the flow (a state that was never pulled), so an empty page never replaces the published one; `--allow-empty` builds anyway, for a local preview.
 - In the daily workflow, each slot job builds and uploads the site after its run, also after a run with problems; the job `publish` deploys it to GitHub Pages (T-280). The state is already in S3 by then, so a failed publication loses nothing and the next slot publishes again.
 - A run that had nothing left to do (D-092) has no clean table: the site then builds it from the raw tables, in seconds, so the real prices stay on the page. If they cannot be read, the rest is published and the run's log says so (T-337, T-338, E-100).
+- Once a day, away from both publications, the workflow `site.yml` looks at the published site from outside (`make test-site`: T-317 and T-360), and once more ten minutes later before it warns (T-382). It has no key and writes nothing.
 - To preview locally: `DATA_DIR=... uv run electricity-battery site build --out _site` and open `_site/index.html`.
 - The test year's file is made once from step 4.5's results: `electricity-battery site test-year --days DATA_DIR/decision/final/test_official/days.parquet`.
 

@@ -32,7 +32,7 @@ from electricity_battery.ingest.tables import OMIE_PRICES, RawStore
 from electricity_battery.ingest.timeutil import MADRID
 from electricity_battery.live.state import LiveStore
 from electricity_battery.monitoring import notices
-from electricity_battery.public import charts, facts, pages, watch
+from electricity_battery.public import charts, facts, pages, today, watch
 from electricity_battery.public import test_year as years
 from electricity_battery.public.content import (
     API_VERSION,
@@ -328,6 +328,7 @@ def write_site(site: Site, folder: Path) -> Built:
     files[f"{api}/euros.json"] = _json(live)
     files[f"{api}/monitoring.json"] = _json(site.monitoring_api())
     files[f"{api}/test_year.json"] = _json(site.test_year_api())
+    files.update(today.pictures(site))
     raw = {name: text.encode() for name, text in files.items()}
     for name in (*(f"assets/{text}" for text in TEXTS), *FIXED):
         raw[name] = _packaged(name)
@@ -370,6 +371,21 @@ def style_resources(css: str) -> list[str]:
     return ["@import"] * ("@import" in css) + _elsewhere(re.findall(r"url\(['\"]?([^)'\"]+)", css))
 
 
+def picture_problems(svg: str) -> list[str]:
+    """What GitHub would not show in the picture of the README, or would be unsafe (T-380): it
+    carries all it needs inside, and it is only a drawing."""
+    found = []
+    if re.search(r"<(script|foreignObject|image|use|a)\b|\bon\w+\s*=", svg):
+        found.append("holds more than a drawing")
+    asked = re.findall(r"url\(['\"]?([^)'\"]+)|\bhref=['\"]([^'\"]+)", svg)
+    outside = [a or b for a, b in asked if not (a or b).startswith(("#", "data:font/woff2;"))]
+    if outside or "@import" in svg:
+        found.append(f"asks for another file {outside}")
+    if len(svg.encode()) > today.BUDGET:
+        found.append(f"{len(svg.encode())} bytes, over {today.BUDGET}")
+    return found
+
+
 def _elsewhere(addresses: list[str]) -> list[str]:
     return [a for a in addresses if re.match(r"^([a-z]+:)?//", a, re.IGNORECASE)]
 
@@ -403,7 +419,7 @@ def check(folder: Path, secrets: list[str]) -> list[str]:
                 problems.append(f"{relative}: is not the one of the project")
             continue
         licence = relative.removeprefix("assets/") in TEXTS
-        if path.suffix not in SUFFIXES and not licence:
+        if path.suffix not in SUFFIXES and not licence and relative not in today.FILES:
             problems.append(f"{relative}: a {path.suffix or 'plain'} file is not allowed")
             continue
         data = path.read_bytes()
@@ -430,6 +446,8 @@ def check(folder: Path, secrets: list[str]) -> list[str]:
                 problems.append(f"{relative}: {len(data)} bytes, over {budget}")
         if path.suffix == ".css" and (outside := style_resources(text)):
             problems.append(f"{relative}: loads from another site {outside}")
+        if path.suffix == ".svg":
+            problems += [f"{relative}: {what}" for what in picture_problems(text)]
         if path.suffix == ".js":
             limit = SCRIPT_BUDGETS.get(relative, 0)
             if len(data) > limit:

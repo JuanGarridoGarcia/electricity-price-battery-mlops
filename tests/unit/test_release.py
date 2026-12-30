@@ -92,13 +92,13 @@ def test_the_image_labels_are_those_of_the_publication() -> None:
     assert "org.opencontainers.image.source=" + '"https://github.com/' in runtime
     # The metadata comes last, so a new commit changes no layer of the libraries (D-059).
     assert runtime.index("ARG REVISION") > runtime.index("COPY --from=deps /opt/venv")
-    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    cd = yaml.safe_load((ROOT / ".github" / "workflows" / "cd.yml").read_text())
     build = next(
-        s for s in ci["jobs"]["publish"]["steps"] if "build-push-action" in str(s.get("uses"))
+        s for s in cd["jobs"]["publish"]["steps"] if "build-push-action" in str(s.get("uses"))
     )
     args = dict(line.split("=", 1) for line in build["with"]["build-args"].splitlines())
     assert args == {
-        "REVISION": "${{ github.sha }}",
+        "REVISION": "${{ env.CHECKED }}",
         "VERSION": "${{ steps.names.outputs.version }}",
         "CREATED": "${{ steps.names.outputs.created }}",
     }

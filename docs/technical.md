@@ -59,7 +59,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 7.2 Infrastructure as code | In progress | #58, #59 | D-101. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-101) |
 | 7.3 Live public demo | In progress | #60 | D-102. The public page is the demo: what a pasted link shows, and a maximum cost of 0 € by design. [public_page.md](public_page.md#5-if-the-link-goes-viral-step-73-d-102) |
 | 8.1 End to end and reproducibility | Pending | | |
-| 8.2 Final documentation | In progress | #61, #64 | D-103; T-365 to T-373. Every document revised in wording and links (#61); the public site with its five pages; the README is next |
+| 8.2 Final documentation | Done | #61, #64, #65 | D-103, D-104; T-365 to T-384. Every document revised in wording and links (#61); the public site with its five pages (#64); the README, its picture of the day and a workflow for each badge (#65) |
 | 8.3 Video, CV and profile | Pending | | |
 
 ---
@@ -112,7 +112,7 @@ The question of the phase: on which technical base. Every later step relies on i
 
 ### Step 1.3 CI and supply chain security
 
-- `ci.yml`: four parallel jobs on every pull request and every push to `main` (quality, tests, secrets, docker), budget about 5 minutes, each job stopped at 15 (D-020). `security.yml`: pip-audit and Trivy every Monday and when what they scan changes. Dependabot weekly. Actions pinned by commit, images by digest.
+- `ci.yml` (since step 8.2 the delivery and the recipe of AWS are in `cd.yml` and `infra.yml`, D-104): four parallel jobs on every pull request and every push to `main` (quality, tests, secrets, docker), budget about 5 minutes, each job stopped at 15 (D-020). `security.yml`: pip-audit and Trivy every Monday and when what they scan changes. Dependabot weekly. Actions pinned by commit, images by digest.
 - Base image vulnerabilities: wait for the official image, with exceptions that expire (D-021); pip removed from the runtime image.
 - Errors: E-009 (the docker job built the image twice and went over budget); E-010 (gitleaks let about 1 random ENTSO-E token in 12 through; found on `main` after merging #7 and fixed in #10 with rules by shape in `.gitleaks.toml`).
 - Tests: T-31 to T-35.
@@ -433,3 +433,7 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Statements that later steps had left out of date were corrected in [problem.md](problem.md) (the decision times of D-031 and the questions already closed), [registry.md](registry.md) and [data_validation.md](data_validation.md) (where the state lives, D-070, and the plans of D-074) and [model_card.md](model_card.md) (the champion and its result on the test period, D-069).
 - The public site was written again (D-103): five pages (Home, How it works, Day by day, Monitoring, Beat the model) and one for each day, on the same content and API. Code in `public/`: `pages.py` (what each page says, from the content of the site), `facts.py` (the figures that do not change, each with its document), `charts.py` (the charts), `build.py` (writes, checks and refuses the site), `templates/` with its drawings and `assets/` (style sheet, `site.js`, `game.js`, fonts and the image of a shared link). What it shows and how it is checked: [public_page.md](public_page.md).
 - Tests T-365 to T-373 (approved on 30 December 2026), with T-277, T-279, T-356, T-357 and T-358 changed. T-369 to T-372 open the site in a real browser (`tests/browser/`).
+- The README was written again (D-104): nine numbered sections, first who made it and how, made of pictures in the style of the site. `docs/images/source/readme_images.py` draws them (`make readme-images`, Chrome needed) and keeps in `docs/images/sources.txt` what each one was drawn from. `public/today.py` draws the picture of the day, which the daily flow publishes with the site. What the README had before and is not in it now: every command is in `make help`, the terms of each source in [data_audit.md](data_audit.md#1-inventory-of-sources), and every document in the list at the top of this one.
+- Three workflows more, each with its badge: `cd.yml` (the delivery of the image, which was a job of the CI), `infra.yml` (the recipe of AWS, which was another) and `site.yml` (a look at the published site once a day). The weekly keepalive covers every workflow with crons.
+- `.gitattributes` keeps the two notebooks out of GitHub's count of languages: they weigh for their saved results.
+- Tests T-374 to T-384 (approved on 30 December 2026), with T-32, T-34, T-41, T-42, T-249, T-277, T-284, T-289, T-359 and T-360 changed.

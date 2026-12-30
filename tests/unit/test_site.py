@@ -21,7 +21,7 @@ from electricity_battery.clean.table import build_clean, clean_path
 from electricity_battery.cli import main as cli_main
 from electricity_battery.ingest.tables import OMIE_PRICES, RawStore
 from electricity_battery.live.state import LiveStore
-from electricity_battery.public import build, charts, content
+from electricity_battery.public import build, charts, content, today
 from electricity_battery.public import test_year as years
 from tests.unit import site_samples as ss
 from tests.unit.quality_samples import omie_rows, price_at
@@ -98,6 +98,7 @@ def test_the_site_is_made_only_from_the_saved_results_and_is_reproducible(
         "assets/site.js",
         "assets/game.js",
         *build.FIXED,
+        *today.FILES,
         *(f"assets/fonts/{name}-OFL.txt" for name in build.FONTS),
         f"{API}/index.json",
         f"{API}/latest.json",
@@ -375,19 +376,24 @@ def test_no_secret_nor_forbidden_data_reaches_the_site(
     # Of the files that are not text, only the project's own, and unchanged.
     (bad / "photo.png").write_bytes(b"\x89PNG")
     (bad / "notes.txt").write_text("mine")
+    # Of the drawings, only the two pictures of the day (D-104), and they are checked too.
+    (bad / "logo.svg").write_text("<svg></svg>")
     (bad / "assets" / "fonts").mkdir(parents=True)
     fonts = folder / "assets" / "fonts"
     (bad / "assets" / "fonts" / "inter.woff2").write_bytes((fonts / "inter.woff2").read_bytes())
     (bad / "assets" / "fonts" / "caveat.woff2").write_bytes(b"another font")
+    (bad / "assets" / "today.svg").write_text(f"<svg>{fake['ESIOS_API_TOKEN']}</svg>")
     problems = build.check(bad, list(fake.values()))
     assert problems == [
         "assets/fonts/caveat.woff2: is not the one of the project",
+        "assets/today.svg: holds a secret of the environment",
         "data.parquet: a .parquet file is not allowed",
         "extra.json: fields not on the list ['demand_forecast']",
         "index.html: holds a secret of the environment",
         "index.html: holds an AWS account number",
         "keys.js: holds an AWS key",
         f"keys.js: {(bad / 'keys.js').stat().st_size} bytes, over 0",
+        "logo.svg: a .svg file is not allowed",
         "notes.txt: a .txt file is not allowed",
         "photo.png: a .png file is not allowed",
     ]
