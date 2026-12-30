@@ -96,7 +96,10 @@ class Active(HTMLParser):
         if tag in ("form", "input", "button", "iframe", "object", "embed", "base"):
             self.found.append(tag)
         self.found += [name for name, _ in attrs if name.startswith("on") or name == "ping"]
-        if tag == "meta" and dict(attrs).get("http-equiv"):
+        # An order to the browser, such as going to another page. The content rule (D-105) is
+        # the only one a page has: it only forbids.
+        order = dict(attrs).get("http-equiv")
+        if tag == "meta" and order and order != "Content-Security-Policy":
             self.found.append("http-equiv")
 
 
@@ -156,6 +159,7 @@ def test_t357_no_page_sends_or_asks_for_anything(site: Path) -> None:
     assert build.style_resources((site / "assets" / "site.css").read_text()) == []
     # The rules can fail.
     assert Active('<form action="/x"><p onclick="go()">').found == ["form", "onclick"]
+    assert Active('<meta http-equiv="refresh" content="0;url=/x">').found == ["http-equiv"]
     assert calls_of('navigator.sendBeacon("/x"); new WebSocket(a)') == ["WebSocket", "sendBeacon"]
 
 

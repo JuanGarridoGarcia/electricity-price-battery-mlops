@@ -76,12 +76,16 @@ def test_t360_the_link_of_the_demo_works_is_fresh_and_light() -> None:
     assert '<meta property="og:description" content="' in html
     assert f'<meta property="og:image" content="{build.ADDRESS}assets/card.png">' in html
     assert published("assets/card.png").startswith(b"\x89PNG")
+    # The content rule reaches the visitor (D-105, T-385), also on the page of a day.
+    assert build.rule_problems(html) == []
     # The two pictures of the README (D-104), drawn from the last plan.
     latest = date.fromisoformat(read_api("latest.json")["delivery_day"])
     for name in today.FILES:
         drawn = published(name).decode()
         assert drawn.startswith("<svg")
         assert pages.week_day(latest) in drawn, name
+    for name in (*dict(build.MENU), f"days/{latest}.html"):
+        assert build.rule_problems(published(name).decode()) == [], name
     weight = sum(len(published(f"assets/fonts/{name}.woff2")) for name in build.FONTS)
     for name in ("", "assets/site.css", "assets/site.js"):
         sent = UrllibHttp().get(f"{SITE}/{name}", {"Accept-Encoding": "gzip"}).body

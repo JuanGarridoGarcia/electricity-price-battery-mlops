@@ -391,6 +391,7 @@ def test_no_secret_nor_forbidden_data_reaches_the_site(
         "extra.json: fields not on the list ['demand_forecast']",
         "index.html: holds a secret of the environment",
         "index.html: holds an AWS account number",
+        "index.html: does not carry the content rule",
         "keys.js: holds an AWS key",
         f"keys.js: {(bad / 'keys.js').stat().st_size} bytes, over 0",
         "logo.svg: a .svg file is not allowed",
@@ -551,10 +552,82 @@ def test_pages_stay_small(tmp_path: Path) -> None:
         assert page.stat().st_size < build.DAY_BUDGET, page.name
     assert build.check(folder, []) == []
     # The check finds pages over their budget.
-    (folder / "index.html").write_text("x" * (build.INDEX_BUDGET + 1))
-    assert build.check(folder, []) == [
-        f"index.html: {build.INDEX_BUDGET + 1} bytes, over {build.INDEX_BUDGET}"
-    ]
+    home = folder / "index.html"
+    home.write_text(home.read_text().ljust(build.INDEX_BUDGET * 2, "\n"))
+    size = home.stat().st_size
+    assert size > build.INDEX_BUDGET
+    assert build.check(folder, []) == [f"index.html: {size} bytes, over {build.INDEX_BUDGET}"]
+
+
+# ---------------------------------------------------------------- T-385
+
+
+# T-385
+def test_t385_every_page_carries_the_content_rule_before_it_loads_anything(tmp_path: Path) -> None:
+    folder, site = make_site(tmp_path)
+    found = sorted(folder.rglob("*.html"))
+    assert len(found) == len(PAGES) + len(site.days)
+    for page in found:
+        assert build.rule_problems(page.read_text()) == [], page.name
+    # What it allows: files of the same site, and the icon, which is inside the page.
+    allowed = dict(part.split(" ", 1) for part in build.POLICY.split("; "))
+    assert allowed == {
+        "default-src": "'none'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data:",
+        "font-src": "'self'",
+        "connect-src": "'self'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+    }
+
+
+# T-385
+def test_t385_a_page_without_the_rule_is_not_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, site = make_site(tmp_path)
+    good = (folder / "index.html").read_text()
+    rule = re.search(r'<meta http-equiv="Content-Security-Policy"[^>]*>\n', good)
+    assert rule
+    without = good.replace(rule[0], "")
+    missing = ["does not carry the content rule"]
+    for wrong, said in (
+        (without, missing),
+        (good.replace("script-src &#39;self&#39;", "script-src *"), missing),
+        (good.replace(rule[0], rule[0] * 2), missing),
+        (
+            without.replace("</head>", f"{rule[0]}</head>"),
+            ["loads something before the content rule"],
+        ),
+        (
+            good.replace("</body>", "<script>var a = 1;</script></body>"),
+            ["has a script written inside ['<script>']"],
+        ),
+        (
+            good.replace("<body>", '<body onload="a()"><a href=" JavaScript:a()">a</a>'),
+            ["has a script written inside ['onload', 'href=javascript:']"],
+        ),
+    ):
+        assert wrong != good
+        assert build.rule_problems(wrong) == said
+    # One page is enough to stop the publication, also a page of a day.
+    name = f"days/{site.days[0].delivery_day}.html"
+    page = folder / name
+    page.write_text(page.read_text().replace(rule[0], ""))
+    assert build.check(folder, []) == [f"{name}: {missing[0]}"]
+    write = build.write_site
+
+    def forgets(*args: Any) -> build.Built:
+        made = write(*args)
+        (args[1] / "index.html").write_text(without)
+        return made
+
+    monkeypatch.setattr(build, "write_site", forgets)
+    with pytest.raises(build.PublicSiteError, match="does not carry the content rule"):
+        build.build(tmp_path / "data", tmp_path / "refused")
+    assert not (tmp_path / "refused").exists()
 
 
 # ---------------------------------------------------------------- T-356
@@ -573,7 +646,7 @@ class _Preview(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         found = dict(attrs)
         self._in_title = tag == "title" and not self.title
-        if tag == "meta":
+        if tag == "meta" and "http-equiv" not in found:  # those are for the browser
             name = str(found.get("property") or found.get("name"))
             self.tags.setdefault(name, []).append(str(found.get("content")))
 
