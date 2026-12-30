@@ -216,7 +216,7 @@ class World:
         return Response(404, b"not found")
 
     def clients(self, sources: tuple[str, ...]) -> pipeline.Clients:
-        no_wait = Pacer(0.0)
+        no_wait = Pacer(0.0, sleep=lambda s: None)
         return pipeline.Clients(
             omie=OmieClient(self, no_wait) if "omie" in sources else None,
             esios=EsiosClient(
