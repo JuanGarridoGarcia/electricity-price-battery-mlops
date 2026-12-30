@@ -1,5 +1,6 @@
 """Source clients: ESIOS retries and the token (T-10), OMIE versions, missing days and
-spacing (T-56). A fake network and a fake clock: no test waits or goes online."""
+spacing (T-56), and the files asked for again when a server is busy or cut (E-105): OMIE
+(T-361) and MIBGAS (T-362). A fake network and a fake clock: no test waits or goes online."""
 
 import itertools
 from datetime import date
@@ -10,6 +11,7 @@ import pytest
 from electricity_battery.ingest import pipeline
 from electricity_battery.ingest.sources import (
     EsiosClient,
+    MibgasClient,
     OmieClient,
     Pacer,
     Response,
@@ -24,6 +26,8 @@ from tests.unit.ingest_samples import (
     esios_json,
     fake_omie,
     hourly_starts,
+    mibgas_csv,
+    omie_file,
     queue,
     timeout,
 )
@@ -141,3 +145,107 @@ def test_a_missing_omie_day_is_reported_and_the_rest_load(tmp_path: Path) -> Non
     assert not report.ok
     loaded = set(store.read(OMIE_PRICES)["delivery_day"])
     assert loaded == {date(2026, 12, 1), date(2026, 12, 3)}
+
+
+# ---------------------------------------------------------------- T-361, T-362 (E-105)
+
+DAY = date(2026, 12, 27)
+OMIE_FILE = Response(200, omie_file(DAY))
+MISSING = Response(404, b"")
+
+
+def busy() -> list[Response | Exception]:
+    return [Response(503, b""), Response(429, b""), timeout()]
+
+
+def _omie(*answers: Response | Exception) -> tuple[OmieClient, FakeHttp, FakeTime]:
+    http = FakeHttp(routes={"https://www.omie.es/": queue(*answers)})
+    time = FakeTime()
+    return OmieClient(http, Pacer(0.5, time.sleep, time.clock)), http, time
+
+
+def _mibgas(*answers: Response | Exception) -> tuple[MibgasClient, FakeHttp, FakeTime]:
+    http = FakeHttp(routes={"https://www.mibgas.es/": queue(*answers)})
+    time = FakeTime()
+    return MibgasClient(http, Pacer(1.0, time.sleep, time.clock)), http, time
+
+
+def _waits(time: FakeTime) -> list[float]:
+    """The waits before asking again, without the pauses between requests."""
+    return [s for s in time.slept if s >= 30]
+
+
+# T-361
+@pytest.mark.parametrize("problem", busy(), ids=["503", "429", "cut"])
+def test_t361_omie_is_asked_again_and_no_version_is_lost(
+    problem: Response | Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    # As on 30 December 2026: version 1 comes, version 2 fails once.
+    client, http, time = _omie(OMIE_FILE, problem, OMIE_FILE, MISSING)
+
+    found = client.day(DAY)
+
+    assert [d.request_key[-1] for d in found] == ["1", "2"]
+    assert [url[-1] for url, _ in http.calls] == ["1", "2", "2", "3"]
+    assert _waits(time) == [30.0]
+    assert "marginalpdbc_20261227.2 attempt 1 of 4 failed" in caplog.text
+
+
+# T-361
+def test_t361_an_omie_file_that_does_not_exist_is_not_asked_for_again() -> None:
+    for answer in (MISSING, Response(200, b"<html>no such file</html>")):
+        client, http, time = _omie(answer)
+        assert client.day(DAY) == []
+        assert len(http.calls) == client.MAX_VERSION
+        assert _waits(time) == []
+
+
+# T-361
+def test_t361_omie_fails_naming_the_file_and_the_reason() -> None:
+    client, http, time = _omie(OMIE_FILE, *busy(), Response(503, b""))
+    with pytest.raises(
+        SourceError, match=r"OMIE marginalpdbc_20261227\.2: every attempt failed \(4\).*HTTP 503"
+    ):
+        client.day(DAY)
+    assert len(http.calls) == 5
+    assert _waits(time) == [30.0, 60.0, 90.0]  # growing waits
+
+
+# T-361
+def test_t361_the_yearly_archive_is_asked_for_again_too() -> None:
+    client, http, time = _omie(Response(503, b""), Response(200, b"PK made-up"))
+    archive = client.year_archive(2022)
+    assert archive is not None
+    assert archive.body == b"PK made-up"
+    assert len(http.calls) == 2
+    assert _waits(time) == [30.0]
+
+
+# T-362
+@pytest.mark.parametrize("problem", busy(), ids=["503", "429", "cut"])
+def test_t362_mibgas_is_asked_again(problem: Response | Exception) -> None:
+    good = Response(200, mibgas_csv([]))
+    client, http, time = _mibgas(problem, good)
+    assert client.year(2026, closed=False).body == good.body
+    assert len(http.calls) == 2
+    assert _waits(time) == [30.0]
+
+
+# T-362
+def test_t362_a_gas_file_that_does_not_exist_is_not_asked_for_again() -> None:
+    client, http, time = _mibgas(MISSING)  # the CSV of a year that has just begun
+    with pytest.raises(SourceError, match=r"MIBGAS has no csv file for 2027 \(HTTP 404\)"):
+        client.year(2027, closed=False)
+    assert len(http.calls) == 1
+    assert _waits(time) == []
+
+
+# T-362
+def test_t362_mibgas_fails_naming_the_file_and_the_reason() -> None:
+    client, http, time = _mibgas(Response(503, b""), timeout())
+    with pytest.raises(
+        SourceError, match=r"MIBGAS csv of 2026: every attempt failed \(4\).*timed out"
+    ):
+        client.year(2026, closed=False)
+    assert len(http.calls) == 4
+    assert _waits(time) == [30.0, 60.0, 90.0]

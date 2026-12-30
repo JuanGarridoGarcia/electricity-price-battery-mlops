@@ -1,13 +1,14 @@
 """Tests of the daily flow of step 5.1 (D-070 to D-075): T-239 to T-243, T-245 to T-248,
-T-251 to T-254, T-256, T-339 and T-340. A made-up world (`live_samples`): fake sources that
-publish at their calendar hours on a fake clock, small made-up forecasters, the state in a
-folder.
+T-251 to T-254, T-256, T-339, T-340, T-363 and T-364. A made-up world (`live_samples`): fake
+sources that publish at their calendar hours on a fake clock, small made-up forecasters, the
+state in a folder.
 """
 
 import hashlib
 import json
 import logging
 import re
+from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -664,6 +665,94 @@ def test_downloads_have_their_own_limit_and_never_count_as_computing(data_dir: P
     assert slow["compute_seconds"] < daily.COMPUTE_BUDGET_S
     assert {"compute-time", "download-time"}.isdisjoint(slow["problems"])
     assert "download-time" not in issues.open_issues()  # closed on its own
+
+
+# ---------------------------------------------------------------- T-363, T-364 (E-105)
+
+
+def omie_morning(
+    data_dir: Path, issues: ls.FakeIssues, fails: Callable[[str, int], bool]
+) -> tuple[dict[str, Any], list[str]]:
+    """A morning of D where OMIE answers 503 when `fails(file, times asked before)`, with the
+    waits of the real clients on the fake clock; returns the record and the files asked for."""
+    from dataclasses import replace
+
+    clock = ls.FakeClock(ls.madrid(D, 9, 35))
+    world = ls.World(clock)
+    answer = world.get
+    asked: list[str] = []
+
+    def get(url: str, headers: dict[str, str]) -> Response:
+        if url.startswith("https://www.omie.es/"):
+            name = url.rsplit("=", 1)[1]
+            asked.append(name)
+            if fails(name, asked.count(name) - 1):
+                return Response(503, b"")
+        return answer(url, headers)
+
+    def clients(sources: tuple[str, ...]) -> pipeline.Clients:
+        made = world.clients(sources)
+        if made.omie is not None:
+            made.omie.files.pacer.sleep = clock.sleep
+        return made
+
+    setattr(world, "get", get)  # noqa: B010 - the clients call world.get
+    settings = ls.settings(data_dir, clock, world, issues=issues)
+    return daily.run(replace(settings, clients=clients)), asked
+
+
+# T-363
+def test_t363_one_error_of_omie_on_a_past_day_is_no_problem(data_dir: Path, tmp_path: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    calm = ls.copy_world(data_dir, tmp_path / "calm")
+    morning(calm, D)
+    issues = ls.FakeIssues()
+    # The case of 30 December 2026: one 503 to version 2 of the prices of three days before.
+    file = f"marginalpdbc_{D - timedelta(days=3):%Y%m%d}.2"
+
+    record, asked = omie_morning(data_dir, issues, lambda name, before: name == file and not before)
+
+    assert asked.count(file) == 2
+    assert record["problems"] == {}
+    assert "failed" not in outcomes(record).values()
+    assert not issues.issues
+    assert used(data_dir) == "official"
+    for kind in ("fallback", "official"):
+        ours, theirs = (LiveStore(d).plan(kind, TOMORROW) for d in (data_dir, calm))
+        assert ours is not None
+        assert theirs is not None
+        assert ours.rows.equals(theirs.rows), kind
+    # The wait is time downloading, not the run's own work (D-084).
+    assert record["download_seconds"] >= 30
+    assert record["compute_seconds"] < 30
+
+
+# T-364
+def test_t364_with_omie_down_the_plans_are_on_time_and_it_warns(data_dir: Path) -> None:
+    evening(data_dir, YESTERDAY)
+    issues = ls.FakeIssues()
+
+    record, asked = omie_morning(data_dir, issues, lambda name, before: True)
+
+    # Two downloads (the start and the fallback plan): in each, the first file is asked for
+    # four times and the others once.
+    first, again = D - timedelta(days=slots.CATCH_UP_DAYS), YESTERDAY
+    files = [
+        f"marginalpdbc_{start + timedelta(days=n):%Y%m%d}.1"
+        for start in (first, again)
+        for n in [0, 0, 0, *range((TOMORROW - start).days + 1)]
+    ]
+    assert asked == files
+    assert record["download_seconds"] < 10 * 60
+    # The prices were already there from the evening before: both plans, at their hour.
+    assert used(data_dir) == "official"
+    for kind, hour in (("fallback", 10), ("official", 11)):
+        plan = LiveStore(data_dir).plan(kind, TOMORROW)
+        assert plan is not None
+        assert ls.madrid(D, hour) <= plan.made_at <= ls.madrid(D, hour, 10), kind
+    assert set(record["problems"]) == {"download-omie"}
+    assert "every attempt failed" in record["problems"]["download-omie"]
+    assert "download-omie" in issues.open_issues()
 
 
 # ---------------------------------------------------------------- T-253
