@@ -74,8 +74,9 @@ notebooks = [
 
 [tool.uv]
 default-groups = ["dev"]
-# Same uv series as the image and the CI (D-023, test T-43): another series stops here.
-required-version = ">=0.13.12,<0.14"
+# The oldest uv that works. The image, the CI and the scripts use one pinned version (D-023,
+# test T-43); whoever installs the project may have a later one (D-106).
+required-version = ">=0.13.12"
 
 # PyTorch CPU wheels come from PyTorch's own index; only torch is taken from it
 # (explicit = true), everything else from PyPI.

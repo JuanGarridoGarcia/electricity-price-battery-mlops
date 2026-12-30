@@ -115,6 +115,8 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-103](#e-103) | 2026-12-23 | 7.2 | Any failure to read the bucket was taken for "there is no set yet" | Fixed |
 | [E-104](#e-104) | 2026-12-29 | 7.2 | The acceptance commands took the latest uv, which the project refuses | Fixed |
 | [E-105](#e-105) | 2026-12-30 | 5.1 | A single error of OMIE marked the morning run as failed | Fixed |
+| [E-106](#e-106) | 2026-12-30 | 8.1 | With the latest uv nobody could install the project | Fixed |
+| [E-107](#e-107) | 2026-12-30 | 8.1 | The commands of the README asked for keys in a way it did not say | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1184,3 +1186,23 @@ Date: 2026-12-30 · Step: 5.1 · Status: Fixed
 - **Cause**: the client of OMIE asked for each file only once. The clients of ESIOS (E-002) and ENTSO-E had their retries since they were written, because both had been seen failing; OMIE and MIBGAS had not, and nobody asked what a passing error of theirs would do. OMIE pays the battery, so its failures are a problem at once (D-092).
 - **Fix**: OMIE and MIBGAS retry a 429, any 5xx and a cut after 30, 60 and 90 s, like the others. A 404 is not retried: it means that there is no such file. Once a file has failed every attempt, the next ones of that download are asked for only once, so a real outage costs about three minutes and not three per file.
 - **Prevention**: T-361 (OMIE) and T-362 (MIBGAS) for the retries; T-363 repeats this morning; T-364 checks that with OMIE down the plans are still made on time and the warning still comes. An outage longer than the retries is still a problem at once, as D-092 says.
+
+<a id="e-106"></a>
+## E-106. With the latest uv nobody could install the project
+
+Date: 2026-12-30 · Step: 8.1 · Status: Fixed
+
+- **Symptom**: following the README on an empty folder with the uv that anyone gets today (0.14.0), the first command, `make install`, stopped with "Required uv version `>=0.13.12, <0.14` does not match the running version `0.14.0`". Dependabot, which also uses the latest uv, had been failing for the same reason since 12 December.
+- **Cause**: D-023 closed the range of uv so that every place would use the same series, and it was written for the machines of the project. Nobody asked what it would do to someone from outside when the next series came out. It is the same limit that broke `accept.sh` (E-104): there the script was corrected, and not the limit.
+- **Fix**: the project takes uv 0.13.12 or any later one (D-106). The CI, the image and the scripts keep their pinned version.
+- **Prevention**: T-43 asks for a range without an upper limit, and still for one single version in the CI, the image and the scripts.
+
+<a id="e-107"></a>
+## E-107. The commands of the README asked for keys in a way it did not say
+
+Date: 2026-12-30 · Step: 8.1 · Status: Fixed
+
+- **Symptom**: with REE's key written in `.env`, as the README says, `make backfill` answered "ESIOS_API_TOKEN is not set". With the key in the shell it answered the same about `ENTSOE_API_TOKEN`, which the README does not mention.
+- **Cause**: only Docker Compose read `.env`. On the machines of the project the keys were always in the environment, so the file that `make install` creates was never used. The key of ENTSO-E became necessary when the data of France were added to the default sources, and the README was not looked at again. In both cases nobody had followed the README with nothing but what it says.
+- **Fix**: the Makefile gives `.env` to every command, and a variable of the shell wins. The README asks only for the three sources that its example needs, says how to get the key, and says that `make check` needs Chrome.
+- **Prevention**: T-387 writes a key in `.env` and looks for it in the command. T-388 compares the keys that the README's commands need with those it names.

@@ -58,8 +58,8 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 7.1 AWS design and review of money leaks | In progress | #58 | D-098 to D-100; E-102. What runs where, every resource, the money leaks and the cost a month. [aws.md](aws.md) |
 | 7.2 Infrastructure as code | In progress | #58, #59 | D-101. One command creates, another destroys and sweeps, and a copy to rehearse with. [aws.md](aws.md#6-destroying-and-creating-again-d-101) |
 | 7.3 Live public demo | In progress | #60 | D-102. The public page is the demo: what a pasted link shows, and a maximum cost of 0 € by design. [public_page.md](public_page.md#5-if-the-link-goes-viral-step-73-d-102) |
-| 8.1 End to end and reproducibility | Pending | | |
-| 8.2 Final documentation | Done | #61, #64, #65 | D-103 to D-105; T-365 to T-386. Every document revised in wording and links (#61); the public site with its five pages (#64); the README, its picture of the day and a workflow for each badge (#65) |
+| 8.1 End to end and reproducibility | Done | #67 | D-106; E-106, E-107; T-387, T-388. The README followed on an empty folder, up to the figures of a published backtest |
+| 8.2 Final documentation | Done | #61, #64, #65, #66 | D-103 to D-105; T-365 to T-386. Every document revised in wording and links (#61); the public site with its five pages (#64); the README, its picture of the day and a workflow for each badge (#65); the content rule of the site (#66) |
 | 8.3 Video, CV and profile | Pending | | |
 
 ---
@@ -426,6 +426,15 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Decision D-102; tests T-356 to T-360 (approved on 29 December 2026).
 
 ## 10. F8 Closing
+
+### Step 8.1 End to end and reproducibility
+
+- On 30 December 2026 the README was followed on an empty folder, with an empty cache and nothing but what it says: installation, every check, the download of the history and the backtest of its example.
+- **The result is the published one.** From the original files that the project keeps, the clean table gets the same version label (`data-2026-12-07-c6a90843`), and `lear_1092` on validation the figures of [backtest.md](backtest.md): MAE 14.13 and RMSE 18.76 €/MWh with the official plan, 16.98 and 22.93 with the fallback plan. Built from a new download instead of those files, the clean table has the same 645,343 rows up to 6 December 2026, with the same values and the same times.
+- **It took** 15 minutes for every check, about an hour for the download, with two years of REE asked for again because its website had refused them, and half an hour for the backtest, on 4 processors.
+- Errors: E-106 (with the latest uv nobody could install the project; D-106 lifts the limit) and E-107 (the commands asked for keys in a way the README did not say).
+- The playbook also asked for a test from the download to the euros with recorded data and for a guide of reproduction. The first is T-239 (a whole day of the flow, from the download to the euros), with T-272 up to the page; the second is section 8 of the README.
+- Tests T-387 and T-388 (approved on 30 December 2026), with T-43 changed.
 
 ### Step 8.2 Final documentation
 

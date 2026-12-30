@@ -1,10 +1,10 @@
-"""T-43: one uv version in the whole system (D-023).
+"""T-43: one uv version in the whole system (D-023), and any later one for the others (D-106).
 
 uv lives in six places: the image (``FROM astral/uv:X``), every workflow that sets
 ``UV_VERSION``, the scripts of ``infra/`` that install it (E-104), the range of the build
 backend ``uv_build`` and ``required-version`` in ``pyproject.toml`` (which stops a machine
-with another uv series). Dependabot updates only the image, so a partial update fails here
-and is the signal to move every place at once.
+with an older uv, and never one with a later one: E-106). Dependabot updates only the image,
+so a partial update fails here and is the signal to move every place at once.
 """
 
 import re
@@ -12,6 +12,7 @@ import tomllib
 from pathlib import Path
 
 from packaging.specifiers import SpecifierSet
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = re.compile(r"^FROM astral/uv:(\d+\.\d+\.\d+)@", flags=re.MULTILINE)
@@ -47,6 +48,12 @@ def uv_problems(
         found.append("tool.uv.required-version is missing")
     elif version not in SpecifierSet(required):
         found.append(f"required-version {required} does not include uv {version}")
+    else:
+        major, minor, patch = Version(version).release
+        later = (f"{major}.{minor}.{patch + 1}", f"{major}.{minor + 1}.0", f"{major + 1}.0.0")
+        refused = [v for v in later if v not in SpecifierSet(required)]
+        if refused:
+            found.append(f"required-version {required} refuses later versions, as {refused[0]}")
     return found
 
 
@@ -75,7 +82,7 @@ def test_uv_version_drift_is_detected() -> None:
     security = 'env:\n  UV_VERSION: "0.13.12"\n'
     pyproject = (
         '[build-system]\nrequires = ["uv_build>=0.13,<0.14"]\n'
-        '[tool.uv]\nrequired-version = ">=0.13.12,<0.14"\n'
+        '[tool.uv]\nrequired-version = ">=0.13.12"\n'
     )
     scripts = {"accept.sh": 'pip install --quiet "uv==0.13.12"\nuv pip install --no-deps .\n'}
     workflows = {"ci.yml": ci, "security.yml": security}
@@ -87,8 +94,12 @@ def test_uv_version_drift_is_detected() -> None:
     assert uv_problems(dockerfile, one_behind, pyproject, scripts)
     old_backend = pyproject.replace("uv_build>=0.13,<0.14", "uv_build>=0.11,<0.12")
     assert uv_problems(dockerfile, workflows, old_backend, scripts)
-    no_required = pyproject.replace('required-version = ">=0.13.12,<0.14"\n', "")
+    no_required = pyproject.replace('required-version = ">=0.13.12"\n', "")
     assert uv_problems(dockerfile, workflows, no_required, scripts)
+    # Whoever installs the project with the latest uv must be able to (E-106).
+    for closed in (">=0.13.12,<0.14", "==0.13.12", "~=0.13.12", ">=0.13.12,<1"):
+        limited = pyproject.replace(">=0.13.12", closed)
+        assert uv_problems(dockerfile, workflows, limited, scripts), closed
     for wrong in (
         "pip install uv",
         "pip install --quiet uv\n",

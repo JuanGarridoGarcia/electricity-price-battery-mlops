@@ -4,7 +4,9 @@
 
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
-UV := uv run --frozen
+# The keys of `.env`, if there is one, reach every command; a variable already set in the shell
+# wins (E-107).
+UV := uv run --frozen $(if $(wildcard .env),--env-file .env)
 # D-093: processes that share the tests of `make test`.
 TEST_WORKERS ?= 4
 
