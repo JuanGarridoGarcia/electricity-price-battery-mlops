@@ -2,7 +2,7 @@
 
 Only the landing files are copied: the raw tables are rebuilt from them in seconds. Landing
 files are never modified and their names are unique, so copying only ever adds files:
-`push` never overwrites or deletes anything in the copy, and two threads pushing at the same
+`push` never overwrites or deletes anything in the copy, and two machines pushing at the same
 time cannot undo each other. `pull` checks every file against its fingerprint before taking
 it (test T-54).
 """

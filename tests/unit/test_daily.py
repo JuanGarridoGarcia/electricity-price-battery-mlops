@@ -818,7 +818,7 @@ def test_t267_the_morning_downloads_france_and_keeps_the_early_demand_forecast(
     assert not record["problems"], record["problems"]
     assert used(data_dir) == "official"
     # The demand forecast for tomorrow as it was in the morning, before RTE's 11:00
-    # revision, known from our own download (D-077).
+    # revision, known from the project's own download (D-077).
     morning_version = french_forecast(data_dir, TOMORROW)
     assert morning_version["revision"].unique().to_list() == [0]
     assert morning_version.height == 24

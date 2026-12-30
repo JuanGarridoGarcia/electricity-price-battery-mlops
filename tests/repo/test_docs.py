@@ -7,8 +7,10 @@ documents (not copied into the test image), so they live in ``tests/repo``; T-38
 git, to compare the decision log with ``main``.
 """
 
+import hashlib
 import re
 import subprocess
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -20,6 +22,14 @@ ERRORS = DOCS / "errors.md"
 TECHNICAL = DOCS / "technical.md"
 README = ROOT / "README.md"
 BASE_REF = "origin/main"  # T-38 compares with what is already merged
+# The one wording review of the log (30 Dec 2026) starts from exactly this text of `main`
+# (SHA-256). Once it is merged `main` holds another text, and the exception never applies again.
+EDITORIAL_BASE = "ea9be2d421710e1aff559a38bb3511710d61d66bc8659b7cfaa04a476b6d157d"
+EDITORIAL_FACTS = {
+    "figures": r"\d+(?:[.,:]\d+)*",
+    "links": r"\]\(([^)\s]+)\)",
+    "references": r"\b[DET]-\d{2,3}\b",
+}
 
 # The 36 steps of the playbook (document 06 of the project context), in order.
 PLAYBOOK_STEPS = (
@@ -219,6 +229,26 @@ def rewrite_problems(merged: str, current: str) -> list[str]:
             found.append(f"{old.id} was deleted")
         elif _without_status(old) != _without_status(new):
             found.append(f"{old.id} was rewritten: only its status or a correction may change")
+    return found
+
+
+def editorial_problems(merged: str, current: str) -> list[str]:
+    """What the one wording review of the log may not touch: no card is lost, and each keeps
+    its header line, its figures, its links and its references to decisions, errors and tests."""
+    found: list[str] = []
+    now = {card.id: card for card in cards(current)}
+    for old in cards(merged):
+        new = now.get(old.id)
+        if new is None:
+            found.append(f"{old.id} was deleted")
+            continue
+        if (old.date, old.step, old.status) != (new.date, new.step, new.status):
+            found.append(f"{old.id}: its date, step or status changed")
+        for name, pattern in EDITORIAL_FACTS.items():
+            before, after = (Counter(re.findall(pattern, card.body)) for card in (old, new))
+            if before != after:
+                lost, added = sorted(before - after), sorted(after - before)
+                found.append(f"{old.id}: its {name} changed: lost {lost}, added {added}")
     return found
 
 
@@ -440,7 +470,9 @@ def test_merged_decisions_are_never_rewritten() -> None:
         check=True,
     ).stdout
 
-    assert rewrite_problems(merged, DECISIONS.read_text()) == []
+    reviewing = hashlib.sha256(merged.encode()).hexdigest() == EDITORIAL_BASE
+    check = editorial_problems if reviewing else rewrite_problems
+    assert check(merged, DECISIONS.read_text()) == []
 
 
 def test_rewrite_check_allows_status_and_corrections_only() -> None:
@@ -457,6 +489,23 @@ def test_rewrite_check_allows_status_and_corrections_only() -> None:
     assert rewrite_problems(GOOD_LOG, corrected) == []
     assert rewrite_problems(GOOD_LOG, GOOD_LOG.replace("ten o'clock", "nine o'clock"))
     assert rewrite_problems(GOOD_LOG, GOOD_LOG.split('<a id="d-002">')[0])
+
+
+def test_wording_review_keeps_every_fact() -> None:
+    log = GOOD_LOG.replace("F2 waits.", "F2 waits for [the audit](audit.md) (T-07).")
+    reworded = log.replace("the forecasts are published at", "I waited for the forecasts of")
+    assert editorial_problems(log, log) == []
+    assert editorial_problems(log, reworded) == []
+    broken = {
+        "a figure": reworded.replace("10:50", "10:55"),
+        "a link": reworded.replace("[the audit](audit.md)", "the audit"),
+        "a reference": reworded.replace("T-07", "T-08"),
+        "the date": log.replace("Date: 2026-12-04", "Date: 2026-12-05"),
+        "the status": log.replace("Status: Active", "Status: Proposed"),
+        "a card": log.split('<a id="d-002">')[0],
+    }
+    for name, text in broken.items():
+        assert editorial_problems(log, text), name
 
 
 # T-39

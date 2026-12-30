@@ -1,7 +1,7 @@
 # Continuous integration (step 1.3, D-020). Adapted from credit-risk-mlops (commit 78df326),
 # .github/workflows/ci.yml. Runs on every pull request and every push to main: four jobs
 # in parallel, all required by the ruleset of main. Time budget: about 5 minutes per pull
-# request; a median over 8 minutes is reviewed with Juan; every job stops at 15 minutes.
+# request; a median over 8 minutes means a review; every job stops at 15 minutes.
 # Actions are pinned by commit hash with the version in a comment, images by digest;
 # Dependabot updates both. After a merge, the job `publish (image)` delivers the image
 # (step 5.3, D-082): continuous delivery.
@@ -155,7 +155,7 @@ jobs:
     # (pulled by its digest) with Trivy and the smoke test, and only then name it
     # `<YYYY-MM-DD>-<7>` and move `main` to it: the daily flow runs the image `main` names.
     # The only way an image reaches GHCR (T-284), and the only job here that may write
-    # `packages` (T-32, approved by Juan on 22 Dec 2026). Not required by the ruleset: it
+    # `packages` (T-32, approved on 22 Dec 2026). Not required by the ruleset: it
     # never runs on pull requests.
     name: publish (image)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

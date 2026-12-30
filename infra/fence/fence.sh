@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The closed list of services of the project's AWS account (D-100): a service control policy
-# that Juan sets from AWS CloudShell in the MANAGEMENT account of the organization.
+# set from AWS CloudShell in the MANAGEMENT account of the organization.
 #
 #   ./fence.sh on <project account id>       # create or update the list and attach it
 #   ./fence.sh off <project account id>      # the way back: detach it (takes seconds)

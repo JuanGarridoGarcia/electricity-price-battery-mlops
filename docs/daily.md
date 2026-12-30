@@ -1,6 +1,6 @@
 # The daily flow (step 5.1)
 
-Every day, with nobody watching, the system downloads the data, checks it, forecasts tomorrow's prices, plans the battery before the day-ahead auction closes at 12:00, and later scores its plans in euros. This page says how it runs, where it keeps its state, how it fails and what Juan does once to start it. Decisions D-070 to D-075; tests T-239 to T-256.
+Every day, unattended, the system downloads the data, checks it, forecasts tomorrow's prices, plans the battery before the day-ahead auction closes at 12:00, and later scores its plans in euros. This page says how it runs, where it keeps its state, how it fails and what has to be done once to start it. Decisions D-070 to D-075; tests T-239 to T-256.
 
 ## 1. What runs when (Madrid time, D-073, D-078)
 
@@ -46,7 +46,7 @@ Since step 5.3 (D-082) each job runs the commands inside the image published by 
 - **Spare evening runs** (D-092): GitHub's crons arrive hours after the clock's run. If an evening run of the day ended with nothing left, a later one on schedule stops before downloading, and still publishes the page with the real prices (E-100); a run by hand always works.
 - **Alerts**: each problem opens one GitHub issue titled `[daily flow] <problem>`, a repeat adds a comment, and the issue closes on its own when the check passes. A failed run also sends GitHub's own email. Messages never carry tokens or data tables (T-253).
 
-## 4. Starting it (once, Juan)
+## 4. Starting it (once)
 
 1. **Create the AWS member account** (D-071) in AWS Organizations, for example named `electricity-battery`, with an email alias such as `your.address+electricity@gmail.com`. Sign in to it: from the access portal if your user is assigned to it, otherwise by switching role from the management account to `OrganizationAccountAccessRole` (with multi-session on, the menu hides *Switch role*: open `https://signin.aws.amazon.com/switchrole?roleName=OrganizationAccountAccessRole&account=<account id>`). Check the account id at the top right before going on.
 2. **Run the bootstrap** in AWS CloudShell of that account (region eu-north-1):
@@ -68,7 +68,7 @@ Since step 5.3 (D-082) each job runs the commands inside the image published by 
    ```
 
    It shows the account, asks you to confirm it, installs Terraform if needed, shows the plan, waits for `yes`, creates everything and moves its state into the bucket. It stops before changing anything if the token is not stored. Running it again changes nothing; after a change of `infra/bootstrap`, run it again from an up-to-date clone (`git pull`). AWS then emails the address once to confirm the clock's alarm: confirm it. Terraform's working folder goes to `/tmp`, because CloudShell's home holds only 1 GB and the AWS provider takes about 800 MB (E-073); if a run still stops with "no space left on device", remove `.terraform` from the bootstrap folder and run it again.
-3. **In GitHub** (Settings > Secrets and variables > Actions): the variable `AWS_ACCOUNT_ID` (printed by the bootstrap) and the secrets `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN`. Never paste a token in a chat. Without the ENTSO-E token the flow runs for Spain as usual and reports a problem `download-entsoe` (D-076).
+3. **In GitHub** (Settings > Secrets and variables > Actions): the variable `AWS_ACCOUNT_ID` (printed by the bootstrap) and the secrets `ESIOS_API_TOKEN` and `ENTSOE_API_TOKEN`. A token is never pasted anywhere else. Without the ENTSO-E token the flow runs for Spain as usual and reports a problem `download-entsoe` (D-076).
 4. **Seed the state** once: the data history and the calibration history (the champion's backtest forecasts, `electricity-battery daily seed --runs DATA_DIR/backtests`) are prepared as an archive in the project folder; in CloudShell, upload it (Actions > Upload file) and run `tar -xzf state-seed.tar.gz && aws s3 sync state-seed/ s3://electricity-battery-state-<account id>/`. The flow recovers only 7 days, so the archive must be recent.
 5. **Start**: run the workflow by hand once with the slot `evening` (Actions > Daily flow > Run workflow). The first evening fits both forecasters from scratch with their tuning (measured: about 6.5 minutes for the official one and 5 for the fallback on 4 cores, inside the 60 minutes of the evening job). From then on the clock starts the runs on its own.
 6. **The public page** (step 5.2, D-079): in GitHub, Settings > Pages > Build and deployment > Source: **GitHub Actions** (done on 22 December 2026). Each slot job then builds the page from the state it has just pushed and the job `publish` puts it on GitHub Pages ([docs/public_page.md](public_page.md)).

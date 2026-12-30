@@ -74,7 +74,7 @@ test-integration: build ## Tests that need Docker: the image, the store in a con
 
 # ------------------------------------------------------------------ data (step 2.1)
 # The data folder is DATA_DIR (default data/). DATA_COPY is the folder that outlives the
-# machine: the project folder of the cloud threads (D-026).
+# machine: the project folder in the cloud (D-026).
 DATA_COPY ?= /mnt/project-files/datos/landing
 # RESULTS_KEEP keeps the results that take long to compute (D-066). Backtests, combinations,
 # calibrations and baselines push there on their own (RESULTS_COPY), but only where the

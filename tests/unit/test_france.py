@@ -1,6 +1,6 @@
 """The French series from ENTSO-E (D-076, D-077): the client (T-257), the token (T-258), the
 reader (T-259, T-260), the raw table (T-261), the knowledge hours (T-263), no leakage
-(T-264), the demand forecast known only from our download (T-265) and the capacity of the
+(T-264), the demand forecast known only from the project's download (T-265) and the capacity of the
 border when the offered one is late (T-266). Made-up answers written by hand in ENTSO-E's
 format (`ingest_samples`), never real data (T-14); no test waits or goes online."""
 

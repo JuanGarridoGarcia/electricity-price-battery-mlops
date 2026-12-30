@@ -1,6 +1,6 @@
 # Scheduled security scans (step 1.3, D-020, D-021). Adapted from credit-risk-mlops
 # (commit 78df326), .github/workflows/security.yml. New vulnerabilities are published
-# without any change in our code, so these run every Monday whatever happens, and on pull
+# without any change in the code, so these run every Monday whatever happens, and on pull
 # requests that change what they scan. A failed scheduled run makes GitHub e-mail the
 # repository owner.
 

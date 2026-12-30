@@ -15,3 +15,8 @@ vulnerabilities:
     version: 13.0.0
     statement: "ImageMath divide or modulo of INT32_MIN by -1 crashes the process (a crafted TIFF). No fixed version yet; Pillow comes with MLflow (through matplotlib) and the system never opens an image"
     expired_at: 2027-01-12
+  - id: GHSA-g75f-g53v-794x
+    package: bleach
+    version: 6.4.0
+    statement: "Slow regular expression when e-mail addresses in untrusted text are turned into links. No fixed version yet; Bleach comes with nbconvert, in the notebooks group only (not in the image), which runs this project's own notebook"
+    expired_at: 2027-01-18

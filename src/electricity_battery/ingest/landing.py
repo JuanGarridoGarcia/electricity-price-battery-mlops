@@ -2,7 +2,7 @@
 
 Each download is one compressed file that is never modified or deleted, plus a small JSON
 card beside it with where it came from, when, and the SHA-256 fingerprint of the original
-bytes. One card per download (not one shared table) so that two threads copying to the
+bytes. One card per download (not one shared table) so that two machines copying to the
 project folder never overwrite each other's records (D-026).
 
 Layout: ``landing/<source>/<year>/<request key>__<download time>.<format>.gz`` and the same

@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
-MINIMUM = 90  # both floors; lowering either is reviewed with Juan (like T-26)
+MINIMUM = 90  # both floors; lowering either is a reviewed decision (like T-26)
 PRAGMA = re.compile(r"#\s*pragma:\s*no cover(.*)$")
 
 

@@ -2,7 +2,7 @@
 # .trivyignore.yaml. Every entry has a reason and an expiry date: after expired_at the
 # finding counts again and the weekly scan fails, forcing a review (test T-33).
 # Scope: operating system packages of the python:3.14-slim base image (Debian 13). None is
-# called by our code, except SQLite, which holds only MLflow's registry, a file the system
+# called by the project's code, except SQLite, which holds only MLflow's registry, a file the system
 # writes itself. First scan: 5 December 2026, Trivy 0.77.0, HIGH and CRITICAL only.
 # 22 December 2026: base image python:3.14.11-slim-trixie, which fixes the four findings
 # that waited for it (OpenSSL twice, zstd, glibc OUTPUT_CHARSET); their entries are gone.

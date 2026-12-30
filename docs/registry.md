@@ -138,9 +138,10 @@ versions a rollback could go back to (about 0.7 GB for the official plan, whose 
 electricity-battery registry cleanup --plan official --keep-days 30
 ```
 
-Where the daily job runs and where the store lives in production (GitHub Actions, a bucket)
-is decided in C-15, in step 5.1. Until then the store is the SQLite file and the artifact
-folder next to it in the data folder, or the MLflow server `MLFLOW_TRACKING_URI` names.
+In production the daily job runs on GitHub Actions and the store lives in a private S3 bucket
+([D-070](decisions.md#d-070), [daily.md](daily.md#2-where-the-state-lives-d-070)). On any
+machine the store is the SQLite file and the artifact folder next to it in the data folder, or
+the MLflow server `MLFLOW_TRACKING_URI` names.
 Model weights never go into the repository.
 
 ## When the code changes the stored format

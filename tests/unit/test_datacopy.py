@@ -1,4 +1,4 @@
-"""T-54: the copy of the landing layer between threads (D-026) only ever adds files and
+"""T-54: the copy of the landing layer between machines (D-026) only ever adds files and
 checks every file it takes."""
 
 import gzip
@@ -36,7 +36,7 @@ def _files(root: Path) -> dict[str, bytes]:
 def test_push_only_adds_files(tmp_path: Path) -> None:
     local = _landing(tmp_path / "local", [date(2026, 12, 4), date(2026, 12, 5)]).root
     copy = tmp_path / "copy"
-    _landing(copy, [date(2026, 11, 1)], hour=7)  # pushed earlier by another thread
+    _landing(copy, [date(2026, 11, 1)], hour=7)  # pushed earlier by another machine
 
     first = datacopy.push(local, copy)
     assert first.ok

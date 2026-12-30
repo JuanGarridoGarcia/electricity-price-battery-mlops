@@ -168,7 +168,7 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 # D-049: the total, branches included, never under 90 % (test T-125 pins it; lowering it is
-# reviewed with Juan). Interface stubs (`...` in a Protocol) have nothing to run: excluded
+# reviewed as a decision). Interface stubs (`...` in a Protocol) have nothing to run: excluded
 # here, not with a pragma (T-127).
 fail_under = 90
 exclude_also = [
