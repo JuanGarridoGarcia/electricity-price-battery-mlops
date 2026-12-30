@@ -14,18 +14,18 @@ Columns (test T-12: times in UTC, with their time zone):
 | revision | 0 for the first value seen for that period, 1 for the next change, ... |
 | source | omie, esios, mibgas or entsoe |
 | landing_file | the download the value comes from |
-| flag | `first_version_not_seen` on an OMIE day whose version 1 we never downloaded |
+| flag | `first_version_not_seen` on an OMIE day whose version 1 was never downloaded |
 
 How `known_at` is set:
 - the first value of a period: the calendar hour of its series (`calendar.py`); for realised
   French values, two hours after the start of the period's last quarter-hour (D-076); for
-  the French demand forecast, our own download time (D-077);
-- a later, different value (a revision): our download time, never before the calendar hour,
+  the French demand forecast, the project's download time (D-077);
+- a later, different value (a revision): its download time, never before the calendar hour,
   read from the landing card of the download (a copy of the data folder keeps it, T-67);
 - `known_at` never goes back within a period (test T-71).
 
-An OMIE day of which we only have version 2 or 3 keeps the calendar hour for its first
-version seen, and carries the flag (Juan's choice, 7 Dec 2026): version 1 is unknown, the
+An OMIE day of which only version 2 or 3 exists keeps the calendar hour for its first
+version seen, and carries the flag (chosen on 7 Dec 2026): version 1 is unknown, the
 day is counted in the build report.
 
 Days in quarantine (step 2.2, D-029) are left out (test T-68). The data version is
@@ -137,7 +137,7 @@ def esios_candidates(raw: pl.DataFrame) -> pl.DataFrame:
     if rolling:
         raise CleanError(
             f"rolling forecasts {rolling} are in the raw table: their history is rewritten "
-            "every hour, so they may only come from our own snapshots (test T-08)"
+            "every hour, so they may only come from the project's own snapshots (test T-08)"
         )
     unknown = sorted(indicators - set(ESIOS_INDICATORS))
     if unknown:

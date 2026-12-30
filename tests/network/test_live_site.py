@@ -63,7 +63,7 @@ def test_t317_the_published_monitoring_watches_every_live_day_and_warns_only_wit
 def test_t360_the_link_of_the_demo_works_is_fresh_and_light() -> None:
     # Someone who types the address without https ends on the secure page.
     plain = build.ADDRESS.replace("https://", "http://")
-    with urllib.request.urlopen(plain, timeout=60) as answer:  # noqa: S310 (our own page)
+    with urllib.request.urlopen(plain, timeout=60) as answer:  # noqa: S310 (the project's own page)
         assert answer.status == 200
         assert answer.geturl() == build.ADDRESS
         html = answer.read().decode()

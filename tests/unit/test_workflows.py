@@ -23,7 +23,7 @@ VERSION_COMMENT = re.compile(r"#\s*v\d+(\.\d+)*")
 # A whole word that names a registry image: owner/name:tag, optionally @sha256:digest.
 IMAGE = re.compile(r"^[a-z0-9][a-z0-9.-]*(/[a-z0-9._-]+)+:[\w.-]+(@sha256:[0-9a-f]{64})?$")
 PINNED_IMAGE = re.compile(r"@sha256:[0-9a-f]{64}$")
-# T-31's one exception (step 5.3, D-083): our own image goes by its tag and is pulled by the
+# T-31's one exception (step 5.3, D-083): the project's image goes by its tag and is pulled by the
 # digest it resolves to when the daily flow runs.
 OWN_IMAGE = "ghcr.io/juangarridogarcia/electricity-price-battery-mlops:"
 # The jobs the ruleset of main requires, by their exact names (T-34).
@@ -36,16 +36,16 @@ REQUIRED_JOBS = {
 MAX_TIMEOUT_MINUTES = 15
 MAX_EXCEPTION_DAYS = 60
 DAILY = "Daily flow"
-# The exceptions to T-32 and T-34 that Juan approved on 11 Dec 2026, by workflow and job:
+# The exceptions to T-32 and T-34 approved on 11 Dec 2026, by workflow and job:
 # OIDC login to AWS and one issue per problem; the weekly keepalive enables the workflow;
 # the morning waits from about 09:35 for the 11:00 plan and its retries until 11:30.
-# On 22 Dec 2026 Juan approved the job that publishes the public page (step 5.2, D-079).
+# Approved on 22 Dec 2026: the job that publishes the public page (step 5.2, D-079).
 WRITE_EXCEPTIONS = {
     (DAILY, "morning"): {"id-token", "issues"},
     (DAILY, "evening"): {"id-token", "issues"},
     (DAILY, "keepalive"): {"actions"},
     (DAILY, "publish"): {"pages", "id-token"},
-    # Step 5.3 (D-082), approved by Juan on 22 Dec 2026: the CI's job that publishes the image.
+    # Step 5.3 (D-082), approved on 22 Dec 2026: the CI's job that publishes the image.
     ("CI", "publish"): {"packages"},
 }
 TIMEOUT_EXCEPTIONS = {(DAILY, "morning"): 150, (DAILY, "evening"): 60}
@@ -679,7 +679,7 @@ TRIVY_IMAGE = "aquasec/trivy:"
 
 
 def trivy_cd_problems(ci: dict[str, Any], security: dict[str, Any]) -> list[str]:
-    """T-289 (Juan, 22 Dec 2026): Trivy stops the delivery only for HIGH or CRITICAL
+    """T-289 (22 Dec 2026): Trivy stops the delivery only for HIGH or CRITICAL
     findings that have a fix (and no dated exception); every finding is still reported, and
     the weekly scan still fails on any that is not excepted."""
     problems = []

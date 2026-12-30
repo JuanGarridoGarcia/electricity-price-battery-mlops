@@ -1,7 +1,7 @@
 """Copy the results that take long to compute to and from a folder that outlives the machine
 (D-066).
 
-The cloud machine of a thread is lost when the thread ends, and with it every backtest run
+A cloud machine is lost when its work session ends, and with it every backtest run
 of `DATA_DIR`: in F4 the validation runs of F3 had to be computed again (about 4 h, E-057).
 The results (`backtests/` and `decision/` of `DATA_DIR`) are therefore copied to the project
 folder, which outlives every machine; a new machine takes them back with `pull`.

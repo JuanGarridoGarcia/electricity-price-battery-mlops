@@ -19,7 +19,7 @@ French series from ENTSO-E (D-076, measured 7 to 14 December 2026, data audit se
 | French day-ahead price | 18:00 on X - 1 (published 12:30 to 16:45) |
 | Wind, solar and generation forecasts | 18:30 on X - 1 (published 13:15 to 18:00) |
 | Realised demand and generation | 2 h after the start of each quarter-hour (~1 h late) |
-| Demand forecast for X (D-077) | only from our own download |
+| Demand forecast for X (D-077) | only from the project's own download |
 
 ENTSO-E keeps only the last version of the French demand forecast, which RTE revises at
 11:00 and in the afternoon of X - 1, so its history was not known at 11:00 (D-077).
@@ -28,7 +28,7 @@ Only series that the daily run can download take part: MIBGAS's reference price 
 weighted average) is only in the Excel workbook of a closed year, not in the CSV of the
 current year, so a model trained on it could not get it live; it stays in the raw table.
 
-A revision (a value that changes after the first one we saw) is known from our own download
+A revision (a value that changes after the first one seen) is known from the project's own download
 of it, never earlier than the calendar hour. Hours are converted to UTC through the Madrid
 time zone, so clock-change days get the right UTC hour.
 """
@@ -58,7 +58,7 @@ class Known(StrEnum):
 
     CALENDAR = "calendar"  # a fixed hour of the eve or the day (D-032)
     AFTER_PERIOD = "after_period"  # realised values: a lag after each period (D-076)
-    DOWNLOAD = "download"  # only from our own download (D-077)
+    DOWNLOAD = "download"  # only from the project's own download (D-077)
 
 
 # Realised French values: two hours after the start of a quarter-hour (published about an
@@ -156,7 +156,7 @@ ESIOS_INDICATORS = {
 }
 # REE's rolling forecasts are rewritten every hour and ESIOS keeps only the last version:
 # their history would show values that were not known at the time (data audit). They may
-# only enter from snapshots we took ourselves, which do not exist yet (test T-08).
+# only enter from the project's own snapshots, which do not exist yet (test T-08).
 ROLLING_INDICATORS = (460, 541, 542)
 REE_FORECASTS = (REE_DEMAND, REE_WIND, REE_SOLAR, REE_WIND_SOLAR)
 

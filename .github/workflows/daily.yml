@@ -14,16 +14,16 @@
 # so they were removed (D-078, 26 Dec 2026). A cron is read in UTC and names both UTC hours of
 # its Madrid hour (T-246); minute 0 is avoided, when GitHub delays runs most.
 #
-# Exceptions to T-32 and T-34, approved by Juan on 11 Dec 2026: this workflow may write
+# Exceptions to T-32 and T-34, approved on 11 Dec 2026: this workflow may write
 # `id-token` (OIDC login to AWS, no stored keys), `issues` (one issue per problem, D-074)
 # and `actions` (the weekly keepalive), and the morning job may last 150 minutes.
 # The public page (step 5.2, D-079): after its run, each slot job builds the static site from
 # the saved results and uploads it; the job `publish` puts it on GitHub Pages, the only job
-# that may write `pages` and `id-token` for that (T-32, approved by Juan on 22 Dec 2026).
+# that may write `pages` and `id-token` for that (T-32, approved on 22 Dec 2026).
 # The state is already in S3 when the site is built: a failed publication loses nothing.
 # Continuous delivery (step 5.3, D-082): the slot jobs run the commands inside the image the
 # CI published and checked (`main` in GHCR, or the variable DAILY_IMAGE), with the runner's
-# AWS CLI lent read-only; they may read `packages` for that (T-32, approved by Juan on
+# AWS CLI lent read-only; they may read `packages` for that (T-32, approved on
 # 22 Dec 2026). If the image cannot be pulled, they run the code of the commit with uv and
 # raise the problem `image-pull` (T-287, T-288).
 

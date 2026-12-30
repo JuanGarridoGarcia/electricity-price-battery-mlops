@@ -76,7 +76,7 @@ def test_t205_nothing_is_ever_deleted_and_a_finished_run_is_never_replaced(
     here = tmp_path / "here"
     folder = _finished_run(here)
     results.push(here, copy)
-    _finished_run(copy, "from-another-thread")  # only in the copy: stays
+    _finished_run(copy, "from-another-machine")  # only in the copy: stays
     (folder / "summary.json").write_text('{"mae": 99.0}')  # differs from the copy
     (folder / "days" / "2024-12-01.parquet").unlink()  # gone here: stays in the copy
     before = _files(copy)

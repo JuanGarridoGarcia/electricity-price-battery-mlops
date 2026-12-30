@@ -445,7 +445,7 @@ def test_t72_series_are_not_expected_before_they_exist() -> None:
 
 # T-71
 def test_t71_a_later_version_downloaded_earlier_does_not_go_back_in_time() -> None:
-    # Version 3 reached us before version 2 (two downloads in a different order).
+    # Version 3 was downloaded before version 2 (two downloads in a different order).
     data = with_omie_revision(at(DAY, 9, 0))
     v3 = omie_rows(DAY, version=3, shift=-2.0).with_columns(
         downloaded_at=pl.lit(at(DAY, 8, 0)).dt.convert_time_zone("UTC")

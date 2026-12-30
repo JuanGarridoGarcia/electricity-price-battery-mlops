@@ -1,4 +1,4 @@
-"""The page's charts, drawn as SVG by our own code (D-081).
+"""The page's charts, drawn as SVG by the project's own code (D-081).
 
 Each chart is an `<svg>` inside the page with a title and a description, so it is seen
 without JavaScript (the day pages also hold every value as a table). The values behind

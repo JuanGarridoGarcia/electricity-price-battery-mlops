@@ -99,7 +99,7 @@ class ForecasterModel(PythonModel):
 
     def load_context(self, context: PythonModelContext) -> None:
         with Path(context.artifacts["forecaster"]).open("rb") as handle:
-            self.forecaster = pickle.load(handle)  # noqa: S301 (our own store only)
+            self.forecaster = pickle.load(handle)  # noqa: S301 (the project's own store only)
 
     def predict(
         self, context: PythonModelContext, model_input: Any, params: dict[str, Any] | None = None

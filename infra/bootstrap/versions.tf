@@ -1,4 +1,4 @@
-# The one-off AWS setup of the daily flow (step 5.1, D-070, D-071, D-075). Juan runs it once,
+# The one-off AWS setup of the daily flow (step 5.1, D-070, D-071, D-075). It is run once,
 # from AWS CloudShell in the new member account, with bootstrap.sh; see docs/daily.md.
 
 terraform {

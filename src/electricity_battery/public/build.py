@@ -203,7 +203,7 @@ class _Charts:
         self.site = site
 
     def price(self, day: Day, chart_id: str) -> Markup:
-        return Markup(charts.price_chart(day, chart_id))  # noqa: S704 (our own escaped SVG)
+        return Markup(charts.price_chart(day, chart_id))  # noqa: S704 (own escaped SVG)
 
     def plan(self, day: Day, chart_id: str) -> Markup:
         return Markup(charts.plan_chart(day, chart_id))  # noqa: S704
