@@ -118,6 +118,7 @@ Rules (tests T-36 to T-38):
 | [D-102](#d-102) | 2026-12-29 | 7.3 | The public demo is the page on GitHub Pages | Active |
 | [D-103](#d-103) | 2026-12-30 | 8.2 | The public site has five pages, its own fonts and image, and reads a day only when asked | Active |
 | [D-104](#d-104) | 2026-12-30 | 8.2 | The README is made of pictures drawn from the site, and each part of the delivery has its own workflow | Active |
+| [D-105](#d-105) | 2026-12-30 | 8.2 | Each page of the public site tells the browser to run and ask for only its own files | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1281,3 +1282,14 @@ Date: 2026-12-30 · Step: 8.2 · Status: Active
 - **Alternatives**: for the look, plain Markdown (light and easy to change, but without any look of its own) or pictures only for the first block (the rest would not match). For the picture of the day, a copy kept in the repository (it would grow old, or need a commit of a robot every day) or a service that draws images from an address (a third party on the first thing that is seen). For the badges, only the three workflows there were (nothing to move, but the delivery stays hidden) or a service of badges for each job (a third party again).
 - **Why**: I chose the look sketch by sketch, as for the site (D-103), and the same style in both makes them one thing. With the figures taken from the same pages there is one place to change them.
 - **Consequences**: a change in the style or in a shared block asks for `make readme-images`, and a test says so (T-376); the pictures weigh 1.5 MB. The delivery starts when the CI ends, and GitHub gives such a workflow the permissions of `main` whoever started the CI: it asks for a CI that passed, by a push, to `main`, of this repository, and builds the commit that was checked (T-381). It no longer waits for the recipe of AWS, which does not touch the image. GitHub keeps a copy of the images of a README, so the picture of the day may arrive some minutes after the site.
+
+<a id="d-105"></a>
+## D-105. Each page of the public site tells the browser to run and ask for only its own files
+
+Date: 2026-12-30 · Step: 8.2 · Status: Active
+
+- **Context**: the public site is a set of files, without a server, users, forms or cookies, and a review of its security found no fault. Still, everything rested on one barrier: that the code which writes the pages never lets in anything foreign. If a script slipped into a page one day, by a mistake or by a value that is not what it seems, the browser would run it.
+- **Decision**: every page carries a content rule (Content Security Policy) before it loads anything: scripts, styles, fonts, images and requests only from the same site, no script written inside a page, and no form. The site is not published if a page lacks the rule or has a script written inside.
+- **Alternatives**: leave it as it was (nothing to maintain, and the risk is low, but a single barrier), or send the rule as a header of the server, which can also forbid other sites from showing the page inside theirs (GitHub Pages does not let a project send its own headers, and changing the host would undo D-102).
+- **Why**: I chose the second barrier because it costs nothing and changes nothing for the visitor: before writing it, it was tried on the published site, where the pages, the diary and the game worked the same and a script added on purpose was blocked.
+- **Consequences**: a video, a counter of visits or anything else from another site will need a change of the rule, which is then a decision and not an accident. Styles written inside the page are allowed, because the drawings carry their positions there; a style cannot run anything. The rule does not stop another site from showing a page inside its own, which here has nothing to gain: there is no session to use and no button that does anything outside the page.

@@ -5,7 +5,8 @@ The site is rebuilt whole from the saved results at every publication: two build
 same results give the same bytes (the only time on it is the end of the flow's last run,
 never the clock of the build). `check` refuses a site that holds a secret, the account
 or bucket of AWS, a field of the API not on the list, a file of another kind or a
-resource loaded from another site; `build` never writes a site that fails it.
+resource loaded from another site, or a page without the content rule (D-105); `build` never
+writes a site that fails it.
 """
 
 import json
@@ -65,6 +66,21 @@ SITE_BUDGET = 50 * 2**20  # T-277
 INDEX_BUDGET = 300 * 2**10  # T-283: the pages of the menu, some with one row per live day
 DAY_BUDGET = 150 * 2**10
 SCRIPT_BUDGETS = {"assets/site.js": 10 * 2**10, "assets/game.js": 20 * 2**10}  # T-279
+# What the browser lets a page do (Content Security Policy, D-105): run, show and ask for only
+# files of the same site. The drawings carry their positions in `style`, so those are allowed;
+# a style cannot run anything. GitHub Pages sends no headers of ours, so it goes in each page.
+POLICY = "; ".join(
+    (
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:",
+        "font-src 'self'",
+        "connect-src 'self'",
+        "base-uri 'none'",
+        "form-action 'none'",
+    )
+)
 # Environment variables whose values never appear on the site (T-277).
 SECRET_NAMES = ("ESIOS_API_TOKEN", "ENTSOE_API_TOKEN", "GITHUB_TOKEN", "GH_TOKEN")
 FORBIDDEN = {
@@ -181,6 +197,7 @@ def _environment() -> jinja2.Environment:
         contact=CONTACT,
         site_address=ADDRESS,
         menu=MENU,
+        policy=POLICY,
         facts=facts,
         charts=Charts,
         champion=years.CHAMPION,
@@ -366,6 +383,45 @@ def external_resources(html: str) -> list[str]:
     return _elsewhere(parser.loaded)
 
 
+class _Rule(HTMLParser):
+    """The content rule of a page (D-105), and what the browser would refuse because of it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rules: list[str | None] = []
+        self.late = False
+        self.inside: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        found = dict(attrs)
+        if tag == "meta" and (found.get("http-equiv") or "").lower() == "content-security-policy":
+            self.rules.append(found.get("content"))
+        elif tag in ("script", "link", "style", "body") and not self.rules:
+            self.late = True  # the rule does not cover what comes before it
+        if tag == "script" and not found.get("src"):
+            self.inside.append("<script>")
+        self.inside += [name for name in found if name.startswith("on")]
+        self.inside += [
+            f"{name}=javascript:"
+            for name, value in attrs
+            if re.match(r"\s*javascript:", value or "", re.IGNORECASE)
+        ]
+
+
+def rule_problems(html: str) -> list[str]:
+    """Why a page is not protected by the content rule (T-385); empty if it is."""
+    parser = _Rule()
+    parser.feed(html)
+    found = []
+    if parser.rules != [POLICY]:
+        found.append("does not carry the content rule")
+    elif parser.late:
+        found.append("loads something before the content rule")
+    if parser.inside:
+        found.append(f"has a script written inside {parser.inside}")
+    return found
+
+
 def style_resources(css: str) -> list[str]:
     """What a style sheet would load from another site, or as an import (T-279)."""
     return ["@import"] * ("@import" in css) + _elsewhere(re.findall(r"url\(['\"]?([^)'\"]+)", css))
@@ -406,7 +462,8 @@ def secrets_from_environment() -> list[str]:
 
 
 def check(folder: Path, secrets: list[str]) -> list[str]:
-    """What makes a site unsafe or broken to publish (T-277, T-279, T-283); empty if none."""
+    """What makes a site unsafe or broken to publish (T-277, T-279, T-283, T-385); empty if
+    none."""
     problems = []
     total = 0
     for path in sorted(p for p in folder.rglob("*") if p.is_file()):
@@ -441,6 +498,7 @@ def check(folder: Path, secrets: list[str]) -> list[str]:
             outside = external_resources(text)
             if outside:
                 problems.append(f"{relative}: loads from another site {outside}")
+            problems += [f"{relative}: {what}" for what in rule_problems(text)]
             budget = INDEX_BUDGET if relative in dict(MENU) else DAY_BUDGET
             if len(data) > budget:
                 problems.append(f"{relative}: {len(data)} bytes, over {budget}")

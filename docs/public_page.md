@@ -1,6 +1,6 @@
 # The public page and its API (step 5.2)
 
-Anyone can see what the system does at **https://juangarridogarcia.github.io/electricity-price-battery-mlops/**: tomorrow's forecast with its range, the battery's plan, and the euros earned day after day against simpler strategies. The same values are a read-only API of JSON files. Decisions D-079 (static files on GitHub Pages), D-080 (live days and the test year), D-081 (SVG charts drawn by the project's code), D-091 (the monitoring), D-102 (it is the public demo), D-103 (its five pages and their look) and D-104 (the picture of the day of the README); tests T-272 to T-283, T-313 to T-315, T-356 to T-360, T-365 to T-373 and T-379, T-380.
+Anyone can see what the system does at **https://juangarridogarcia.github.io/electricity-price-battery-mlops/**: tomorrow's forecast with its range, the battery's plan, and the euros earned day after day against simpler strategies. The same values are a read-only API of JSON files. Decisions D-079 (static files on GitHub Pages), D-080 (live days and the test year), D-081 (SVG charts drawn by the project's code), D-091 (the monitoring), D-102 (it is the public demo), D-103 (its five pages and their look), D-104 (the picture of the day of the README) and D-105 (the content rule); tests T-272 to T-283, T-313 to T-315, T-356 to T-360, T-365 to T-373, T-379, T-380, T-385 and T-386.
 
 ## 1. What a visitor sees
 
@@ -48,7 +48,8 @@ The strategies: `used` (the plan the battery used), `mean7`, `fixed_rule`, `naiv
 ## 3. How it is built and published
 
 - `electricity-battery site build --out _site` reads `DATA_DIR/live/` (forecasts, plans, the plan used, evaluations, run records), OMIE's prices from the clean table and the test year kept in the package (`src/electricity_battery/public/test_year.json`), and writes the pages, the JSON files and what they need: a style sheet, two scripts (`site.js` for every page and `game.js` for the game), three fonts with their licences, the image of a shared link and the two pictures of the day. It downloads nothing and computes no forecast. Two builds of the same results give the same bytes.
-- Before anything is published, a check refuses the site if it holds a secret of the environment, an AWS account number, an ARN, the bucket, an AWS key or a GitHub token, a field not on the list, a file other than HTML, JSON, CSS or JS, except the three fonts and the image, which must be those of the repository byte for byte, and the two pictures of the day, which must be only a drawing; a resource loaded from another site, or a page or script over its size; the folder is then removed (T-277, T-279, T-283).
+- Before anything is published, a check refuses the site if it holds a secret of the environment, an AWS account number, an ARN, the bucket, an AWS key or a GitHub token, a field not on the list, a file other than HTML, JSON, CSS or JS, except the three fonts and the image, which must be those of the repository byte for byte, and the two pictures of the day, which must be only a drawing; a resource loaded from another site, a page or script over its size, or a page without the content rule or with a script written inside; the folder is then removed (T-277, T-279, T-283, T-385).
+- **The content rule** (D-105). The head of every page tells the browser (Content Security Policy) to run, show and ask for only files of the same site. If a foreign script slipped into a page, the browser would not run it, nor let it send anything out (T-386). To add something from another site one day, such as a video, the rule is `POLICY` in `public/build.py`, and it is a decision.
 - It refuses a state without any run of the flow (a state that was never pulled), so an empty page never replaces the published one; `--allow-empty` builds anyway, for a local preview.
 - In the daily workflow, each slot job builds and uploads the site after its run, also after a run with problems; the job `publish` deploys it to GitHub Pages (T-280). The state is already in S3 by then, so a failed publication loses nothing and the next slot publishes again.
 - A run that had nothing left to do (D-092) has no clean table: the site then builds it from the raw tables, in seconds, so the real prices stay on the page. If they cannot be read, the rest is published and the run's log says so (T-337, T-338, E-100).
@@ -72,13 +73,14 @@ The page is the public demo of the project, with an address made to be shared. *
 - **It takes a lot of visits.** A visit to the first page, compressed as it travels, weighs 84 KB with a year of live days, 64 of them the fonts, and is kept under 120 KB (T-358): the limit allows 830,000 visits a month.
 - **A stranger cannot start anything that costs or has keys.** The jobs with keys, AWS or write access start only with the clock, by hand by someone who may write to the repository, or after a merge to `main`; never with a pull request, an issue or a comment (T-359).
 
-What a pasted link shows (title, description, address and image of each page) is in the page's head (T-356). T-360 checks the published link: secure, updated in the last 30 hours, with its preview and light.
+What a pasted link shows (title, description, address and image of each page) is in the page's head (T-356). T-360 checks the published link: secure, updated in the last 30 hours, with its preview, light and with the content rule on every page.
 
-## 6. Checked in a real browser (T-369 to T-372)
+## 6. Checked in a real browser (T-369 to T-372, T-386)
 
 `tests/browser/` builds a site with made-up days, serves it on the same computer and opens it in Chrome, at the size of a computer and of a phone. It is part of `make test`, so it runs on every pull request with the Chrome that GitHub's machines already have; elsewhere, the variable `BROWSER_PATH` names the browser. It checks that:
 
 - the five pages and three kinds of day open without an error, do not overflow sideways and ask nothing of another site;
 - a day opens, the month changes and the values appear with the pointer, with touch and with the keyboard;
 - the same game, played with the mouse, with touch and with the keyboard, ends with the same euros;
+- the content rule blocks nothing of the site, and blocks a script slipped into a page;
 - every text stands out enough from what is behind it (4.5 to 1, or 3 to 1 for large text, as the WCAG accessibility guidelines ask at level AA).
