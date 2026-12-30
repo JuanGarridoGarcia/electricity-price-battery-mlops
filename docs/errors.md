@@ -114,6 +114,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-102](#e-102) | 2026-12-23 | 7.1 | The cost of AWS left out the reads, which grow every day | Open |
 | [E-103](#e-103) | 2026-12-23 | 7.2 | Any failure to read the bucket was taken for "there is no set yet" | Fixed |
 | [E-104](#e-104) | 2026-12-29 | 7.2 | The acceptance commands took the latest uv, which the project refuses | Fixed |
+| [E-105](#e-105) | 2026-12-30 | 5.1 | A single error of OMIE marked the morning run as failed | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1173,3 +1174,13 @@ Date: 2026-12-29 · Step: 7.2 · Status: Fixed
 - **Cause**: `accept.sh` installed uv without a version, and uv 0.14 had come out. D-023 had pinned uv in every other place, but T-43, which keeps them in step, did not look at the scripts of `infra/`. Nor did any test run the real `accept.sh`: the test of the rehearsal puts a stand-in in its place, and the machines where it was tried already had the right uv.
 - **Fix**: `accept.sh` always brings the project's version, 0.13.15, whatever the machine has. Found while fixing it: a preparation cut half-way was never completed, and a `git pull` did not change the code already installed; both fixed.
 - **Prevention**: T-43 reads the scripts of `infra/` too, and T-355 runs the real `accept.sh` from nothing in the CI.
+
+<a id="e-105"></a>
+## E-105. A single error of OMIE marked the morning run as failed
+
+Date: 2026-12-30 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: the morning run of 30 December ended in red with the problem `download-omie`. At 09:37 (Madrid) OMIE had answered 503 to version 2 of the prices of 27 December, a day loaded long before. Nothing was lost: the fallback and official plans of 31 December were made on time, the files asked for right after came well, and the second run of the morning ended without problems at 11:07 and closed the issue on its own.
+- **Cause**: the client of OMIE asked for each file only once. The clients of ESIOS (E-002) and ENTSO-E had their retries since they were written, because both had been seen failing; OMIE and MIBGAS had not, and nobody asked what a passing error of theirs would do. OMIE pays the battery, so its failures are a problem at once (D-092).
+- **Fix**: OMIE and MIBGAS retry a 429, any 5xx and a cut after 30, 60 and 90 s, like the others. A 404 is not retried: it means that there is no such file. Once a file has failed every attempt, the next ones of that download are asked for only once, so a real outage costs about three minutes and not three per file.
+- **Prevention**: T-361 (OMIE) and T-362 (MIBGAS) for the retries; T-363 repeats this morning; T-364 checks that with OMIE down the plans are still made on time and the warning still comes. An outage longer than the retries is still a problem at once, as D-092 says.
