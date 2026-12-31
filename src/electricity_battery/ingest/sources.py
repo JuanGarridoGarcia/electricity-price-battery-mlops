@@ -40,6 +40,10 @@ class SourceError(RuntimeError):
     """A source did not deliver what was asked for, after every allowed attempt."""
 
 
+class NoFileError(SourceError):
+    """The source has no such file (HTTP 404)."""
+
+
 @dataclass(frozen=True)
 class Response:
     status: int
@@ -281,7 +285,8 @@ class MibgasClient:
         url = MIBGAS_URL.format(year=year, ext=ext)
         answer = self.files.get(f"{ext} of {year}", url)
         if answer.status != 200 or looks_like_html(answer.body):
-            raise SourceError(f"MIBGAS has no {ext} file for {year} (HTTP {answer.status})")
+            problem = NoFileError if answer.status == 404 else SourceError
+            raise problem(f"MIBGAS has no {ext} file for {year} (HTTP {answer.status})")
         return Download(f"MIBGAS_Data_{year}", url, answer.body, ext)
 
 

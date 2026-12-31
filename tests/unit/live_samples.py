@@ -92,6 +92,8 @@ class Holds:
     ree_late_minutes: int = 0
     down: set[str] = field(default_factory=set)  # sources that answer nothing at all
     fr_offered: set[date] = field(default_factory=set)  # days without offered capacity
+    # When the gas file of a year appears; None: never. The years left out are always there.
+    gas_file_out: dict[int, datetime | None] = field(default_factory=dict)
 
 
 # When each French query of delivery day X is out: (days before X, Madrid hour, minute).
@@ -160,6 +162,10 @@ class World:
     def _mibgas(self, url: str) -> Response:
         name = urllib.parse.urlsplit(url).path.rsplit("/", 1)[1]
         year = int(name.split("_")[2].split(".")[0])
+        if year in self.holds.gas_file_out:
+            out = self.holds.gas_file_out[year]
+            if out is None or not self._published(out):
+                return Response(404, b"")
         rows = []
         for trading in days(date(year, 1, 1), date(year, 12, 31)):
             delivery = trading + timedelta(days=1)
