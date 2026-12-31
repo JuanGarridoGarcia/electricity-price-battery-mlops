@@ -8,6 +8,8 @@ from datetime import UTC, date, datetime, timedelta
 
 import polars as pl
 
+from electricity_battery.clean.calendar import ESIOS_PRICE as PRICE_SERIES
+from electricity_battery.clean.calendar import GAS_PRICE
 from electricity_battery.ingest import entsoe
 from electricity_battery.ingest.landing import LandingRecord, sha256
 from electricity_battery.ingest.readers import (
@@ -27,6 +29,7 @@ from electricity_battery.ingest.sources import (
     EsiosClient,
     MibgasClient,
     NetworkError,
+    NoFileError,
     OmieClient,
     SourceError,
 )
@@ -96,7 +99,9 @@ def read_landing(record: LandingRecord, body: bytes) -> tuple[RawTable, pl.DataF
         return OMIE_PRICES, reader(body, name)
     if record.source == "esios":
         rows = read_esios(body, name)
-        if record.request_key.startswith(f"{ESIOS_PRICE}_"):
+        # An answer without values is refused before it is kept (`load`); the ones kept before
+        # E-108 hold nothing and must not stop a rebuild.
+        if record.request_key.startswith(f"{ESIOS_PRICE}_") and not rows.is_empty():
             rows = keep_spain(rows, name)
         return ESIOS_VALUES, rows
     if record.source == "mibgas":
@@ -244,7 +249,16 @@ def load(
                         b: date = chunk_last,
                         geo: int | None = geo,
                     ) -> None:
-                        land_and_add("esios", a.year, esios.indicator(indicator, a, b, geo))
+                        download = esios.indicator(indicator, a, b, geo)
+                        if indicator == ESIOS_PRICE:
+                            rows = read_esios(download.body, download.request_key)
+                            # On 31 December the days asked for are cut at the new year, and
+                            # tomorrow's price is asked for alone, hours before it is out.
+                            if rows.is_empty() and now() < PRICE_SERIES.known_at(a):
+                                report.missing.append(f"ESIOS {indicator} {a} to {b}")
+                                return
+                            keep_spain(rows, download.request_key)
+                        land_and_add("esios", a.year, download)
 
                     attempt(f"ESIOS {indicator} {chunk_first} to {chunk_last}", esios_chunk)
         if "mibgas" in sources and clients.mibgas is not None:
@@ -254,7 +268,16 @@ def load(
             for year in range(gas_first.year, last.year + 1):
 
                 def mibgas_year(year: int = year) -> None:
-                    land_and_add("mibgas", year, mibgas.year(year, closed=year < this_year))
+                    try:
+                        download = mibgas.year(year, closed=year < this_year)
+                    except NoFileError:
+                        # The file of a new year comes with its first trades. The first price
+                        # that only it has is the gas of 2 January, traded on the 1st.
+                        if now() >= GAS_PRICE.known_at(date(year, 1, 2)):
+                            raise
+                        report.missing.append(f"MIBGAS {year}")
+                        return
+                    land_and_add("mibgas", year, download)
 
                 attempt(f"MIBGAS {year}", mibgas_year)
         if "entsoe" in source_names(sources) and clients.entsoe is not None:
