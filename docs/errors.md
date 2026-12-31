@@ -117,6 +117,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-105](#e-105) | 2026-12-30 | 5.1 | A single error of OMIE marked the morning run as failed | Fixed |
 | [E-106](#e-106) | 2026-12-30 | 8.1 | With the latest uv nobody could install the project | Fixed |
 | [E-107](#e-107) | 2026-12-30 | 8.1 | The commands of the README asked for keys in a way it did not say | Fixed |
+| [E-108](#e-108) | 2026-12-31 | 5.1 | The last day of the year marked the morning run as failed | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1206,3 +1207,13 @@ Date: 2026-12-30 · Step: 8.1 · Status: Fixed
 - **Cause**: only Docker Compose read `.env`. On the machines of the project the keys were always in the environment, so the file that `make install` creates was never used. The key of ENTSO-E became necessary when the data of France were added to the default sources, and the README was not looked at again. In both cases nobody had followed the README with nothing but what it says.
 - **Fix**: the Makefile gives `.env` to every command, and a variable of the shell wins. The README asks only for the three sources that its example needs, says how to get the key, and says that `make check` needs Chrome.
 - **Prevention**: T-387 writes a key in `.env` and looks for it in the command. T-388 compares the keys that the README's commands need with those it names.
+
+<a id="e-108"></a>
+## E-108. The last day of the year marked the morning run as failed
+
+Date: 2026-12-31 · Step: 5.1 · Status: Fixed
+
+- **Symptom**: the morning run of 31 December ended in red with two problems. `download-esios`: "no values for Spain" in the price of 1 January 2027. `download-mibgas`: MIBGAS has no gas file for 2027 (HTTP 404). Nothing was lost: the fallback and official plans of 1 January were made on time.
+- **Cause**: downloads are cut at each new year, a rule made for loading the history, and the morning asks for the days up to tomorrow. On any other day the price of tomorrow, which comes out between 13:00 and 14:00, is asked for together with the days before, and nobody notices that it is missing; on 31 December it is asked for alone and the answer comes empty. MIBGAS has one file per year, and the one of 2027 did not exist yet. Both cases are normal, and the code took them for failures. T-53 loads a change of year, but with every file already published.
+- **Fix**: a price that is not out yet is written down as missing until its hour in the calendar (14:30 on the eve, D-032), and the gas file of a new year until the hour of the first price that only it has (09:45 on 2 January). From then on both are failures, as before. An empty answer of the price is no longer kept: the one of that morning would have stopped a rebuild of the raw tables, which now passes over it.
+- **Prevention**: T-389 and T-390 for the two sources with their exact hours, T-391 for the daily flow from 31 December to 2 January, T-392 for the rebuild. While writing T-391, one expectation was wrong: if the gas file never comes, on 2 January the plan used is the safety one (D-074) and not the official one.
