@@ -23,6 +23,8 @@
 <a href="#more"><img src="docs/images/button-more.png" height="40" alt="Documents"></a>
 </p>
 
+<a name="video"></a>
+
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/video-phone.png"><img src="docs/images/video.png" alt="Video, with sound. One of its days, in three and a half minutes. From the data of the morning to the money it earned. And then how it watches itself, how new models try to win, and how a whole year went."></picture>
 
 https://github.com/user-attachments/assets/1dca0316-5379-43d7-b61d-8c7b08ccd907
