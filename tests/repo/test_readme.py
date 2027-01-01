@@ -1,4 +1,4 @@
-"""The README (D-104): T-374 to T-378, T-383 and T-384.
+"""The README (D-104, D-107): T-374 to T-378, T-383, T-384 and T-393.
 
 Almost all of it is made of pictures, so these tests read three things together: README.md,
 the alternative text of each picture and the page each picture is drawn from
@@ -325,3 +325,46 @@ def test_t384_the_notebooks_do_not_count_as_a_language() -> None:
     assert [line.rpartition(": ")[2] for line in marks] == ["false"] * len(notebooks) + [
         "unspecified"
     ]
+
+
+# ---------------------------------------------------------------- T-393
+
+VIDEO = re.compile(r"https://github\.com/user-attachments/assets/[\w-]+")
+
+
+def video_problems(readme: str) -> list[str]:
+    found = []
+    links = VIDEO.findall(readme)
+    if len(links) != 1:
+        return [f"{len(links)} videos"]
+    # GitHub draws a player only for an address alone in its paragraph.
+    blocks = [block.strip() for block in readme.split("\n\n")]
+    if links[0] not in blocks:
+        return ["the address is not alone in its line"]
+    place = blocks.index(links[0])
+    if 'src="docs/images/video.png"' not in blocks[place - 1]:
+        found.append("the video is not under its title")
+    above = "\n\n".join(blocks[:place])
+    if "docs/images/button-more.png" not in above or '<a id="author"></a>' in above:
+        found.append("the video is not between the buttons and section 1")
+    return found
+
+
+# T-393
+def test_t393_the_video_is_in_its_place_and_github_can_play_it() -> None:
+    assert video_problems(README) == []
+    title = alts(README)["video.png"]
+    assert title.startswith("Video, with sound. ")
+    assert not re.match(r"\d", title)
+    # The rule can fail: the address inside a sentence, two videos, and the video further down.
+    link = VIDEO.findall(README)[0]
+    assert video_problems(README.replace(link, f"Watch it: {link}")) == [
+        "the address is not alone in its line"
+    ]
+    assert video_problems(f"{README}\n\n{link}\n") == ["2 videos"]
+    start, end = README.index('### <picture><source media="(max-width: 600px)" srcset="docs/images/'
+                              'video-phone.png">'), README.index(link) + len(link)  # fmt: skip
+    moved = README[:start] + README[end:].replace(
+        '<a id="today"></a>', f'{README[start:end]}\n\n<a id="today"></a>'
+    )
+    assert video_problems(moved) == ["the video is not between the buttons and section 1"]

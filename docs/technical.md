@@ -60,7 +60,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 7.3 Live public demo | In progress | #60 | D-102. The public page is the demo: what a pasted link shows, and a maximum cost of 0 € by design. [public_page.md](public_page.md#5-if-the-link-goes-viral-step-73-d-102) |
 | 8.1 End to end and reproducibility | Done | #67 | D-106; E-106, E-107; T-387, T-388. The README followed on an empty folder, up to the figures of a published backtest |
 | 8.2 Final documentation | Done | #61, #64, #65, #66 | D-103 to D-105; T-365 to T-386. Every document revised in wording and links (#61); the public site with its five pages (#64); the README, its picture of the day and a workflow for each badge (#65); the content rule of the site (#66) |
-| 8.3 Video, CV and profile | In progress | | D-107; E-109. The video of the README: one real day of the system, in three and a half minutes |
+| 8.3 Video, CV and profile | In progress | #71 | D-107; E-109; T-393, T-394. The video of the README: one real day of the system, in three and a half minutes |
 
 ---
 
@@ -453,3 +453,4 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 
 - The README has a video with sound under its first block (D-107): 28 December 2026 hour by hour, from the data to the money, and then how the system watches itself, how new models try to win and the result of the test year. The file is an attachment of GitHub and not part of the repository; `make readme-images` draws its title.
 - The wire of the first section of the README, which was broken by a pixel, was corrected (E-109).
+- Tests T-393 and T-394 (approved on 1 January 2027).

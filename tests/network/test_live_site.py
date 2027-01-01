@@ -1,13 +1,16 @@
 """T-317: the monitoring of the live flow as the public page shows it (step 6.2); T-360: the
-link of the public demo (step 7.3). They read the published site and its API, never the
-private state. Not run in the CI; run with
+link of the public demo (step 7.3); T-394: the video of the README (D-107). They read what is
+published, never the private state. Not run in the CI; run with
 `make test-network`.
 """
 
 import gzip
 import json
+import re
+import struct
 import urllib.request
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -92,3 +95,20 @@ def test_t360_the_link_of_the_demo_works_is_fresh_and_light() -> None:
         assert gzip.decompress(sent)
         weight += len(sent)
     assert weight < 120_000
+
+
+# T-394
+def test_t394_the_video_of_the_readme_can_be_seen_from_outside() -> None:
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text()
+    link = re.findall(r"https://github\.com/user-attachments/assets/[\w-]+", readme)[0]
+    with urllib.request.urlopen(link, timeout=120) as answer:  # noqa: S310 (GitHub, over https)
+        assert answer.status == 200
+        assert answer.headers["Content-Type"] == "video/mp4"
+        video = answer.read(10_000_001)
+    assert len(video) <= 10_000_000  # the most that GitHub takes
+    # Its own description: a track of picture, one of sound, and how long it is.
+    kinds = {video[m.end() + 8 : m.end() + 12] for m in re.finditer(b"hdlr", video)}
+    assert {b"vide", b"soun"} <= kinds
+    scale, length = struct.unpack(">II", video[(at := video.index(b"mvhd")) + 16 : at + 24])
+    assert "in three and a half minutes" in readme
+    assert length / scale == pytest.approx(210, abs=10)
