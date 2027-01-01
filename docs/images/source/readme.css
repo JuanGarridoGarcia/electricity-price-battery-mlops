@@ -40,20 +40,28 @@ svg{display:block}
   .signed{font-size:33px;margin-bottom:14px}
   ul{grid-template-columns:repeat(4,1fr);gap:14px 4px;padding:16px 10px;font-size:13px}}
 
+/* the title of the video */
+#picture.of-video{
+  h2{font-size:30px}
+  .head{gap:18px}
+  .head>div{flex:1}
+  .hand{flex:none;color:var(--blue);font-size:28px;transform:rotate(-5deg);margin-top:8px}}
+#picture.of-video.phone{h2{font-size:25px} .hand{display:none}}
+
 /* the sections */
 #picture.of-author{
   h2{font-size:29px}
   .circuit{gap:18px 0;margin-top:14px;
     .wire{height:110px}
-    .wire svg{width:190px;height:110px}
-    .wire i{margin-top:72px}
+    .wire svg{width:172.5px;height:90px;margin-top:12px}
+    .wire i{margin-top:72px;height:3px}
     span.hand{font-size:30px}
     p{font-size:15px;padding-right:20px}}
   .by{display:flex;align-items:center;gap:16px;margin-top:26px;padding-top:22px;border-top:1px solid #2b4684;
     i{width:56px;height:56px;border-radius:50%;background:var(--yellow);color:var(--ink);display:grid;place-items:center;font-size:23px;font-weight:700;font-style:normal}
     strong{display:block;font-size:23px;color:#fff}
     span{font-size:16px;color:#cfe0ff}}}
-#picture.of-author.phone{h2{font-size:26px} .circuit .wire svg{width:230px}}
+#picture.of-author.phone{h2{font-size:26px} .circuit{.wire{height:120px} .wire svg{width:230px;height:120px;margin-top:0} .wire i{margin-top:80px;height:4px}}}
 #picture.of-day{
   h2{font-size:29px}
   .scenes{gap:10px;grid-template-columns:repeat(5,1fr)}

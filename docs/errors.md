@@ -118,6 +118,7 @@ Rules (test T-39): one card per error, in number order, with a fixed anchor (`<a
 | [E-106](#e-106) | 2026-12-30 | 8.1 | With the latest uv nobody could install the project | Fixed |
 | [E-107](#e-107) | 2026-12-30 | 8.1 | The commands of the README asked for keys in a way it did not say | Fixed |
 | [E-108](#e-108) | 2026-12-31 | 5.1 | The last day of the year marked the morning run as failed | Fixed |
+| [E-109](#e-109) | 2027-01-01 | 8.2 | The wire of the first section of the README was broken | Fixed |
 
 <a id="e-001"></a>
 ## E-001. Open-Meteo returns 429 from the cloud machine
@@ -1217,3 +1218,13 @@ Date: 2026-12-31 · Step: 5.1 · Status: Fixed
 - **Cause**: downloads are cut at each new year, a rule made for loading the history, and the morning asks for the days up to tomorrow. On any other day the price of tomorrow, which comes out between 13:00 and 14:00, is asked for together with the days before, and nobody notices that it is missing; on 31 December it is asked for alone and the answer comes empty. MIBGAS has one file per year, and the one of 2027 did not exist yet. Both cases are normal, and the code took them for failures. T-53 loads a change of year, but with every file already published.
 - **Fix**: a price that is not out yet is written down as missing until its hour in the calendar (14:30 on the eve, D-032), and the gas file of a new year until the hour of the first price that only it has (09:45 on 2 January). From then on both are failures, as before. An empty answer of the price is no longer kept: the one of that morning would have stopped a rebuild of the raw tables, which now passes over it.
 - **Prevention**: T-389 and T-390 for the two sources with their exact hours, T-391 for the daily flow from 31 December to 2 January, T-392 for the rebuild. While writing T-391, one expectation was wrong: if the gas file never comes, on 2 January the plan used is the safety one (D-074) and not the official one.
+
+<a id="e-109"></a>
+## E-109. The wire of the first section of the README was broken
+
+Date: 2027-01-01 · Step: 8.2 · Status: Fixed
+
+- **Symptom**: in the first section of the README, the white wire that joins the switch, the coil and the resistor made a small step at each side of each piece, and in the phone's version it had a gap. The same fault was seen first in the video of the README, while it was being made.
+- **Cause**: the wire is half drawing and half a line that fills the rest of the width. The README draws the pieces smaller than the site, and the place and the thickness of the line were set by eye, a pixel away from those of the drawing once reduced. On the phone the drawing did not fill its box. The site uses the original size and was right.
+- **Fix**: the pieces are reduced to exactly three quarters, and the line takes the place and the thickness that gives; on the phone they keep the original size.
+- **Prevention**: both versions were looked at enlarged, where the join can be seen. There is no test: it is a matter of one pixel in a drawing made by hand that rarely changes.

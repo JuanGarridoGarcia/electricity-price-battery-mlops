@@ -144,6 +144,22 @@ def number(n: int, dark: bool) -> str:
     )
 
 
+def film() -> str:
+    """The title of the video: the same battery as the sections, full, with a play sign."""
+    battery = re.sub(
+        r"<text.*?</text>",
+        '<path d="M21 27L39 38.5L21 50Z" fill="#0a1f4d" stroke="#0a1f4d" stroke-width="4" '
+        'stroke-linejoin="round"/>',
+        number(len(SECTIONS), dark=False),
+    )
+    return (
+        f'<div class="head">{battery}<div><h2>One of its days, <span>in three and a half minutes'
+        f'</span></h2>{drawing("cable", "cable")}</div><span class="hand">sound on</span></div>'
+        '<p class="says">From the data of the morning to <b>the money it earned</b>. And then how '
+        "it watches itself, how new models try to win, and how a whole year went.</p>"
+    )
+
+
 def _pylon(x: float) -> str:
     return (
         f'<g transform="translate({x} 38) scale(.91)" {LINES} stroke="#fff">'
@@ -394,6 +410,7 @@ def pictures() -> list[Picture]:
                     f"<b>{SECTIONS.index(name) + 1}</b>{words}", TILE)
             for name, words in BUTTONS.items()
         ),
+        *section("video", "paper", film()),
         *section("author", "dark", from_site(home, "I made the decisions") + author),
         *section("today", "paper", title(
             "What it is doing today,", "live",

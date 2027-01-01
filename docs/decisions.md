@@ -120,6 +120,7 @@ Rules (tests T-36 to T-38):
 | [D-104](#d-104) | 2026-12-30 | 8.2 | The README is made of pictures drawn from the site, and each part of the delivery has its own workflow | Active |
 | [D-105](#d-105) | 2026-12-30 | 8.2 | Each page of the public site tells the browser to run and ask for only its own files | Active |
 | [D-106](#d-106) | 2026-12-30 | 8.1 | The project takes any later uv; the CI, the image and the scripts keep one pinned version | Active |
+| [D-107](#d-107) | 2027-01-01 | 8.3 | The README has a video of one day of the system, kept by GitHub outside the repository | Active |
 
 <a id="d-001"></a>
 ## D-001. Repository name (C-01)
@@ -1305,3 +1306,14 @@ Date: 2026-12-30 · Step: 8.1 · Status: Active
 - **Alternatives**: move everything to 0.14 and keep the limit (everyone has exactly the version that is checked, but it breaks again with 0.15 and asks for care after the project is closed).
 - **Why**: I chose the one that needs no maintenance. What is delivered is still built and checked with one known version, and what is installed is fixed by `uv.lock`, not by uv. It was tried with uv 0.14.0: it installs the project and accepts the lock file as it is.
 - **Consequences**: a future uv may bring a change that the project does not support; whoever finds it can install the pinned version. Dependabot, which uses the latest uv, can read the project again.
+
+<a id="d-107"></a>
+## D-107. The README has a video of one day of the system, kept by GitHub outside the repository
+
+Date: 2027-01-01 · Step: 8.3 · Status: Active
+
+- **Context**: the README is made of still pictures (D-104), and what the system does is a sequence: the data arrive, the prices are forecast, the battery gets its plan and hours later it is known how much it earned. Few people read nine sections to put that together.
+- **Decision**: a video with sound, of three and a half minutes, right under the first block and before the first section. It follows one real day, 28 December 2026 and its plan for the 29th, and ends with how the system watches itself, how new models try to win and the result of the test year. The file is an attachment of GitHub, which plays it inside the README; its title is one more picture of `make readme-images`, without a number because it is not a section.
+- **Alternatives**: the file inside the repository (every clone would carry 10 MB for ever, and GitHub shows it as a link and not as a player), a video site (a third party, with its cookies and its advertising, on the first thing that is seen) or a moving image (no sound, no pause and far heavier for the same seconds).
+- **Why**: I chose the only way that plays in the page without a third party and without weight in the repository. It is the same place as in my credit risk project, so whoever comes from one knows the other.
+- **Consequences**: GitHub accepts 10 MB at most, which sets how much the picture is compressed. The video does not change by itself: its figures are of dates that are over, and it says which. The attachment has an address that nobody can rewrite, so a new version is a new address in the README. GitHub starts its player without sound, and that is why the title says to turn it on.
