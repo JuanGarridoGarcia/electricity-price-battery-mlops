@@ -23,6 +23,8 @@
 <a href="#more"><img src="docs/images/button-more.png" height="40" alt="Documents"></a>
 </p>
 
+### <picture><source media="(max-width: 600px)" srcset="docs/images/video-phone.png"><img src="docs/images/video.png" alt="Video, with sound. One of its days, in three and a half minutes. From the data of the morning to the money it earned. And then how it watches itself, how new models try to win, and how a whole year went."></picture>
+
 <a id="author"></a>
 
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/author-phone.png"><img src="docs/images/author.png" alt="1. I made the decisions. I orchestrated the AI agents that wrote the code. Nothing taken on trust. I decide: every design choice, every test and every merge. AI agents build: they write the code, under review at every step. Tests guard: if a single one fails, nothing gets through. Juan Garrido García, Data Scientist, PhD."></picture>

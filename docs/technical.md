@@ -60,7 +60,7 @@ Status of every step of the playbook, updated in every pull request (test T-40).
 | 7.3 Live public demo | In progress | #60 | D-102. The public page is the demo: what a pasted link shows, and a maximum cost of 0 € by design. [public_page.md](public_page.md#5-if-the-link-goes-viral-step-73-d-102) |
 | 8.1 End to end and reproducibility | Done | #67 | D-106; E-106, E-107; T-387, T-388. The README followed on an empty folder, up to the figures of a published backtest |
 | 8.2 Final documentation | Done | #61, #64, #65, #66 | D-103 to D-105; T-365 to T-386. Every document revised in wording and links (#61); the public site with its five pages (#64); the README, its picture of the day and a workflow for each badge (#65); the content rule of the site (#66) |
-| 8.3 Video, CV and profile | Pending | | |
+| 8.3 Video, CV and profile | In progress | | D-107; E-109. The video of the README: one real day of the system, in three and a half minutes |
 
 ---
 
@@ -448,3 +448,8 @@ Phase F6 watches the system while it runs: the scores of the model, its inputs a
 - Security of the public site, reviewed on 30 December 2026 once it was published: no secret, address or account number in it, nothing loaded from another site, no cookie and nothing kept of a visitor. Each page now carries a content rule that lets the browser run and ask for only files of the same site (D-105; `POLICY` in `public/build.py`, tests T-385 and T-386, with T-277, T-283, T-356, T-357, T-360 and T-371 changed or adapted).
 - `.gitattributes` keeps the two notebooks out of GitHub's count of languages: they weigh for their saved results.
 - Tests T-374 to T-384 (approved on 30 December 2026), with T-32, T-34, T-41, T-42, T-249, T-277, T-284, T-289, T-359 and T-360 changed.
+
+### Step 8.3 Video, CV and profile
+
+- The README has a video with sound under its first block (D-107): 28 December 2026 hour by hour, from the data to the money, and then how the system watches itself, how new models try to win and the result of the test year. The file is an attachment of GitHub and not part of the repository; `make readme-images` draws its title.
+- The wire of the first section of the README, which was broken by a pixel, was corrected (E-109).
